@@ -50,6 +50,7 @@ export default async function TeamsPage() {
               <TableHead className="text-base">Name</TableHead>
               <TableHead className="text-base">Standup</TableHead>
               <TableHead className="text-base">Timebox</TableHead>
+              <TableHead className="text-base">Board</TableHead>
               <TableHead className="w-12" />
             </TableRow>
           </TableHeader>
@@ -65,6 +66,11 @@ export default async function TeamsPage() {
                   {team.standupTime} ({team.timezone})
                 </TableCell>
                 <TableCell>{team.timeboxMin} min</TableCell>
+                <TableCell>
+                  <Link href={`/teams/${team.id}/board`} className="underline-offset-4 hover:underline">
+                    Board
+                  </Link>
+                </TableCell>
                 <TableCell>
                   <Link href={`/teams/${team.id}`} aria-label={`Open ${team.name}`}>
                     <ChevronRightIcon className="size-6" />

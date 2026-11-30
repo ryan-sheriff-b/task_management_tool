@@ -18,7 +18,7 @@ import {
   type ItemEvent,
   type WorkItem,
 } from "@/lib/data/items";
-import { listProjectMembers } from "@/lib/data/projects";
+import { DataError, listProjectMembers } from "@/lib/data/projects";
 import { canEditItem, canManageItem, getViewer } from "@/lib/data/viewer";
 import { todayIn } from "@/lib/domain/dates";
 import { blockerAgeDays, daysInStage, flagsFor } from "@/lib/domain/flags";
@@ -46,9 +46,29 @@ export async function ItemPanelFromParams({ searchParams }: { searchParams: Prom
   if (!parsed.success) return null;
   return (
     <Suspense fallback={null}>
-      <ItemPanel itemId={parsed.data} />
+      <SafeItemPanel itemId={parsed.data} />
     </Suspense>
   );
+}
+
+/** A failed panel load shows a message in the sheet instead of breaking the whole page. */
+async function SafeItemPanel({ itemId }: { itemId: string }) {
+  let panel: Awaited<ReturnType<typeof ItemPanel>> | null = null;
+  let failed = false;
+  try {
+    panel = await ItemPanel({ itemId });
+  } catch (error) {
+    if (!(error instanceof DataError)) throw error;
+    failed = true;
+  }
+  if (failed) {
+    return (
+      <ItemSheet title="Could not load this item" description="Please close the panel and try again.">
+        <p className="text-lg text-destructive">Something went wrong while loading the item.</p>
+      </ItemSheet>
+    );
+  }
+  return panel;
 }
 
 async function ItemPanel({ itemId }: { itemId: string }) {

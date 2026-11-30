@@ -1,0 +1,136 @@
+import type React from "react";
+import Link from "next/link";
+import { forbidden, notFound } from "next/navigation";
+import { z } from "zod";
+import { AvailabilityBar } from "@/components/availability-bar";
+import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
+import { StandupRunner, type StandupCard } from "@/components/standup/standup-runner";
+import { getAvailability } from "@/lib/data/availability";
+import { listDailyUpdates, listOpenBlockersForItems, listOpenItemsForUsers } from "@/lib/data/items";
+import { DataError } from "@/lib/data/projects";
+import { getStandupSession } from "@/lib/data/standups";
+import { getTeam, listTeamLeads, listTeamMembers } from "@/lib/data/teams";
+import { getViewer } from "@/lib/data/viewer";
+import { todayIn } from "@/lib/domain/dates";
+import { blockerAgeDays } from "@/lib/domain/flags";
+
+// S3 Standup Mode (FR-STD-01..05, 07). The server gathers each member's card; the client runs
+// timers, attendance and the parking lot, and persists progress (block 6).
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function StandupPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ teamId: string; sessionId: string }>;
+  searchParams: SearchParams;
+}) {
+  const { teamId, sessionId } = await params;
+  const ids = z.object({ teamId: z.uuid(), sessionId: z.uuid() }).safeParse({ teamId, sessionId });
+  if (!ids.success) notFound();
+
+  // Load inside try (DataError → friendly message); build JSX outside it.
+  let content: React.ReactNode;
+  let failure: string | null = null;
+  try {
+    content = await Standup(ids.data);
+  } catch (error) {
+    if (!(error instanceof DataError)) throw error;
+    failure = error.message;
+  }
+  if (failure !== null) {
+    return <p className="text-lg text-destructive">{failure} Please refresh.</p>;
+  }
+  return (
+    <>
+      {content}
+      <ItemPanelFromParams searchParams={searchParams} />
+    </>
+  );
+}
+
+async function Standup({ teamId, sessionId }: { teamId: string; sessionId: string }) {
+  const [viewer, session, team] = await Promise.all([getViewer(), getStandupSession(sessionId), getTeam(teamId)]);
+  if (!session || !team || session.teamId !== teamId) forbidden();
+
+  const [leads, allMembers] = await Promise.all([listTeamLeads(teamId), listTeamMembers(teamId)]);
+  const members = session.leadId ? allMembers.filter((m) => m.leadId === session.leadId) : allMembers;
+  const memberIds = members.map((m) => m.userId);
+  const today = todayIn(team.timezone);
+
+  const [updates, availability, items] = await Promise.all([
+    listDailyUpdates(memberIds, session.date),
+    getAvailability(memberIds, today),
+    listOpenItemsForUsers(memberIds),
+  ]);
+  const blockers = await listOpenBlockersForItems(items.filter((i) => i.isBlocked).map((i) => i.id));
+
+  const updateBy = new Map(updates.map((u) => [u.userId, u]));
+  const itemById = new Map(items.map((i) => [i.id, i]));
+  const leadName = session.leadId ? (leads.find((l) => l.userId === session.leadId)?.name ?? "Unknown") : null;
+
+  const cards: StandupCard[] = members.map((m) => {
+    const update = updateBy.get(m.userId);
+    const picks = update?.todayItemIds ?? [];
+    const visiblePicks = picks.map((id) => itemById.get(id)).filter((i) => i !== undefined);
+    const a = availability.get(m.userId);
+    return {
+      userId: m.userId,
+      name: m.name,
+      status: update?.status ?? "no_update",
+      yesterday: update?.yesterday ?? "",
+      blockersText: update?.blockersText ?? "",
+      todayItems: visiblePicks.map((i) => ({ id: i.id, key: i.key, title: i.title })),
+      hiddenTodayCount: picks.length - visiblePicks.length,
+      openItems: items
+        .filter((i) => i.assigneeId === m.userId)
+        .map((i) => ({ id: i.id, key: i.key, title: i.title })),
+      blockers: blockers
+        .filter((b) => b.assigneeId === m.userId)
+        .map((b) => ({
+          id: b.id,
+          itemId: b.workItemId,
+          itemKey: b.itemKey,
+          description: b.description,
+          ageDays: blockerAgeDays(b.raisedAt, today, team.timezone),
+        })),
+      availability: a ? (
+        <AvailabilityBar title="Availability this week" availability={a.week} />
+      ) : (
+        <p className="text-lg text-muted-foreground">Availability not available.</p>
+      ),
+    };
+  });
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-2">
+        <Link href={`/teams/${teamId}/board`} className="text-lg underline-offset-4 hover:underline">
+          Back to the Team Board
+        </Link>
+        <h1 className="text-5xl font-semibold tracking-tight">Standup – {team.name}</h1>
+        <p className="text-2xl">
+          {session.date}
+          {leadName ? ` · ${leadName}'s members` : " · All leads"} · Timebox {team.timeboxMin} minutes
+        </p>
+      </div>
+      <StandupRunner
+        sessionId={session.id}
+        teamId={teamId}
+        teamName={team.name}
+        date={session.date}
+        leadName={leadName}
+        timeboxMin={team.timeboxMin}
+        startedAt={session.startedAt}
+        endedAt={session.endedAt}
+        savedSummary={session.summary}
+        attendance={session.attendance}
+        perPersonSecs={session.perPersonSecs}
+        parkingLot={session.parkingLot}
+        canControl={viewer.userId === session.createdBy}
+        cards={cards}
+      />
+    </div>
+  );
+}

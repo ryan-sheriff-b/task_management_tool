@@ -68,6 +68,12 @@ async function TeamDetail({ teamId }: { teamId: string }) {
           Back to teams
         </Link>
         <h1 className="text-5xl font-semibold tracking-tight">{team.name}</h1>
+        <Link
+          href={`/teams/${team.id}/board`}
+          className="w-fit rounded-lg bg-primary px-5 py-3 text-lg font-medium text-primary-foreground hover:bg-primary/80"
+        >
+          Open Team Board
+        </Link>
         <p className="text-2xl">
           Standup at {team.standupTime} ({team.timezone}), {team.timeboxMin} minutes
         </p>
