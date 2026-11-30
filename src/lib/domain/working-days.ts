@@ -50,3 +50,31 @@ export function workWeekOf(date: IsoDate): { from: IsoDate; to: IsoDate } {
   const monday = addDaysIso(date, -sinceMonday);
   return { from: monday, to: addDaysIso(monday, 4) };
 }
+
+/**
+ * Minutes from `now` until today's `HH:MM` in `timeZone` (negative once it has passed).
+ * Used for "Standup at 10:00 (in 25 min)" on My Day.
+ */
+export function minutesUntilTimeToday(hhmm: string, timeZone: string, now: Date = new Date()): number | null {
+  const match = /^(\d{2}):(\d{2})/.exec(hhmm);
+  if (!match) return null;
+  const target = Number(match[1]) * 60 + Number(match[2]);
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(now)
+    .reduce<Record<string, string>>((acc, p) => ({ ...acc, [p.type]: p.value }), {});
+  const current = Number(parts.hour) * 60 + Number(parts.minute);
+  return target - current;
+}
+
+/** "in 25 min", "in 1 h 5 min", "now", "started 5 min ago"; null once it is over an hour past. */
+export function standupCountdownLabel(minutes: number | null): string | null {
+  if (minutes === null) return null;
+  if (minutes > 0) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h > 0 ? `in ${h} h${m ? ` ${m} min` : ""}` : `in ${m} min`;
+  }
+  if (minutes === 0) return "now";
+  if (minutes >= -60) return `started ${-minutes} min ago`;
+  return null;
+}

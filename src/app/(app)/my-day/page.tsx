@@ -25,7 +25,10 @@ import { canEditItem, getViewer } from "@/lib/data/viewer";
 import { BAND_LABEL, roundPct } from "@/lib/domain/availability";
 import { todayIn } from "@/lib/domain/dates";
 import { blockerAgeDays } from "@/lib/domain/flags";
-import { workWeekOf } from "@/lib/domain/working-days";
+import { minutesUntilTimeToday, standupCountdownLabel, workWeekOf } from "@/lib/domain/working-days";
+import { NativeSelect } from "@/components/native-select";
+import { Button } from "@/components/ui/button";
+import { getMyTeam } from "./my-team";
 
 // S1 My Day (FR-UPD-01/03, FR-ITEM-02, FR-BKT-01..04, FR-AVL-01/02, FR-BLK-01).
 
@@ -42,7 +45,12 @@ export default async function MyDayPage({ searchParams }: { searchParams: Search
   }
 }
 
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 async function MyDay({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await searchParams;
   const viewer = await getViewer();
   const today = todayIn(viewer.timezone);
   const week = workWeekOf(today);
@@ -50,13 +58,38 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
   const hour = new TZDate(new Date(), viewer.timezone).getHours();
   const dayPart = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
 
-  const [items, updates, previous, availability, nonProject] = await Promise.all([
+  const [items, updates, previous, availability, nonProject, team] = await Promise.all([
     listOpenItemsFor(viewer.userId),
     listDailyUpdates([viewer.userId], today),
     getPreviousUpdate(viewer.userId, today),
     getAvailability([viewer.userId], today),
     listNonProjectTime(viewer.userId, week.from),
+    getMyTeam(viewer.userId),
   ]);
+
+  // "Standup at 10:00 IST (in 25 min)" in the team's time zone; left out when there is no team.
+  const countdown = team ? standupCountdownLabel(minutesUntilTimeToday(team.standupTime, team.timezone)) : null;
+  const tzShort = team
+    ? (new Intl.DateTimeFormat("en-IN", { timeZone: team.timezone, timeZoneName: "short" })
+        .formatToParts(new Date())
+        .find((p) => p.type === "timeZoneName")?.value ?? team.timezone)
+    : "";
+  const eyebrow = [
+    format(parseISO(today), "EEEE, d MMM yyyy"),
+    team ? `Standup at ${team.standupTime} ${tzShort}${countdown ? ` (${countdown})` : ""}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  // Bucket project filter (?project=<id>), limited to projects present in the bucket.
+  const projects = [...new Map(items.map((i) => [i.projectId, `${i.projectKey} · ${i.projectName}`])).entries()].sort(
+    (a, b) => a[1].localeCompare(b[1]),
+  );
+  const projectParam = first(sp.project);
+  const projectFilter = projects.some(([id]) => id === projectParam) ? projectParam! : null;
+  const bucketItems = projectFilter ? items.filter((i) => i.projectId === projectFilter) : items;
+  const itemParam = first(sp.item);
+  const itemQuery = (id: string) => `?${projectFilter ? `project=${projectFilter}&` : ""}item=${id}`;
   const blockers = await listOpenBlockersForItems(items.map((i) => i.id));
   const todayUpdate = updates[0] ?? null;
   const titleById = new Map(items.map((i) => [i.id, `${i.key} ${i.title}`]));
@@ -71,7 +104,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        eyebrow={format(parseISO(today), "EEEE d MMMM yyyy")}
+        eyebrow={eyebrow}
         title={`Good ${dayPart}, ${firstName}`}
         subtitle={
           todayUpdate
@@ -124,14 +157,35 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
-        <Panel title="My bucket" subtitle="Your open items, grouped by SDLC stage">
+        <Panel
+          title="My bucket"
+          subtitle="Your open items, grouped by SDLC stage"
+          actions={
+            projects.length > 1 ? (
+              <form method="get" action="/my-day" aria-label="Filter bucket by project" className="flex items-center gap-1.5">
+                {itemParam ? <input type="hidden" name="item" value={itemParam} /> : null}
+                <NativeSelect name="project" defaultValue={projectFilter ?? ""} aria-label="Project" className="h-8 w-44 text-xs">
+                  <option value="">All projects</option>
+                  {projects.map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </NativeSelect>
+                <Button type="submit" variant="outline" size="sm">
+                  Show
+                </Button>
+              </form>
+            ) : null
+          }
+        >
           <BucketList
-            items={items}
+            items={bucketItems}
             today={today}
             timeZone={viewer.timezone}
             canEdit={(item) => canEditItem(viewer, item)}
-            itemHref={(item) => `?item=${item.id}`}
-            emptyText="No open items are assigned to you."
+            itemHref={(item) => itemQuery(item.id)}
+            emptyText={projectFilter ? "No open items in this project." : "No open items are assigned to you."}
           />
         </Panel>
 

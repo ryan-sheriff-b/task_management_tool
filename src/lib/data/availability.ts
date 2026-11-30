@@ -22,12 +22,19 @@ export type PersonAvailability = {
   day: Availability;
 };
 
-/** Week and today availability per person. `today` defaults to each person's own today. */
-export async function getAvailability(userIds: string[], viewerToday: IsoDate): Promise<Map<string, PersonAvailability>> {
+/**
+ * Week and today availability per person. `today` defaults to each person's own today.
+ * `week` (Monday–Friday) defaults to the week containing `viewerToday`; the Team Board passes
+ * another week for its week selector.
+ */
+export async function getAvailability(
+  userIds: string[],
+  viewerToday: IsoDate,
+  week: { from: IsoDate; to: IsoDate } = workWeekOf(viewerToday),
+): Promise<Map<string, PersonAvailability>> {
   const result = new Map<string, PersonAvailability>();
   if (userIds.length === 0) return result;
 
-  const week = workWeekOf(viewerToday);
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("availability_inputs", {
     p_user_ids: userIds,

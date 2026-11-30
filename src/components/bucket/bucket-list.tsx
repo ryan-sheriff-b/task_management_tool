@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { ActionForm } from "@/components/action-form";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Chip, Tag, type Tone } from "@/components/dash/pill";
@@ -69,13 +70,19 @@ export function BucketList({
     <div className="flex flex-col gap-5">
       {groups.map(({ stage, items: stageItems }) => (
         <section key={stage.id} aria-label={`${stage.name}, ${stageItems.length} items`} className="flex flex-col gap-2">
-          <header className="flex items-center justify-between gap-3">
+          <header className="flex flex-wrap items-center gap-2">
             <StageBadge stage={stage.id} />
-            <span className="num text-xs text-ink-3">
-              {stageItems.length} item{stageItems.length === 1 ? "" : "s"}
-            </span>
+            <span className="num text-xs text-ink-3">· {stageItems.length}</span>
+            {!stage.countsInLoad && stage.id === 1 ? (
+              <span className="text-xs text-ink-3">(not counted in load)</span>
+            ) : null}
           </header>
-          <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[10px] border border-border">
+          <ul
+            className={cn(
+              "flex flex-col divide-y divide-border overflow-hidden rounded-[10px] border border-border",
+              !stage.countsInLoad && stage.id === 1 && "border-dashed",
+            )}
+          >
             {stageItems.map((item) => (
               <BucketRow
                 key={item.id}
