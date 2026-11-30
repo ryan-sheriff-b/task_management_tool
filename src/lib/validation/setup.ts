@@ -226,7 +226,7 @@ export const startStandupSchema = z.object({
 
 export const standupProgressSchema = z.object({
   sessionId: uuid,
-  attendance: z.record(uuid, z.boolean()),
+  attendance: z.record(uuid, z.enum(["present", "late", "absent"])),
   perPersonSecs: z.record(uuid, z.number().int().min(0).max(24 * 3600)),
   parkingLot: z.array(z.string().trim().min(1).max(500)).max(50),
 });

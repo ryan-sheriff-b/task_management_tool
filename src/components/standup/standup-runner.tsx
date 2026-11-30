@@ -11,7 +11,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { formatDuration, standupSummary, type SummaryMember } from "@/lib/domain/summary";
+import {
+  ATTENDANCE_LABEL,
+  ATTENDANCE_STATES,
+  formatDuration,
+  standupSummary,
+  type AttendanceState,
+  type SummaryMember,
+} from "@/lib/domain/summary";
+import { STAGES } from "@/components/dash/stage-badge";
+import { buttonVariants } from "@/components/ui/button";
 import { endStandup, saveStandupProgress, type StandupProgress } from "@/app/(app)/teams/[teamId]/standup/actions";
 
 // S3 Standup Mode (FR-STD-01..05, 07): one member card at a time, total and per-person timers,
@@ -30,7 +39,28 @@ export type StandupCard = {
   todayItems: { id: string; key: string; title: string; stage: StageNumber }[];
   /** Picked items on projects the viewer cannot see (counted, not named). */
   hiddenTodayCount: number;
-  openItems: { id: string; key: string; title: string; stage: StageNumber }[];
+  /** On leave today: skipped in the running order and the per-person budget. */
+  onLeave: boolean;
+  openItems: {
+    id: string;
+    key: string;
+    title: string;
+    stage: StageNumber;
+    hoursLeft: number;
+    dueDate: string | null;
+    daysInStage: number;
+    overdue: boolean;
+  }[];
+  /** Week numbers for the headline and the "who has free hours" hint. */
+  week: {
+    load: number;
+    capacity: number;
+    free: number;
+    pctLabel: string;
+    overCapacity: boolean;
+    bandLabel: string;
+    band: "free" | "optimal" | "stretched" | "over";
+  } | null;
   blockers: { id: string; itemId: string; itemKey: string; description: string; ageDays: number }[];
   /** Server-rendered week availability (dash AvailabilityDetail). */
   availability: ReactNode;
@@ -46,7 +76,7 @@ export type StandupRunnerProps = {
   startedAt: string;
   endedAt: string | null;
   savedSummary: string | null;
-  attendance: Record<string, boolean>;
+  attendance: Record<string, AttendanceState>;
   perPersonSecs: Record<string, number>;
   parkingLot: string[];
   canControl: boolean;
@@ -83,10 +113,13 @@ export function StandupRunner(props: StandupRunnerProps) {
 // Live (session creator only)
 // ---------------------------------------------------------------------------
 function LiveStandup(props: StandupRunnerProps) {
-  const { cards, timeboxMin } = props;
+  const { timeboxMin } = props;
+  // Running order: everyone except people on leave today (they are listed as skipped).
+  const cards = useMemo(() => props.cards.filter((c) => !c.onLeave), [props.cards]);
+  const skipped = useMemo(() => props.cards.filter((c) => c.onLeave), [props.cards]);
   const [index, setIndex] = useState(0);
-  const [attendance, setAttendance] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(cards.map((c) => [c.userId, props.attendance[c.userId] ?? true])),
+  const [attendance, setAttendance] = useState<Record<string, AttendanceState>>(() =>
+    Object.fromEntries(cards.map((c) => [c.userId, props.attendance[c.userId] ?? "present"])),
   );
   const [secs, setSecs] = useState<Record<string, number>>(() =>
     Object.fromEntries(cards.map((c) => [c.userId, props.perPersonSecs[c.userId] ?? 0])),
@@ -115,7 +148,7 @@ function LiveStandup(props: StandupRunnerProps) {
     if (summary) return;
     const id = window.setInterval(() => {
       setNow(Date.now());
-      if (running && current && attendance[current.userId] !== false) {
+      if (running && current && attendance[current.userId] !== "absent") {
         setSecs((s) => ({ ...s, [current.userId]: (s[current.userId] ?? 0) + 1 }));
         dirty.current = true;
       }
@@ -169,9 +202,9 @@ function LiveStandup(props: StandupRunnerProps) {
       timeboxMin,
       perPersonBudgetSecs: budgetSecs,
       totalSecs,
-      members: cards.map((c) => ({
+      members: props.cards.map((c) => ({
         name: c.name,
-        present: attendance[c.userId] !== false,
+        attendance: c.onLeave ? ("on_leave" as const) : (attendance[c.userId] ?? "present"),
         status: c.status,
         todayItems: [
           ...c.todayItems.map((i) => `${i.key} ${i.title}`),
@@ -204,9 +237,15 @@ function LiveStandup(props: StandupRunnerProps) {
     <div className="present flex flex-col gap-6">
       <div className="sticky top-[70px] z-10 frosted flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-border p-3.5">
         <div className="flex flex-wrap items-center gap-3">
-          <Timer label="Total" secs={totalSecs} limitSecs={timeboxMin * 60} over={totalOver} />
+          <Timer
+            label="Standup"
+            secs={totalSecs}
+            limitSecs={timeboxMin * 60}
+            over={totalOver}
+            note={`${formatDuration(budgetSecs)} per person`}
+          />
           {current ? (
-            <Timer label={`${current.name}`} secs={personSecs} limitSecs={budgetSecs} over={personOver} />
+            <Timer label={current.name} secs={personSecs} limitSecs={budgetSecs} over={personOver} />
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -226,7 +265,10 @@ function LiveStandup(props: StandupRunnerProps) {
 
       {cards.length === 0 ? (
         <Panel>
-          <EmptyState headingLevel={2} title="No members in this standup." />
+          <EmptyState
+            headingLevel={2}
+            title={skipped.length ? "Everyone in this standup is on leave today." : "No members in this standup."}
+          />
         </Panel>
       ) : (
         <>
@@ -254,33 +296,47 @@ function LiveStandup(props: StandupRunnerProps) {
 
             <ol className="flex flex-wrap items-center gap-1.5" aria-label="Running order">
               {cards.map((c, i) => {
-                const absent = attendance[c.userId] === false;
+                const state = attendance[c.userId] ?? "present";
+                const done = i < index;
+                const isCurrent = i === index;
                 return (
                   <li key={c.userId}>
                     <button
                       type="button"
                       onClick={() => setIndex(i)}
-                      aria-current={i === index ? "step" : undefined}
+                      aria-current={isCurrent ? "step" : undefined}
                       className={cn(
                         "inline-flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:bg-control-hover hover:text-ink",
-                        i === index && "border-border-hover bg-control-hover text-ink",
-                        absent && "line-through opacity-60",
+                        isCurrent && "border-focus bg-focus text-white hover:bg-focus hover:text-white",
+                        state === "absent" && !isCurrent && "line-through opacity-60",
                       )}
                     >
-                      <Dot tone={STATUS_TONE[c.status]} />
-                      {c.name} · <span className="num">{formatDuration(secs[c.userId] ?? 0)}</span>
-                      {absent ? " (absent)" : ""}
+                      {done ? <span aria-label="covered">✓</span> : <Dot tone={STATUS_TONE[c.status]} />}
+                      {c.name}
+                      {isCurrent ? ` · ${i + 1} of ${cards.length}` : ""}
+                      {c.status === "no_update" ? " · no update" : ""}
+                      {state === "late" ? " · late" : ""}
+                      {state === "absent" ? " · absent" : ""}
                     </button>
                   </li>
                 );
               })}
+              {skipped.map((c) => (
+                <li key={c.userId}>
+                  <span className="inline-flex items-center gap-2 rounded-full border border-dashed border-border px-3 py-1.5 text-xs font-medium text-ink-3">
+                    {c.name} · on leave (skipped)
+                  </span>
+                </li>
+              ))}
             </ol>
           </div>
 
           <MemberCard
+            key={current.userId}
             card={current}
-            present={attendance[current.userId] !== false}
-            onTogglePresent={() => setAttendance((a) => ({ ...a, [current.userId]: a[current.userId] === false }))}
+            attendance={attendance[current.userId] ?? "present"}
+            onAttendance={(state) => setAttendance((a) => ({ ...a, [current.userId]: state }))}
+            freeHint={freeHint(current, cards)}
           />
         </>
       )}
@@ -327,7 +383,21 @@ function LiveStandup(props: StandupRunnerProps) {
   );
 }
 
-function Timer({ label, secs, limitSecs, over }: { label: string; secs: number; limitSecs: number; over: boolean }) {
+/** Countdown: time LEFT of the limit; past it, red with "Over time · +m:ss". */
+function Timer({
+  label,
+  secs,
+  limitSecs,
+  over,
+  note,
+}: {
+  label: string;
+  secs: number;
+  limitSecs: number;
+  over: boolean;
+  note?: string;
+}) {
+  const left = limitSecs - secs;
   return (
     <div
       className={cn(
@@ -337,27 +407,55 @@ function Timer({ label, secs, limitSecs, over }: { label: string; secs: number; 
     >
       <span className="label-caps truncate">{label}</span>
       <span className="num text-[28px] leading-none font-semibold tracking-[-0.01em] text-ink" aria-live="off">
-        {formatDuration(secs)}{" "}
-        <span className="text-base font-medium tracking-normal text-ink-3">/ {formatDuration(limitSecs)}</span>
+        {over ? `+${formatDuration(-left)}` : formatDuration(left)}{" "}
+        <span className="text-base font-medium tracking-normal text-ink-3">
+          {over ? "over" : "left"} of {formatDuration(limitSecs)}
+          {note ? ` · ${note}` : ""}
+        </span>
       </span>
       {over ? (
         <span>
-          <Tag tone="critical">Over time</Tag>
+          <Tag tone="critical">Over time · +{formatDuration(-left)}</Tag>
         </span>
       ) : null}
     </div>
   );
 }
 
+/** "<Name> has N h free this week" – the teammate with the most free hours, when this member is over 100%. */
+function freeHint(card: StandupCard, cards: StandupCard[]): string | null {
+  if (!card.week?.overCapacity) return null;
+  const best = cards
+    .filter((c) => c.userId !== card.userId && c.week && c.week.free > 0)
+    .sort((a, b) => (b.week?.free ?? 0) - (a.week?.free ?? 0))[0];
+  const over = Math.abs(card.week.free);
+  return best?.week
+    ? `${over} h over · ${best.name} has ${best.week.free} h free this week`
+    : `${over} h over · nobody in this standup has free hours this week`;
+}
+
+const WEEK_TONE: Record<NonNullable<StandupCard["week"]>["band"], Tone> = {
+  free: "info",
+  optimal: "good",
+  stretched: "warning",
+  over: "critical",
+};
+
 function MemberCard({
   card,
-  present,
-  onTogglePresent,
+  attendance,
+  onAttendance,
+  freeHint: hint,
 }: {
   card: StandupCard;
-  present: boolean;
-  onTogglePresent?: () => void;
+  attendance: AttendanceState;
+  onAttendance?: (state: AttendanceState) => void;
+  freeHint?: string | null;
 }) {
+  const [quickItem, setQuickItem] = useState(card.openItems[0]?.id ?? "");
+  const groups = STAGES.map((stage) => ({ stage, items: card.openItems.filter((i) => i.stage === stage.n) })).filter(
+    (g) => g.items.length > 0,
+  );
   return (
     <article aria-label={`Update from ${card.name}`} className="surface flex flex-col gap-7 p-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -370,13 +468,30 @@ function MemberCard({
             <Pill tone={STATUS_TONE[card.status]}>{STATUS_LABEL[card.status]}</Pill>
           </div>
         </div>
-        {onTogglePresent ? (
-          <label className="flex cursor-pointer items-center gap-3 rounded-[10px] border border-border bg-control px-4 py-2.5 text-base font-medium text-ink transition-colors hover:border-border-hover">
-            <input type="checkbox" checked={present} onChange={onTogglePresent} className="size-5 accent-(--focus)" />
-            Present
-          </label>
+        {onAttendance ? (
+          <div role="group" aria-label={`Attendance for ${card.name}`} className="flex flex-col gap-1.5">
+            <span className="label-caps">Attendance</span>
+            <div className="flex flex-wrap gap-2">
+              {ATTENDANCE_STATES.map((state) => (
+                <button
+                  key={state}
+                  type="button"
+                  aria-pressed={attendance === state}
+                  onClick={() => onAttendance(state)}
+                  className={cn(
+                    "rounded-[10px] border border-border bg-control px-5 py-2.5 text-base font-medium text-ink-2 transition-colors hover:border-border-hover hover:text-ink",
+                    attendance === state && "border-focus text-ink shadow-[inset_0_0_0_1px_var(--focus)]",
+                  )}
+                >
+                  {ATTENDANCE_LABEL[state]}
+                </button>
+              ))}
+            </div>
+          </div>
         ) : (
-          <Tag tone={present ? "good" : "muted"}>{present ? "Present" : "Absent"}</Tag>
+          <Tag tone={attendance === "absent" ? "muted" : attendance === "late" ? "warning" : "good"}>
+            {ATTENDANCE_LABEL[attendance]}
+          </Tag>
         )}
       </header>
 
@@ -432,29 +547,88 @@ function MemberCard({
         </section>
       </div>
 
-      <section className="border-t border-border pt-6">{card.availability}</section>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <section aria-label="Items by SDLC stage" className="flex min-w-0 flex-col gap-4 rounded-[10px] border border-border p-5">
+          <h3 className="text-lg font-semibold text-ink">Items by SDLC stage</h3>
+          {groups.length === 0 ? <p className="text-base text-ink-3">No open items you can see.</p> : null}
+          {groups.map(({ stage, items }) => (
+            <div key={stage.n} className="flex flex-col gap-2">
+              <h4 className="label-caps">
+                {stage.name} · {items.length}
+              </h4>
+              <ul className="flex flex-col gap-2">
+                {items.map((i) => (
+                  <li key={i.id}>
+                    <Link
+                      href={`?item=${i.id}`}
+                      scroll={false}
+                      className={cn(
+                        "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[10px] border border-border px-4 py-3 transition-colors hover:border-border-hover",
+                        i.overdue && "tone-critical tint",
+                      )}
+                    >
+                      <span className="flex min-w-0 flex-wrap items-center gap-2.5">
+                        <span className="font-mono text-base font-semibold text-ink">{i.key}</span>
+                        <span className="min-w-0 text-base text-ink">{i.title}</span>
+                        {i.overdue && i.dueDate ? (
+                          <Tag tone="critical">Overdue · due {formatShortDate(i.dueDate)}</Tag>
+                        ) : null}
+                      </span>
+                      <span className="num text-sm text-ink-3">
+                        {i.daysInStage} d in stage · {i.hoursLeft} h left
+                        {i.dueDate && !i.overdue ? ` · due ${formatShortDate(i.dueDate)}` : ""}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
 
-      {card.openItems.length > 0 ? (
-        <details className="group rounded-[10px] border border-border">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-ink-2 transition-colors hover:bg-row-hover hover:text-ink">
-            <span>Open items ({card.openItems.length}) – open one to raise a blocker or update it</span>
-            <span aria-hidden="true" className="text-xs text-ink-3">
-              Show
-            </span>
-          </summary>
-          <ul className="flex flex-col divide-y divide-border border-t border-border">
-            {card.openItems.map((i) => (
-              <li key={i.id} className="flex flex-wrap items-center gap-2.5 px-4 py-2.5">
-                <StageBadge stage={i.stage} />
-                <Link href={`?item=${i.id}`} scroll={false} className="flex min-w-0 items-center gap-2 text-sm text-ink underline-offset-4 hover:underline">
-                  <Chip className="shrink-0 font-mono text-[11px]">{i.key}</Chip>
-                  <span className="min-w-0">{i.title}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
+        <div className="flex min-w-0 flex-col gap-6">
+          <section aria-label="Availability this week" className="flex flex-col gap-3 rounded-[10px] border border-border p-5">
+            <h3 className="text-lg font-semibold text-ink">Availability this week</h3>
+            {card.week ? (
+              <p className="num text-[28px] leading-none font-semibold text-ink">
+                {card.week.load} / {card.week.capacity} h{" "}
+                <Tag tone={WEEK_TONE[card.week.band]}>
+                  {card.week.pctLabel} {card.week.bandLabel}
+                </Tag>
+              </p>
+            ) : null}
+            {card.availability}
+            {hint ? <p className="text-sm text-ink-2">{hint}</p> : null}
+          </section>
+
+          {onAttendance && card.openItems.length > 0 ? (
+            <section aria-label="Quick actions" className="flex flex-col gap-3 rounded-[10px] border border-border p-5">
+              <h3 className="text-lg font-semibold text-ink">Quick actions</h3>
+              <label className="flex flex-col gap-1.5 text-xs font-medium text-ink-2">
+                Item
+                <select
+                  value={quickItem}
+                  onChange={(e) => setQuickItem(e.target.value)}
+                  className="h-10 rounded-[10px] border border-border bg-control px-3 text-sm text-ink"
+                >
+                  {card.openItems.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.key} {i.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {/* The item panel holds the full reassign (lead/PM) and raise-blocker forms. */}
+              <Link href={`?item=${quickItem}`} scroll={false} className={buttonVariants({ variant: "outline", size: "lg" })}>
+                Reassign an item…
+              </Link>
+              <Link href={`?item=${quickItem}`} scroll={false} className={buttonVariants({ variant: "outline", size: "lg" })}>
+                Add blocker…
+              </Link>
+            </section>
+          ) : null}
+        </div>
+      </div>
     </article>
   );
 }
@@ -478,7 +652,12 @@ function ReadOnlyStandup(props: StandupRunnerProps) {
         This standup is in progress. Only the person who started it can run it; you are seeing a read-only view.
       </p>
       {props.cards.map((c) => (
-        <MemberCard key={c.userId} card={c} present={props.attendance[c.userId] !== false} />
+        <MemberCard
+          key={c.userId}
+          card={c}
+          attendance={props.attendance[c.userId] ?? "present"}
+          freeHint={freeHint(c, props.cards.filter((x) => !x.onLeave))}
+        />
       ))}
     </div>
   );
@@ -525,4 +704,9 @@ function SummaryView({ summary, teamId }: { summary: string; teamId: string }) {
       </div>
     </Panel>
   );
+}
+
+function formatShortDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }

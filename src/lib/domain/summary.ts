@@ -1,8 +1,20 @@
 // Plain-text standup summary (FR-STD-05). Pure: the caller supplies everything it needs.
 
+/** Attendance recorded in Standup Mode. */
+export type AttendanceState = "present" | "late" | "absent";
+
+export const ATTENDANCE_STATES: readonly AttendanceState[] = ["present", "late", "absent"];
+
+export const ATTENDANCE_LABEL: Record<AttendanceState, string> = {
+  present: "Present",
+  late: "Late",
+  absent: "Absent",
+};
+
 export type SummaryMember = {
   name: string;
-  present: boolean;
+  /** "on_leave" = skipped because the person is on leave today (not counted in attendance). */
+  attendance: AttendanceState | "on_leave";
   status: "on_track" | "at_risk" | "blocked" | "on_leave" | "no_update";
   todayItems: string[];
   blockers: { description: string; ageDays: number }[];
@@ -36,8 +48,11 @@ export function formatDuration(totalSecs: number): string {
 }
 
 export function standupSummary(input: SummaryInput): string {
-  const present = input.members.filter((m) => m.present);
-  const absent = input.members.filter((m) => !m.present);
+  const expected = input.members.filter((m) => m.attendance !== "on_leave");
+  const attended = expected.filter((m) => m.attendance === "present" || m.attendance === "late");
+  const late = expected.filter((m) => m.attendance === "late");
+  const absent = expected.filter((m) => m.attendance === "absent");
+  const onLeave = input.members.filter((m) => m.attendance === "on_leave");
   const overruns = input.members.filter((m) => m.spokeSecs > input.perPersonBudgetSecs);
   const lines: string[] = [];
 
@@ -46,14 +61,22 @@ export function standupSummary(input: SummaryInput): string {
     `Duration ${formatDuration(input.totalSecs)} of ${input.timeboxMin}:00` +
       (input.totalSecs > input.timeboxMin * 60 ? " – over time" : ""),
   );
-  lines.push(
-    `Attendance: ${present.length}/${input.members.length}` +
-      (absent.length ? ` (absent: ${absent.map((m) => m.name).join(", ")})` : ""),
-  );
+  const notes = [
+    late.length ? `late: ${late.map((m) => m.name).join(", ")}` : "",
+    absent.length ? `absent: ${absent.map((m) => m.name).join(", ")}` : "",
+    onLeave.length ? `on leave: ${onLeave.map((m) => m.name).join(", ")}` : "",
+  ].filter(Boolean);
+  lines.push(`Attendance: ${attended.length}/${expected.length}` + (notes.length ? ` (${notes.join("; ")})` : ""));
   lines.push("");
 
   for (const m of input.members) {
-    lines.push(`${m.name} – ${m.present ? STATUS_LABEL[m.status] : "Absent"}`);
+    const label =
+      m.attendance === "on_leave"
+        ? "On leave"
+        : m.attendance === "absent"
+          ? "Absent"
+          : `${STATUS_LABEL[m.status]}${m.attendance === "late" ? " (late)" : ""}`;
+    lines.push(`${m.name} – ${label}`);
     if (m.todayItems.length) lines.push(`  Today: ${m.todayItems.join("; ")}`);
     for (const b of m.blockers) {
       lines.push(`  Blocker (${b.ageDays} working day${b.ageDays === 1 ? "" : "s"}): ${b.description}`);

@@ -11,11 +11,12 @@ import { StandupRunner, type StandupCard } from "@/components/standup/standup-ru
 import { getAvailability } from "@/lib/data/availability";
 import { listDailyUpdates, listOpenBlockersForItems, listOpenItemsForUsers } from "@/lib/data/items";
 import { DataError } from "@/lib/data/projects";
-import { getStandupSession } from "@/lib/data/standups";
+import { getStandupSession, listFullDayLeave } from "@/lib/data/standups";
 import { getTeam, listTeamLeads, listTeamMembers } from "@/lib/data/teams";
 import { getViewer } from "@/lib/data/viewer";
 import { todayIn } from "@/lib/domain/dates";
-import { blockerAgeDays } from "@/lib/domain/flags";
+import { BAND_LABEL, effectiveRemaining, roundHours, roundPct } from "@/lib/domain/availability";
+import { blockerAgeDays, daysInStage } from "@/lib/domain/flags";
 
 // S3 Standup Mode (FR-STD-01..05, 07). The server gathers each member's card; the client runs
 // timers, attendance and the parking lot, and persists progress (block 6).
@@ -62,10 +63,11 @@ async function Standup({ teamId, sessionId }: { teamId: string; sessionId: strin
   const memberIds = members.map((m) => m.userId);
   const today = todayIn(team.timezone);
 
-  const [updates, availability, items] = await Promise.all([
+  const [updates, availability, items, onLeaveToday] = await Promise.all([
     listDailyUpdates(memberIds, session.date),
     getAvailability(memberIds, today),
     listOpenItemsForUsers(memberIds),
+    listFullDayLeave(memberIds, session.date),
   ]);
   const blockers = await listOpenBlockersForItems(items.filter((i) => i.isBlocked).map((i) => i.id));
 
@@ -82,13 +84,38 @@ async function Standup({ teamId, sessionId }: { teamId: string; sessionId: strin
       userId: m.userId,
       name: m.name,
       status: update?.status ?? "no_update",
+      // Skipped in the running order: today's update says on leave, or a full day of leave is recorded.
+      onLeave: update?.status === "on_leave" || onLeaveToday.has(m.userId),
       yesterday: update?.yesterday ?? "",
       blockersText: update?.blockersText ?? "",
       todayItems: visiblePicks.map((i) => ({ id: i.id, key: i.key, title: i.title, stage: i.stage as StageNumber })),
       hiddenTodayCount: picks.length - visiblePicks.length,
       openItems: items
         .filter((i) => i.assigneeId === m.userId)
-        .map((i) => ({ id: i.id, key: i.key, title: i.title, stage: i.stage as StageNumber })),
+        .map((i) => ({
+          id: i.id,
+          key: i.key,
+          title: i.title,
+          stage: i.stage as StageNumber,
+          hoursLeft: roundHours(
+            effectiveRemaining({ remainingH: i.remainingH, estimateH: i.estimateH, defaultEstimateH: i.defaultEstimateH })
+              .hours,
+          ),
+          dueDate: i.dueDate,
+          daysInStage: daysInStage(i.stageSince, today, team.timezone),
+          overdue: i.dueDate !== null && i.dueDate < today,
+        })),
+      week: a
+        ? {
+            load: roundHours(a.week.load),
+            capacity: roundHours(a.week.capacity),
+            free: roundHours(a.week.free),
+            pctLabel: Number.isFinite(a.week.utilisationPct) ? `${roundPct(a.week.utilisationPct)}%` : "No capacity",
+            overCapacity: a.week.utilisationPct > 100,
+            bandLabel: BAND_LABEL[a.week.band],
+            band: a.week.band,
+          }
+        : null,
       blockers: blockers
         .filter((b) => b.assigneeId === m.userId)
         .map((b) => ({
