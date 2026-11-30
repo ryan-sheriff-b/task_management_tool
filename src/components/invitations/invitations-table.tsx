@@ -21,7 +21,6 @@ import {
   inviteUrl,
   type InvitationStatus,
 } from "@/lib/domain/invitations";
-import { publicEnv } from "@/lib/env";
 import { revokeInvitation } from "@/app/(app)/admin/invitations-actions";
 
 const STATUS: Record<InvitationStatus, { label: string; tone: Tone }> = {
@@ -38,10 +37,12 @@ export function InvitationsTable({
   rows,
   timeZone,
   now,
+  siteUrl,
 }: {
   rows: InvitationListRow[];
   timeZone: string;
   now: Date;
+  siteUrl: string;
 }) {
   if (rows.length === 0) {
     return <EmptyState title="No invitations yet." body="Invitations you send appear here until they are used." />;
@@ -65,7 +66,7 @@ export function InvitationsTable({
         {rows.map((row) => {
           const status = invitationStatus(row, now);
           const pending = status === "pending";
-          const url = inviteUrl(publicEnv.NEXT_PUBLIC_SITE_URL, row.id);
+          const url = inviteUrl(siteUrl, row.id);
           const statusView = STATUS[status];
           const dateLine = pending
             ? `Expires ${formatDay(row.expiresAt)}`

@@ -4,13 +4,14 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getAllowedDomainHint, publicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { getRequestOrigin } from "@/lib/site-url";
 import { getEnabledProviders } from "@/lib/auth/providers";
 import { loginHintSchema } from "@/lib/validation/invitations";
 
 export type DevLoginState = { ok: boolean; error?: string };
 
-function callbackUrl(): string {
-  return new URL("/auth/callback", publicEnv.NEXT_PUBLIC_SITE_URL).toString();
+async function callbackUrl(): Promise<string> {
+  return new URL("/auth/callback", await getRequestOrigin()).toString();
 }
 
 export async function signInWithGoogle(formData: FormData): Promise<void> {
@@ -24,7 +25,7 @@ export async function signInWithGoogle(formData: FormData): Promise<void> {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo: callbackUrl(),
+      redirectTo: await callbackUrl(),
       queryParams: {
         prompt: "select_account",
         ...(domainHint ? { hd: domainHint } : {}),
@@ -63,7 +64,7 @@ export async function sendDevMagicLink(
   const { error } = await supabase.auth.signInWithOtp({
     email: parsed.data.email,
     options: {
-      emailRedirectTo: callbackUrl(),
+      emailRedirectTo: await callbackUrl(),
       shouldCreateUser: false,
     },
   });

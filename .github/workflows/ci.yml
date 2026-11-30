@@ -35,7 +35,8 @@ jobs:
       - name: Dependency audit (production)
         run: pnpm audit --prod
       - run: pnpm lint
-      - run: pnpm exec tsc --noEmit
+      # next typegen creates the global route types (LayoutProps, PageProps) that tsc needs.
+      - run: pnpm exec next typegen && pnpm exec tsc --noEmit
       - run: pnpm test
       - run: pnpm build
       - name: Service-role client is never imported by request code

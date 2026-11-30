@@ -1,3 +1,4 @@
+import { getShareableOrigin } from "@/lib/site-url";
 import Link from "next/link";
 import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
@@ -100,7 +101,7 @@ export default async function AdminPage() {
         subtitle="Pending invitations can be copied, emailed or revoked. Accepted and expired ones are kept for reference."
         padded={false}
       >
-        <InvitationsTable rows={invitations} timeZone={profile.timezone} now={new Date()} />
+        <InvitationsTable rows={invitations} timeZone={profile.timezone} now={new Date()} siteUrl={await getShareableOrigin()} />
       </Panel>
 
       <Panel title="Users & roles" subtitle="System administrators can see every profile and change roles." padded={false}>

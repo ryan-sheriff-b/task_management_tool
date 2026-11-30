@@ -4,10 +4,10 @@
 // file validates the input, calls the RPC with the user's session and maps the outcome to text.
 // Used by the admin page (any project, team and role) and the project screen (one project, no team).
 
+import { getShareableOrigin } from "@/lib/site-url";
 import { revalidatePath } from "next/cache";
 import { getSessionUser } from "@/lib/auth/guards";
 import { dbFailure, type ActionResult } from "@/lib/actions/result";
-import { publicEnv } from "@/lib/env";
 import { inviteUrl, type InviteOutcome } from "@/lib/domain/invitations";
 import { createClient } from "@/lib/supabase/server";
 import { createInvitationSchema, splitTeamLead } from "@/lib/validation/invitations";
@@ -106,7 +106,7 @@ export async function createInvitation(
       id: invitationId,
       email: input.email,
       name: input.name,
-      url: inviteUrl(publicEnv.NEXT_PUBLIC_SITE_URL, invitationId),
+      url: inviteUrl(await getShareableOrigin(), invitationId),
       expiresAt: row.expires_at,
       applied: row.accepted_at !== null,
     },
