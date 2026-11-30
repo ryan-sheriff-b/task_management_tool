@@ -14,7 +14,7 @@ export function DevLoginForm() {
   return (
     <form action={formAction} className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <Label htmlFor="dev-email" className="text-base">
+        <Label htmlFor="dev-email" className="text-[13px] text-ink-2">
           Email
         </Label>
         <Input
@@ -23,20 +23,19 @@ export function DevLoginForm() {
           type="email"
           autoComplete="email"
           required
-          className="h-11 text-base"
         />
       </div>
-      <Button type="submit" variant="outline" size="lg" disabled={pending} className="h-11 text-base">
+      <Button type="submit" variant="outline" size="lg" disabled={pending} className="w-full">
         {pending ? "Sending..." : "Send magic link"}
       </Button>
 
       {state.ok ? (
-        <p role="status" className="text-base text-muted-foreground">
+        <p role="status" className="text-[13px] text-ink-3">
           Check Mailpit at http://127.0.0.1:54324 for your sign-in link.
         </p>
       ) : null}
       {state.error ? (
-        <p role="alert" className="text-base text-destructive">
+        <p role="alert" className="tone-critical tint rounded-[10px] p-3 text-[13px] text-ink">
           {state.error}
         </p>
       ) : null}

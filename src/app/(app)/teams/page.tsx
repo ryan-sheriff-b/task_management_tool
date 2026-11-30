@@ -1,10 +1,20 @@
+import { Users } from "lucide-react";
+import { EmptyState } from "@/components/dash/empty-state";
+import { PageHeader } from "@/components/dash/page-header";
+import { Panel } from "@/components/dash/panel";
+
 export default function TeamsPage() {
   return (
-    <section className="flex flex-col gap-4">
-      <h1 className="text-5xl font-semibold tracking-tight">Teams</h1>
-      <p className="text-lg text-muted-foreground">
-        Team board and standup mode arrive in blocks 5 and 6.
-      </p>
-    </section>
+    <>
+      <PageHeader title="Teams" subtitle="Team boards, submission tracking and standup mode." />
+      <Panel>
+        <EmptyState
+          headingLevel={2}
+          icon={<Users />}
+          title="Team board arrives in block 5"
+          body="Members sorted by free hours, the submission tracker, blockers and standup mode will live here."
+        />
+      </Panel>
+    </>
   );
 }
