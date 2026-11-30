@@ -126,7 +126,7 @@ select throws_ok(
 select throws_ok(
   $$update public.profiles set global_role = 'system_admin' where id = '11111111-1111-1111-1111-111111111111'$$,
   '42501',
-  'only system administrators can change a global role',
+  'only system administrators can change role, working hours or location',
   'user cannot change their own global_role'
 );
 
