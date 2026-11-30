@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getAllowedDomainHint, publicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { getEnabledProviders } from "@/lib/auth/providers";
+import { loginHintSchema } from "@/lib/validation/invitations";
 
 export type DevLoginState = { ok: boolean; error?: string };
 
@@ -12,10 +13,13 @@ function callbackUrl(): string {
   return new URL("/auth/callback", publicEnv.NEXT_PUBLIC_SITE_URL).toString();
 }
 
-export async function signInWithGoogle(): Promise<void> {
+export async function signInWithGoogle(formData: FormData): Promise<void> {
   if (!(await getEnabledProviders()).google) redirect("/login?error=provider");
   const supabase = await createClient();
-  const hint = getAllowedDomainHint();
+  const domainHint = getAllowedDomainHint();
+  // The invited address, when the login page came from an invitation. A hint only: it pre-selects
+  // the Google account. It is validated and never trusted for access.
+  const loginHint = loginHintSchema.safeParse(formData.get("loginHint"));
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
@@ -23,7 +27,8 @@ export async function signInWithGoogle(): Promise<void> {
       redirectTo: callbackUrl(),
       queryParams: {
         prompt: "select_account",
-        ...(hint ? { hd: hint } : {}),
+        ...(domainHint ? { hd: domainHint } : {}),
+        ...(loginHint.success ? { login_hint: loginHint.data } : {}),
       },
     },
   });

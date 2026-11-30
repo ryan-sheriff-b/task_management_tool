@@ -1,5 +1,6 @@
 // Visual QA: signs in seeded users (local Supabase only) and screenshots key pages.
 // Usage: pnpm screens [outDir]   (needs `supabase start`, `pnpm seed`, `pnpm dev`)
+// Optional: SCREENS_INVITE_ID=<invitation id> also shoots /login?invite=<id>.
 import { mkdirSync, readdirSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -68,6 +69,10 @@ const shots: { who: string; path: string; name: string }[] = [
   { who: "admin@standuphub.test", path: "/admin", name: "07-admin" },
   { who: "admin@standuphub.test", path: "/admin/design", name: "08-design-system" },
 ];
+// Optional: the login page with a real invitation (create one first, then pass its id).
+if (process.env.SCREENS_INVITE_ID) {
+  shots.push({ who: "", path: `/login?invite=${process.env.SCREENS_INVITE_ID}`, name: "09-login-invite" });
+}
 
 const browser = await chromium.launch({ executablePath: chromiumPath() });
 const theme = process.env.SCREENS_THEME ?? "dark";

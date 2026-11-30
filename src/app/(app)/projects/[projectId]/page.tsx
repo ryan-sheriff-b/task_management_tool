@@ -157,6 +157,8 @@ async function ProjectDetail({ projectId }: { projectId: string }) {
         directory={directory}
         canEdit={canEdit}
         currentUserId={profile.id}
+        inviterName={profile.name}
+        timeZone={profile.timezone}
       />
 
       <AllocationsSection

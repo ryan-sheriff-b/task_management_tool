@@ -10,7 +10,10 @@ import { Panel } from "@/components/dash/panel";
 import { Pill, Tag } from "@/components/dash/pill";
 import { NativeSelect } from "@/components/native-select";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { InviteForm } from "@/components/invitations/invite-form";
+import { InvitationsTable } from "@/components/invitations/invitations-table";
 import { requireSysadmin } from "@/lib/auth/guards";
+import { listInvitations, listInvitePickers } from "@/lib/data/invitations";
 import { createClient } from "@/lib/supabase/server";
 import { setGlobalRole } from "./actions";
 
@@ -23,13 +26,15 @@ export default async function AdminPage() {
   const profile = await requireSysadmin();
   const supabase = await createClient();
 
-  const [usersResult, auditResult] = await Promise.all([
+  const [usersResult, auditResult, invitations, pickers] = await Promise.all([
     supabase.from("profiles").select("id, name, email, global_role").order("name"),
     supabase
       .from("audit_log")
       .select("id, actor_id, action, entity, entity_id, at")
       .order("at", { ascending: false })
       .limit(AUDIT_LIMIT),
+    listInvitations(),
+    listInvitePickers(),
   ]);
 
   if (usersResult.error || auditResult.error) {
@@ -76,6 +81,27 @@ export default async function AdminPage() {
           <span className="text-[13px] text-ink-3">Every StandupHub component with sample data, for checking the look in both themes.</span>
         </Link>
       </div>
+
+      <Panel
+        title="Invite people"
+        subtitle="Invite someone by email before they have signed in. They sign in with Google, and their projects and team are ready."
+      >
+        <InviteForm
+          variant="admin"
+          inviterName={profile.name}
+          timeZone={profile.timezone}
+          projects={pickers.projects}
+          teamOptions={pickers.teamOptions}
+        />
+      </Panel>
+
+      <Panel
+        title="Invitations"
+        subtitle="Pending invitations can be copied, emailed or revoked. Accepted and expired ones are kept for reference."
+        padded={false}
+      >
+        <InvitationsTable rows={invitations} timeZone={profile.timezone} now={new Date()} />
+      </Panel>
 
       <Panel title="Users & roles" subtitle="System administrators can see every profile and change roles." padded={false}>
         {users.length === 0 ? (

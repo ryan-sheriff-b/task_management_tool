@@ -1,11 +1,14 @@
 import { Suspense } from "react";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, MailIcon } from "lucide-react";
 import { signInWithGoogle } from "./actions";
 import { DevLoginForm } from "./dev-login-form";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { publicEnv } from "@/lib/env";
 import { getEnabledProviders } from "@/lib/auth/providers";
+import { previewInvitation } from "@/lib/data/invitations";
+import { loginBanner } from "@/lib/domain/invitations";
+import { inviteIdSchema } from "@/lib/validation/invitations";
 
 // Generic messages only. Raw provider or database errors are never shown.
 const ERROR_MESSAGES: Record<string, string> = {
@@ -15,10 +18,12 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 const FALLBACK_ERROR = "Something went wrong. Please try again.";
 
+type LoginSearchParams = { error?: string; invite?: string };
+
 export default function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<LoginSearchParams>;
 }) {
   return (
     <main className="relative z-[1] flex min-h-screen items-center justify-center p-6">
@@ -37,12 +42,16 @@ export default function LoginPage({
 async function LoginCard({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<LoginSearchParams>;
 }) {
-  const { error } = await searchParams;
+  const { error, invite } = await searchParams;
   const errorMessage = error ? (ERROR_MESSAGES[error] ?? FALLBACK_ERROR) : null;
   const devLoginEnabled = publicEnv.NEXT_PUBLIC_ENABLE_DEV_LOGIN === "true";
   const providers = await getEnabledProviders();
+
+  // An invitation link (?invite=<id>). An unknown or malformed id shows nothing.
+  const inviteId = inviteIdSchema.safeParse(invite);
+  const invitation = inviteId.success ? await previewInvitation(inviteId.data) : null;
 
   return (
     <div className="flex w-full max-w-[420px] flex-col gap-5">
@@ -58,6 +67,13 @@ async function LoginCard({
         <div className="flex flex-col gap-4">
           <p className="text-center text-[13px] text-ink-2">Sign in with your company account</p>
 
+          {invitation ? (
+            <p role="status" className="tone-info tint flex items-start gap-2.5 rounded-[10px] p-3 text-[13px] text-ink">
+              <MailIcon aria-hidden="true" className="mt-px size-4 shrink-0 text-(--tone)" />
+              <span>{loginBanner(invitation.status, invitation.inviterName, invitation.email)}</span>
+            </p>
+          ) : null}
+
           {errorMessage ? (
             <p role="alert" className="tone-critical tint flex items-start gap-2.5 rounded-[10px] p-3 text-[13px] text-ink">
               <CircleAlert aria-hidden="true" className="mt-px size-4 shrink-0 text-(--tone)" />
@@ -67,6 +83,7 @@ async function LoginCard({
 
           {providers.google ? (
             <form action={signInWithGoogle}>
+              {invitation ? <input type="hidden" name="loginHint" value={invitation.email} /> : null}
               <Button type="submit" variant="outline" size="lg" className="h-10 w-full gap-2.5 text-sm">
                 <GoogleLogo />
                 Sign in with Google
@@ -85,7 +102,7 @@ async function LoginCard({
                 <span className="label-caps">Local dev sign-in</span>
                 <span aria-hidden="true" className="h-px flex-1 bg-border" />
               </div>
-              <DevLoginForm />
+              <DevLoginForm defaultEmail={invitation?.email} />
             </div>
           ) : null}
         </div>

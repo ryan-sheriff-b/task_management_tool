@@ -36,6 +36,12 @@ export type Database = {
                   }
                   Relationships: [
                     {
+      foreignKeyName: "allocations_membership_fk"
+      columns: ["project_id","user_id"]
+isOneToOne: false
+      referencedRelation: "project_members"
+      referencedColumns: ["project_id","user_id"]
+    },{
       foreignKeyName: "allocations_project_id_fkey"
       columns: ["project_id"]
 isOneToOne: false
@@ -142,6 +148,70 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"invitation_projects": {
+                  Row: {
+                    "invitation_id": string,"project_id": string,"project_role": Database["public"]['Enums']["project_role"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "invitation_id": string,"project_id": string,"project_role"?: Database["public"]['Enums']["project_role"]
+                  }
+                  Update: {
+                    "invitation_id"?: string,"project_id"?: string,"project_role"?: Database["public"]['Enums']["project_role"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invitation_projects_invitation_id_fkey"
+      columns: ["invitation_id"]
+isOneToOne: false
+      referencedRelation: "invitations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invitation_projects_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"invitations": {
+                  Row: {
+                    "accepted_at": string | null,"accepted_user_id": string | null,"created_at": string,"email": string,"expires_at": string,"global_role": Database["public"]['Enums']["global_role"],"id": string,"invited_by": string | null,"lead_id": string | null,"name": string | null,"revoked_at": string | null,"team_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"accepted_user_id"?: string | null,"created_at"?: string,"email": string,"expires_at"?: string,"global_role"?: Database["public"]['Enums']["global_role"],"id"?: string,"invited_by"?: string | null,"lead_id"?: string | null,"name"?: string | null,"revoked_at"?: string | null,"team_id"?: string | null
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"accepted_user_id"?: string | null,"created_at"?: string,"email"?: string,"expires_at"?: string,"global_role"?: Database["public"]['Enums']["global_role"],"id"?: string,"invited_by"?: string | null,"lead_id"?: string | null,"name"?: string | null,"revoked_at"?: string | null,"team_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invitations_accepted_user_id_fkey"
+      columns: ["accepted_user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invitations_invited_by_fkey"
+      columns: ["invited_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invitations_lead_id_fkey"
+      columns: ["lead_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invitations_team_id_fkey"
+      columns: ["team_id"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"item_events": {
                   Row: {
@@ -354,6 +424,12 @@ isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "team_members_lead_is_team_lead_fk"
+      columns: ["team_id","lead_id"]
+isOneToOne: false
+      referencedRelation: "team_leads"
+      referencedColumns: ["team_id","user_id"]
+    },{
       foreignKeyName: "team_members_team_id_fkey"
       columns: ["team_id"]
 isOneToOne: false
@@ -425,20 +501,37 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "availability_inputs":
-{ Args: { "p_user_ids": string[],"p_from": string,"p_to": string }; Returns: { "data": Json,"user_id": string }[]
+            "allocation_intervals":
+{ Args: { "p_user_ids": (string)[] }; Returns: {
+              "from_date": string,"percent": number,"to_date": string,"user_id": string
+            }[]
                            },
-"allocation_intervals":
-{ Args: { "p_user_ids": string[] }; Returns: { "from_date": string,"percent": number,"to_date": string | null,"user_id": string }[]
+"availability_inputs":
+{ Args: { "p_from": string,"p_to": string,"p_user_ids": (string)[] }; Returns: {
+              "data": Json,"user_id": string
+            }[]
                            },
-"user_directory":
-{ Args: Record<PropertyKey, never>; Returns: { "email": string,"id": string,"name": string }[]
+"create_invitation":
+{ Args: { "p_email": string,"p_global_role": Database["public"]['Enums']["global_role"],"p_lead_id": string,"p_name": string,"p_projects": Json,"p_team_id": string }; Returns: string
                            },
 "hook_before_user_created":
 { Args: { "event": Json }; Returns: Json
                            },
+"invitation_preview":
+{ Args: { "p_id": string }; Returns: {
+              "email": string,"expires_at": string,"inviter_name": string,"status": string
+            }[]
+                           },
 "log_sign_in":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"revoke_invitation":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
+"user_directory":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "email": string,"id": string,"name": string
+            }[]
                            }
           }
           Enums: {

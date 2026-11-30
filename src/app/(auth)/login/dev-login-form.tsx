@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 
 const initialState: DevLoginState = { ok: false };
 
-export function DevLoginForm() {
+export function DevLoginForm({ defaultEmail }: { defaultEmail?: string }) {
   const [state, formAction, pending] = useActionState(sendDevMagicLink, initialState);
 
   return (
@@ -22,6 +22,7 @@ export function DevLoginForm() {
           name="email"
           type="email"
           autoComplete="email"
+          defaultValue={defaultEmail}
           required
         />
       </div>

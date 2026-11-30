@@ -1,6 +1,7 @@
 import { format, parseISO } from "date-fns";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
+import { InviteForm } from "@/components/invitations/invite-form";
 import { NativeSelect } from "@/components/native-select";
 import { Avatar } from "@/components/dash/avatar";
 import { DefinitionList } from "@/components/dash/definition-list";
@@ -83,12 +84,16 @@ export function MembersSection({
   directory,
   canEdit,
   currentUserId,
+  inviterName,
+  timeZone,
 }: {
   projectId: string;
   members: ProjectMember[];
   directory: { id: string; name: string; email: string }[];
   canEdit: boolean;
   currentUserId: string;
+  inviterName: string;
+  timeZone: string;
 }) {
   const memberIds = new Set(members.map((m) => m.userId));
   const candidates = directory.filter((person) => !memberIds.has(person.id));
@@ -192,6 +197,16 @@ export function MembersSection({
           ) : (
             <p className="text-xs text-ink-3">Everyone in the directory is already a member.</p>
           )}
+        </div>
+      ) : null}
+
+      {canEdit ? (
+        <div className="border-t border-border px-6 pt-5 pb-6">
+          <h3 className="text-[13px] font-semibold text-ink">Invite by email</h3>
+          <p className="mt-1 mb-4 text-xs text-ink-3">
+            For someone who has not signed in yet. They join this project with the role you choose here.
+          </p>
+          <InviteForm variant="project" projectId={projectId} inviterName={inviterName} timeZone={timeZone} />
         </div>
       ) : null}
     </Panel>
