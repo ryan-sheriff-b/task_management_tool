@@ -49,6 +49,18 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   const signedIn = Boolean(data?.claims);
   const { pathname } = request.nextUrl;
 
+  // When Supabase rejects the requested redirect URL it falls back to the Site URL, so the OAuth
+  // `code` can arrive on `/` or `/login` instead of `/auth/callback`. Forward it to the callback,
+  // keeping only the code (the target path is fixed, so this is not an open redirect).
+  const code = request.nextUrl.searchParams.get("code");
+  if (!signedIn && code && !pathname.startsWith("/auth/") && /^[A-Za-z0-9-]{8,200}$/.test(code)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/auth/callback";
+    url.search = "";
+    url.searchParams.set("code", code);
+    return redirectWithCookies(request, url, supabaseResponse);
+  }
+
   if (!signedIn && !isPublicPath(pathname)) {
     return redirectWithCookies(request, "/login", supabaseResponse);
   }
@@ -63,11 +75,16 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 /** Redirects while keeping any refreshed or cleared auth cookies on the response. */
 function redirectWithCookies(
   request: NextRequest,
-  pathname: string,
+  target: string | URL,
   from: NextResponse,
 ): NextResponse {
-  const url = request.nextUrl.clone();
-  url.pathname = pathname;
+  let url: URL;
+  if (typeof target === "string") {
+    url = request.nextUrl.clone();
+    url.pathname = target;
+  } else {
+    url = target;
+  }
   const response = NextResponse.redirect(url);
   for (const cookie of from.cookies.getAll()) {
     response.cookies.set(cookie);
