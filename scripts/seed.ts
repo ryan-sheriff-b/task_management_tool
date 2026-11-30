@@ -197,7 +197,18 @@ async function main(): Promise<void> {
 
   // 0. Sign-up domain allow-list (checked by the before_user_created hook).
   // standuphub.test is for seeded demo users; add the company domain(s) via ALLOWED_EMAIL_DOMAINS.
+  // Merge with the domains already allowed, so seeding a cloud project never removes the
+  // company domain (which would block every real sign-up).
+  const { data: currentSettings, error: currentSettingsError } = await admin
+    .from("app_settings")
+    .select("allowed_email_domains")
+    .eq("id", true)
+    .maybeSingle();
+  if (currentSettingsError) {
+    throw new Error(`app_settings read failed: ${currentSettingsError.message}`);
+  }
   const domains = [
+    ...((currentSettings?.allowed_email_domains as string[] | null) ?? []),
     "standuphub.test",
     ...(process.env.ALLOWED_EMAIL_DOMAINS ?? "")
       .split(",")
