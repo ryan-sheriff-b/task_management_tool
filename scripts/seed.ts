@@ -92,6 +92,57 @@ const LEAVE: Array<{ local: string; weekdayOffset: number; portion: 0.5 | 1 }> =
   { local: "dev3", weekdayOffset: 3, portion: 0.5 },
 ];
 
+// Work items (FR-ITEM-01). Keyed on external_ref "SEED-n" so reruns insert only what is missing.
+// dev1 reproduces spec 8.2 this week: PAY 22 h (14 + 8), RTL 8 h, all due this week.
+type SeedItem = {
+  ref: number;
+  projectKey: string;
+  title: string;
+  assignee: string | null;
+  stage: number;
+  estimateH: number | null;
+  remainingH: number | null;
+  /** Days from Monday of this week; null = no due date. */
+  dueOffset: number | null;
+  /** Working-day age of the current stage, for the stale demo. */
+  stageAgeDays?: number;
+};
+
+const ITEM_TITLES = [
+  "Login page", "Payment retry", "Refund flow", "Audit report", "Card vault", "Settlement export",
+  "Search filters", "Cart page", "Promo codes", "Order history", "Store locator", "Wishlist",
+  "Invoice PDF", "Email receipts", "Fraud rules", "Dashboard tiles", "Role matrix", "Session timeout",
+  "Inventory sync", "Price rules",
+];
+
+function buildItems(): SeedItem[] {
+  const items: SeedItem[] = [
+    { ref: 1, projectKey: "PAY", title: "Checkout API", assignee: "dev1", stage: 4, estimateH: 16, remainingH: 14, dueOffset: 3 },
+    { ref: 2, projectKey: "PAY", title: "Checkout UI", assignee: "dev1", stage: 5, estimateH: 8, remainingH: 8, dueOffset: 4 },
+    { ref: 3, projectKey: "RTL", title: "Product grid", assignee: "dev1", stage: 6, estimateH: 10, remainingH: 8, dueOffset: 2 },
+    // Stale: 5 working days in Development (project stale_days = 3).
+    { ref: 4, projectKey: "PAY", title: "Ledger reconciliation", assignee: "dev2", stage: 4, estimateH: 12, remainingH: 6, dueOffset: 4, stageAgeDays: 5 },
+    // Blocked since last Friday (see BLOCKER below).
+    { ref: 5, projectKey: "RTL", title: "Shipping rates API", assignee: "dev3", stage: 4, estimateH: 6, remainingH: 6, dueOffset: 1 },
+    // Overdue and without an estimate.
+    { ref: 6, projectKey: "PAY", title: "PCI checklist", assignee: "dev4", stage: 3, estimateH: null, remainingH: null, dueOffset: -3 },
+  ];
+  const devs = ["dev2", "dev3", "dev4", "dev5", "dev6"];
+  for (let n = 0; n < 34; n += 1) {
+    items.push({
+      ref: 7 + n,
+      projectKey: n % 3 === 0 ? "RTL" : "PAY",
+      title: `${ITEM_TITLES[n % ITEM_TITLES.length]}${n >= ITEM_TITLES.length ? " (phase 2)" : ""}`,
+      assignee: n % 7 === 6 ? null : devs[n % devs.length],
+      stage: (n % 8) + 1,
+      estimateH: n % 5 === 4 ? null : 2 + (n % 4) * 2,
+      remainingH: n % 5 === 4 ? null : 1 + (n % 3),
+      dueOffset: n % 4 === 3 ? null : (n % 10) - 2,
+    });
+  }
+  return items;
+}
+
 /** Monday of the current week (UTC calendar, midnight). */
 function mondayOfThisWeek(): Date {
   const now = new Date();
@@ -293,6 +344,71 @@ async function main(): Promise<void> {
   );
   if (leaveError) throw new Error(`leave upsert failed: ${leaveError.message}`);
   console.log(`  leave:       ${LEAVE.length} entries this week`);
+
+  // 7. Work items (inserted with the service role, so history starts with a 'created' event
+  //    whose actor is empty; triggers still run).
+  const items = buildItems();
+  const { data: existingItems, error: existingError } = await admin
+    .from("work_items")
+    .select("external_ref")
+    .like("external_ref", "SEED-%");
+  if (existingError) throw new Error(`item lookup failed: ${existingError.message}`);
+  const existingRefs = new Set((existingItems ?? []).map((r) => r.external_ref as string));
+  const now = Date.now();
+  const toInsert = items
+    .filter((item) => !existingRefs.has(`SEED-${item.ref}`))
+    .map((item) => {
+      const projectId = projectIds.get(item.projectKey);
+      if (!projectId) throw new Error(`item refers to unknown project: ${item.projectKey}`);
+      // Calendar days approximate working days here; 5 working days back is at least 7 calendar days.
+      const ageDays = item.stageAgeDays ? item.stageAgeDays + 2 : 0;
+      return {
+        project_id: projectId,
+        title: item.title,
+        type: "task" as const,
+        assignee_id: item.assignee ? idOf(item.assignee) : null,
+        stage: item.stage,
+        estimate_h: item.estimateH,
+        remaining_h: item.stage === 8 ? 0 : item.remainingH,
+        due_date: item.dueOffset === null ? null : isoPlusDays(monday, item.dueOffset),
+        external_ref: `SEED-${item.ref}`,
+        stage_since: new Date(now - ageDays * 86_400_000).toISOString(),
+      };
+    });
+  if (toInsert.length > 0) {
+    const { error: itemError } = await admin.from("work_items").insert(toInsert);
+    if (itemError) throw new Error(`item insert failed: ${itemError.message}`);
+  }
+  console.log(`  items:       ${items.length} (${toInsert.length} inserted)`);
+
+  // 8. One open blocker raised last Friday on SEED-5 (FR-BLK-02 ageing across a weekend).
+  const { data: blockedItem, error: blockedError } = await admin
+    .from("work_items")
+    .select("id")
+    .eq("external_ref", "SEED-5")
+    .single();
+  if (blockedError || !blockedItem) throw new Error(`blocker item lookup failed: ${blockedError?.message ?? "missing"}`);
+  const { data: openBlockers, error: openBlockerError } = await admin
+    .from("blockers")
+    .select("id")
+    .eq("work_item_id", blockedItem.id)
+    .is("resolved_at", null);
+  if (openBlockerError) throw new Error(`blocker lookup failed: ${openBlockerError.message}`);
+  if (!openBlockers?.length) {
+    const lastFriday = new Date(monday);
+    lastFriday.setUTCDate(lastFriday.getUTCDate() - 3);
+    lastFriday.setUTCHours(6, 0, 0, 0);
+    const { error: blockerError } = await admin.from("blockers").insert({
+      work_item_id: blockedItem.id,
+      raised_by: idOf("dev3"),
+      owner_id: idOf("lead1"),
+      category: "dependency",
+      description: "Waiting for the courier's sandbox API keys",
+      raised_at: lastFriday.toISOString(),
+    });
+    if (blockerError) throw new Error(`blocker insert failed: ${blockerError.message}`);
+  }
+  console.log("  blocker:     1 open on SEED-5, raised last Friday");
 
   console.log("");
   console.log("Seed complete.");

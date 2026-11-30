@@ -1,0 +1,63 @@
+# CI for StandupHub (PHASE1_PLAN.md section 4.5, block 7).
+# Runs on every push and pull request: audit, lint, typecheck, unit tests, build, secret checks,
+# and the pgTAP database tests against a local Supabase stack.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Public placeholders so the build can validate env; no secrets are used in CI.
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Dependency audit (production)
+        run: pnpm audit --prod
+      - run: pnpm lint
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm test
+      - run: pnpm build
+      - name: Service-role client is never imported by request code
+        run: |
+          if grep -rn "supabase/admin" src --include=*.ts --include=*.tsx | grep -v "^src/lib/supabase/admin.ts"; then
+            echo "admin client imported outside scripts"; exit 1
+          fi
+      - name: No secrets in the client bundle
+        run: |
+          if grep -rlE "SUPABASE_SERVICE_ROLE_KEY|service_role|sb_secret_" .next/static; then
+            echo "secret-looking strings found in the client bundle"; exit 1
+          fi
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start Supabase (applies migrations and seed.sql)
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor
+      - name: pgTAP tests
+        run: supabase test db

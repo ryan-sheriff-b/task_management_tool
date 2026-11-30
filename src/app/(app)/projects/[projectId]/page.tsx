@@ -13,25 +13,46 @@ import {
   overAllocationsByUser,
 } from "@/lib/data/projects";
 import { todayIn } from "@/lib/domain/dates";
+import { listProjectItems } from "@/lib/data/items";
+import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
 import { AllocationsSection, LeaveSection, MembersSection, SettingsSection } from "./sections";
+import { ItemsSection, StageCounts } from "./items-section";
 
-// S4 Project screen, setup part (FR-TEAM-02, FR-TEAM-03). Items and stage counts arrive in block 3.
+// S4 Project screen: stage counts, items (FR-ITEM-01, FR-SDLC-05) and setup (FR-TEAM-02/03).
 
-export default async function ProjectPage({ params }: { params: Promise<{ projectId: string }> }) {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function ProjectPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ projectId: string }>;
+  searchParams: SearchParams;
+}) {
   const { projectId } = await params;
   const parsedId = z.uuid().safeParse(projectId);
   if (!parsedId.success) {
     notFound();
   }
 
+  // Awaited (not rendered as <ProjectDetail/>) so a DataError is caught here.
+  let detail: Awaited<ReturnType<typeof ProjectDetail>> | null = null;
+  let loadError: string | null = null;
   try {
-    return await ProjectDetail({ projectId: parsedId.data });
+    detail = await ProjectDetail({ projectId: parsedId.data });
   } catch (error) {
-    if (error instanceof DataError) {
-      return <p className="text-lg text-destructive">{error.message} Please refresh.</p>;
-    }
-    throw error;
+    if (!(error instanceof DataError)) throw error;
+    loadError = error.message;
   }
+  if (loadError) {
+    return <p className="text-lg text-destructive">{loadError} Please refresh.</p>;
+  }
+  return (
+    <>
+      {detail}
+      <ItemPanelFromParams searchParams={searchParams} />
+    </>
+  );
 }
 
 async function ProjectDetail({ projectId }: { projectId: string }) {
@@ -48,7 +69,8 @@ async function ProjectDetail({ projectId }: { projectId: string }) {
 
   const memberIds = members.map((m) => m.userId);
   const today = todayIn(profile.timezone);
-  const [allocations, overAllocations, leave, directory] = await Promise.all([
+  const [items, allocations, overAllocations, leave, directory] = await Promise.all([
+    listProjectItems(projectId),
     listProjectAllocations(projectId),
     overAllocationsByUser(memberIds),
     listUpcomingLeave(memberIds, today),
@@ -68,6 +90,16 @@ async function ProjectDetail({ projectId }: { projectId: string }) {
         </div>
       </div>
 
+      <StageCounts project={project} items={items} />
+      <ItemsSection
+        project={project}
+        items={items}
+        members={members}
+        canCreate={canEdit}
+        today={today}
+        timeZone={profile.timezone}
+      />
+      <Separator />
       <SettingsSection project={project} canEdit={canEdit} />
       <Separator />
       <MembersSection
@@ -87,8 +119,6 @@ async function ProjectDetail({ projectId }: { projectId: string }) {
       />
       <Separator />
       <LeaveSection projectId={projectId} members={members} leave={leave} canEdit={canEdit} />
-
-      <p className="text-lg text-muted-foreground">Work items and stage counts arrive in block 3.</p>
     </div>
   );
 }

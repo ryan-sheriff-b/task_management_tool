@@ -1,38 +1,81 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# StandupHub
 
-## Getting Started
+Daily standup and task management for project teams: each person's bucket of work across
+projects, availability (capacity vs load), blockers with ageing, a timed Standup Mode with a
+copyable summary, and a full item history. Spec: *Daily Standup & Task Management Dashboard –
+Requirements Specification v0.4*. Plan and requirement IDs: [`PHASE1_PLAN.md`](PHASE1_PLAN.md).
 
-First, run the development server:
+**Stack:** Next.js 16 (App Router, TypeScript) · Tailwind 4 + shadcn/ui · Supabase (Postgres + Auth)
+via `@supabase/ssr` · zod · date-fns + `@date-fns/tz` · vitest · pgTAP. Package manager: pnpm.
+
+## Security model (read this first)
+
+- **Postgres enforces access.** Every table has Row Level Security; app code never relies on
+  hidden UI. Project scope: you only see projects you are a member of (system admins see all).
+- **History and audit are written by database triggers** (`item_events`, `audit_log`). The app
+  inserts only timeline comments.
+- **Cross-project availability is masked.** `availability_inputs()` returns numbers only for
+  projects the viewer is not in, labelled with the client code (NFR-08).
+- **The service-role key is for `scripts/` only** (`src/lib/supabase/admin.ts`, `server-only`).
+  CI fails if request code imports it or if a secret appears in the client bundle.
+- **Sign-in:** Google Workspace SSO, limited to company domains by the `before_user_created`
+  hook. A dev-only magic link exists for local work (`NEXT_PUBLIC_ENABLE_DEV_LOGIN=true`).
+
+## Local development
+
+Prerequisites: Node 24, pnpm, Docker (or OrbStack), Supabase CLI.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
+supabase start            # local Postgres, Auth, Mailpit (http://127.0.0.1:54324)
+cp .env.example .env.local   # then fill in the values printed by `supabase status`
+pnpm db:reset             # re-applies all migrations
+pnpm seed                 # demo users, projects, team, allocations, leave, ~40 items, a blocker
+pnpm dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Environment variables (names only; values never go in git):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Name | Where | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | app | Supabase API URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | app | Public anon key (RLS applies) |
+| `NEXT_PUBLIC_SITE_URL` | app | Base URL for auth callbacks |
+| `NEXT_PUBLIC_ENABLE_DEV_LOGIN` | app | `true` only in local dev |
+| `ALLOWED_EMAIL_DOMAIN_HINT` | app (server) | Google `hd` hint |
+| `SUPABASE_SERVICE_ROLE_KEY` | scripts only | Seed/admin scripts. Never in the app or Vercel. |
+| `ALLOWED_EMAIL_DOMAINS` | scripts only | Comma-separated sign-up domains written by `pnpm seed` |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Seeded users sign in with the dev magic link: `admin@standuphub.test` (system admin),
+`pm@…` (PM of PAY and RTL), `lead1@…`, `lead2@…`, `dev1@…` … `dev6@…`. `dev1` reproduces the
+spec 8.2 example this week (capacity 32 h, load 30 h, 94% Optimal).
 
-## Learn More
+## Commands
 
-To learn more about Next.js, take a look at the following resources:
+| Command | What it does |
+|---|---|
+| `pnpm dev` / `pnpm build` | Run / build the app |
+| `pnpm lint` · `pnpm exec tsc --noEmit` | Lint · typecheck |
+| `pnpm test` | vitest: domain maths (availability, working days, flags, summary) and validation |
+| `supabase test db` | pgTAP: RLS, guards, triggers, RPCs (`supabase/tests/*.test.sql`) |
+| `pnpm db:reset` · `pnpm db:types` | Re-apply migrations · regenerate `src/lib/supabase/database.types.ts` |
+| `pnpm seed` · `pnpm smoke` | Seed demo data · auth smoke test |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Layout
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+supabase/migrations/   0001 core schema · 0002 helpers · 0003 RLS core · 0004 setup RLS + audit
+                       0005 items, history, blockers, updates, standups · 0006 availability RPC
+supabase/tests/        pgTAP suites
+src/lib/domain/        pure business maths + vitest (no DB access)
+src/lib/data/          server-only reads (user JWT → RLS)
+src/lib/validation/    zod schemas for every Server Action
+src/app/(app)/         screens: my-day, people/[id], teams/[id](/board, /standup/[sid]),
+                       projects/[id], admin; */actions.ts are the Server Actions
+src/components/        bucket, item panel (?item=<id>), availability bar, standup, shared UI
+```
 
-## Deploy on Vercel
+## Deploying
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# task_management_tool
-# task_management_tool
+See [`docs/DEPLOY.md`](docs/DEPLOY.md) (Vercel + Supabase Cloud, staging first) and
+[`docs/SETUP_GOOGLE_SSO.md`](docs/SETUP_GOOGLE_SSO.md).
