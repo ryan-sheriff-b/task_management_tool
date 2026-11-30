@@ -4,6 +4,8 @@ import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/dash/empty-state";
+import { Chip } from "@/components/dash/pill";
 import type { NonProjectEntry } from "@/lib/data/items";
 import { addNonProjectTime, removeNonProjectTime } from "@/app/(app)/my-day/actions";
 
@@ -23,18 +25,21 @@ export function NonProjectTime({ entries }: { entries: NonProjectEntry[] }) {
   return (
     <div className="flex flex-col gap-4">
       {entries.length === 0 ? (
-        <p className="text-lg text-muted-foreground">No non-project time logged for this week onwards.</p>
+        <EmptyState title="No non-project time logged for this week onwards." className="py-6" />
       ) : (
-        <ul className="flex flex-col divide-y rounded-lg border">
+        <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[10px] border border-border">
           {entries.map((e) => (
-            <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-lg">
-              <span>
-                {CATEGORY_LABEL[e.category] ?? e.category} · {e.hours} h ·{" "}
-                {e.date ? format(parseISO(e.date), "EEE d MMM yyyy") : `Every ${WEEKDAY_LABEL[e.weekday ?? 0]}`}
+            <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-[13px]">
+              <span className="flex flex-wrap items-center gap-2 text-ink">
+                <span className="font-medium">{CATEGORY_LABEL[e.category] ?? e.category}</span>
+                <Chip className="num">{e.hours} h</Chip>
+                <span className="text-ink-3">
+                  {e.date ? format(parseISO(e.date), "EEE d MMM yyyy") : `Every ${WEEKDAY_LABEL[e.weekday ?? 0]}`}
+                </span>
               </span>
               <ActionForm action={removeNonProjectTime} label={`Remove ${CATEGORY_LABEL[e.category] ?? e.category} entry`}>
                 <input type="hidden" name="id" value={e.id} />
-                <Button type="submit" variant="destructive" className="h-10 text-base">
+                <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
                   Remove
                 </Button>
               </ActionForm>
@@ -43,8 +48,8 @@ export function NonProjectTime({ entries }: { entries: NonProjectEntry[] }) {
         </ul>
       )}
 
-      <ActionForm action={addNonProjectTime} label="Add non-project time" className="flex flex-wrap items-end gap-4">
-        <Field label="Category">
+      <ActionForm action={addNonProjectTime} label="Add non-project time" className="grid grid-cols-2 items-end gap-3">
+        <Field label="Category" className="col-span-2">
           <NativeSelect name="category" defaultValue="internal_meeting">
             {Object.entries(CATEGORY_LABEL).map(([value, label]) => (
               <option key={value} value={value}>
@@ -54,10 +59,10 @@ export function NonProjectTime({ entries }: { entries: NonProjectEntry[] }) {
           </NativeSelect>
         </Field>
         <Field label="Hours">
-          <Input name="hours" type="number" min="0.25" max="24" step="0.25" required className="h-10 w-24 text-base" />
+          <Input name="hours" type="number" min="0.25" max="24" step="0.25" required />
         </Field>
         <Field label="On date">
-          <Input name="date" type="date" className="h-10 text-base" />
+          <Input name="date" type="date" />
         </Field>
         <Field label="Or every week on">
           <NativeSelect name="weekday" defaultValue="">
@@ -69,9 +74,7 @@ export function NonProjectTime({ entries }: { entries: NonProjectEntry[] }) {
             ))}
           </NativeSelect>
         </Field>
-        <Button type="submit" size="lg" className="h-10 text-base">
-          Add
-        </Button>
+        <Button type="submit">Add</Button>
       </ActionForm>
     </div>
   );

@@ -19,10 +19,13 @@ export function ItemSheet({ title, description, children }: { title: string; des
 
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : close())}>
-      <SheetContent side="right" className="w-full overflow-y-auto p-6 sm:max-w-2xl data-[side=right]:sm:max-w-2xl">
-        <SheetHeader className="p-0">
-          <SheetTitle className="text-2xl">{title}</SheetTitle>
-          <SheetDescription className="text-base">{description}</SheetDescription>
+      <SheetContent
+        side="right"
+        className="w-full gap-0 overflow-y-auto border-l border-border bg-card p-0 sm:max-w-[540px] data-[side=right]:sm:max-w-[540px]"
+      >
+        <SheetHeader className="gap-1.5 border-b border-border p-6 pr-14">
+          <SheetTitle className="text-lg leading-snug font-semibold tracking-[-0.01em] text-ink">{title}</SheetTitle>
+          <SheetDescription className="text-[13px] text-ink-3">{description}</SheetDescription>
         </SheetHeader>
         {children}
       </SheetContent>

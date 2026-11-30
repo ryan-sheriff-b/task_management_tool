@@ -1,10 +1,16 @@
 import { forbidden, notFound } from "next/navigation";
+import { format, parseISO } from "date-fns";
 import { z } from "zod";
-import { AvailabilityBar } from "@/components/availability-bar";
 import { BucketList } from "@/components/bucket/bucket-list";
 import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
-import { STATUS_LABEL } from "@/components/my-day/update-form";
-import { Separator } from "@/components/ui/separator";
+import { STATUS_LABEL, STATUS_TONE } from "@/components/my-day/update-form";
+import { AvailabilityDetail } from "@/components/dash/availability-detail";
+import { Avatar } from "@/components/dash/avatar";
+import { DefinitionList } from "@/components/dash/definition-list";
+import { EmptyState } from "@/components/dash/empty-state";
+import { PageHeader } from "@/components/dash/page-header";
+import { Panel } from "@/components/dash/panel";
+import { Pill } from "@/components/dash/pill";
 import { getAvailability } from "@/lib/data/availability";
 import { listDailyUpdates, listOpenItemsFor } from "@/lib/data/items";
 import { DataError } from "@/lib/data/projects";
@@ -31,7 +37,7 @@ export default async function PersonPage({ params, searchParams }: Props) {
     return await Person({ userId: parsed.data, searchParams });
   } catch (error) {
     if (error instanceof DataError) {
-      return <p className="text-lg text-destructive">{error.message} Please refresh.</p>;
+      return <p className="text-sm text-ink">{error.message} Please refresh.</p>;
     }
     throw error;
   }
@@ -62,65 +68,76 @@ async function Person({ userId, searchParams }: { userId: string; searchParams: 
   const titleById = new Map(items.map((i) => [i.id, `${i.key} ${i.title}`]));
 
   return (
-    <div className="flex flex-col gap-10">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-5xl font-semibold tracking-tight">{person.name}</h1>
-        {!canEditAny ? (
-          <p className="text-lg text-muted-foreground">Read-only view. Only the assignee, their lead or a project admin can change these items.</p>
-        ) : null}
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Teammate"
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            <Avatar name={person.name} size="lg" />
+            <span>{person.name}</span>
+          </span>
+        }
+        subtitle={format(parseISO(today), "EEEE d MMMM yyyy")}
+        actions={
+          canEditAny ? null : (
+            <Pill tone="muted">Read-only</Pill>
+          )
+        }
+      />
 
-      {theirs ? (
-        <section aria-labelledby="availability-heading" className="flex flex-col gap-4">
-          <h2 id="availability-heading" className="text-3xl font-semibold tracking-tight">
-            Availability
-          </h2>
-          <AvailabilityBar title="Today" availability={theirs.day} />
-          <AvailabilityBar title="This week" availability={theirs.week} showProjects />
-        </section>
+      {!canEditAny ? (
+        <p className="-mt-3 text-[13px] text-ink-3">
+          Only the assignee, their lead or a project admin can change these items.
+        </p>
       ) : null}
 
-      <Separator />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
+        <Panel title="Bucket" subtitle="Open items, grouped by SDLC stage">
+          <BucketList
+            items={items}
+            today={today}
+            timeZone={viewer.timezone}
+            canEdit={(item) => canEditItem(viewer, item)}
+            itemHref={(item) => `?item=${item.id}`}
+            emptyText="No open items you can see."
+          />
+        </Panel>
 
-      <section aria-labelledby="update-heading" className="flex flex-col gap-3">
-        <h2 id="update-heading" className="text-3xl font-semibold tracking-tight">
-          Today&apos;s update
-        </h2>
-        {update ? (
-          <dl className="grid gap-x-6 gap-y-2 text-lg sm:grid-cols-[max-content_1fr]">
-            <dt className="text-muted-foreground">Status</dt>
-            <dd>{STATUS_LABEL[update.status]}</dd>
-            <dt className="text-muted-foreground">Yesterday</dt>
-            <dd className="whitespace-pre-wrap">{update.yesterday || "–"}</dd>
-            <dt className="text-muted-foreground">Today</dt>
-            <dd>
-              {update.todayItemIds.length
-                ? update.todayItemIds.map((id) => titleById.get(id) ?? "An item in another project").join("; ")
-                : "–"}
-            </dd>
-            <dt className="text-muted-foreground">Blockers</dt>
-            <dd className="whitespace-pre-wrap">{update.blockersText || "–"}</dd>
-          </dl>
-        ) : (
-          <p className="text-lg text-muted-foreground">No update posted today.</p>
-        )}
-      </section>
+        <div className="flex flex-col gap-6">
+          <Panel title="Availability" subtitle="Capacity against remaining hours">
+            {theirs ? (
+              <div className="flex flex-col gap-5">
+                <AvailabilityDetail title="Today" availability={theirs.day} />
+                <div className="border-t border-border pt-5">
+                  <AvailabilityDetail title="This week" availability={theirs.week} showProjects />
+                </div>
+              </div>
+            ) : (
+              <EmptyState title="No availability data yet." />
+            )}
+          </Panel>
 
-      <Separator />
-
-      <section aria-labelledby="bucket-heading" className="flex flex-col gap-4">
-        <h2 id="bucket-heading" className="text-3xl font-semibold tracking-tight">
-          Bucket
-        </h2>
-        <BucketList
-          items={items}
-          today={today}
-          timeZone={viewer.timezone}
-          canEdit={(item) => canEditItem(viewer, item)}
-          itemHref={(item) => `?item=${item.id}`}
-          emptyText="No open items you can see."
-        />
-      </section>
+          <Panel title="Today's update" subtitle="As posted by this person">
+            {update ? (
+              <DefinitionList
+                items={[
+                  { label: "Status", value: <Pill tone={STATUS_TONE[update.status]}>{STATUS_LABEL[update.status]}</Pill> },
+                  { label: "Yesterday", value: update.yesterday || "–" },
+                  {
+                    label: "Today",
+                    value: update.todayItemIds.length
+                      ? update.todayItemIds.map((id) => titleById.get(id) ?? "An item in another project").join("; ")
+                      : "–",
+                  },
+                  { label: "Blockers", value: update.blockersText || "–" },
+                ]}
+              />
+            ) : (
+              <EmptyState title="No update posted today." />
+            )}
+          </Panel>
+        </div>
+      </div>
 
       <ItemPanelFromParams searchParams={searchParams} />
     </div>

@@ -15,6 +15,11 @@ const OPTIMAL: Band = { key: "optimal", label: "Optimal", tone: "good" }
 const STRETCHED: Band = { key: "stretched", label: "Stretched", tone: "warning" }
 const OVER: Band = { key: "over", label: "Over", tone: "critical" }
 
+/** Tone for a band key (domain bands use the same keys). Colour tints the mark only; the label is text. */
+export function toneForBand(key: BandKey): Tone {
+  return key === "free" ? FREE.tone : key === "optimal" ? OPTIMAL.tone : key === "stretched" ? STRETCHED.tone : OVER.tone
+}
+
 /**
  * FR-AVL-02 bands from utilisation (load / capacity x 100).
  * Free < 80, Optimal 80 to 100 (inclusive), Stretched above 100 up to 110, Over above 110.

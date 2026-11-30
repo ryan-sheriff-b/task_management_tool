@@ -1,29 +1,37 @@
 import Link from "next/link";
+import { EmptyState } from "@/components/dash/empty-state";
+import { Tag } from "@/components/dash/pill";
 import type { Blocker } from "@/lib/data/items";
 import type { IsoDate } from "@/lib/domain/dates";
 import { blockerAgeDays } from "@/lib/domain/flags";
 
-// Open blockers with age in working days (FR-BLK-02). Red, with a text label, from 1 day.
+// Open blockers with age in working days (FR-BLK-02). Critical tint from 1 working day.
 
 export function OpenBlockers({ blockers, today, timeZone }: { blockers: Blocker[]; today: IsoDate; timeZone: string }) {
   if (blockers.length === 0) {
-    return <p className="text-lg text-muted-foreground">No open blockers.</p>;
+    return <EmptyState title="No open blockers." />;
   }
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[10px] border border-border">
       {blockers.map((b) => {
         const age = blockerAgeDays(b.raisedAt, today, timeZone);
         const old = age >= 1;
         return (
-          <li key={b.id} className="flex flex-col gap-1 rounded-lg border p-3 text-lg">
-            <Link href={`?item=${b.workItemId}`} scroll={false} className="font-medium underline-offset-4 hover:underline">
-              <span className="font-mono text-muted-foreground">{b.itemKey}</span> {b.itemTitle}
-            </Link>
-            <span>{b.description}</span>
-            <span className={old ? "font-semibold text-destructive" : "text-muted-foreground"}>
-              {age} working day{age === 1 ? "" : "s"} old{old ? " · 1+ working day" : ""}
-              {b.ownerName ? ` · owner ${b.ownerName}` : ""}
-            </span>
+          <li key={b.id} className="flex flex-col gap-1.5 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link
+                href={`?item=${b.workItemId}`}
+                scroll={false}
+                className="min-w-0 text-[13px] font-medium text-ink underline-offset-4 hover:underline"
+              >
+                <span className="font-mono text-xs text-ink-3">{b.itemKey}</span> {b.itemTitle}
+              </Link>
+              <Tag tone={old ? "critical" : "muted"}>
+                {age} working day{age === 1 ? "" : "s"} old{old ? " · 1+ working day" : ""}
+              </Tag>
+            </div>
+            <p className="text-[13px] text-ink-2">{b.description}</p>
+            {b.ownerName ? <p className="text-xs text-ink-3">Owner {b.ownerName}</p> : null}
           </li>
         );
       })}

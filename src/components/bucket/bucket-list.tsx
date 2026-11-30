@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { ActionForm } from "@/components/action-form";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Chip, Tag, type Tone } from "@/components/dash/pill";
+import { EmptyState } from "@/components/dash/empty-state";
+import { StageBadge } from "@/components/dash/stage-badge";
 import type { WorkItem } from "@/lib/data/items";
 import type { IsoDate } from "@/lib/domain/dates";
 import { daysInStage, FLAG_LABEL, flagsFor, type ItemFlag } from "@/lib/domain/flags";
@@ -13,21 +15,21 @@ import { setItemRemaining, setItemStage } from "@/app/(app)/items/actions";
 // A person's bucket grouped by stage (FR-BKT-01..05) with one-click stage and hours controls
 // (FR-ITEM-02). Pass `canEdit` per item; read-only viewers see no controls (RLS refuses anyway).
 
-const FLAG_VARIANT: Record<ItemFlag, "destructive" | "secondary" | "outline"> = {
-  blocked: "destructive",
-  overdue: "destructive",
-  stale: "secondary",
-  no_estimate: "outline",
+const FLAG_TONE: Record<ItemFlag, Tone> = {
+  blocked: "critical",
+  overdue: "critical",
+  stale: "warning",
+  no_estimate: "muted",
 };
 
 export function FlagBadges({ flags }: { flags: ItemFlag[] }) {
   if (flags.length === 0) return null;
   return (
-    <span className="flex flex-wrap gap-1">
+    <span className="flex flex-wrap gap-1.5">
       {flags.map((flag) => (
-        <Badge key={flag} variant={FLAG_VARIANT[flag]} className="text-sm">
+        <Tag key={flag} tone={FLAG_TONE[flag]}>
           {FLAG_LABEL[flag]}
-        </Badge>
+        </Tag>
       ))}
     </span>
   );
@@ -56,7 +58,7 @@ export function BucketList({
   emptyText?: string;
 }) {
   if (items.length === 0) {
-    return <p className="text-lg text-muted-foreground">{emptyText}</p>;
+    return <EmptyState title={emptyText} />;
   }
 
   const groups = STAGES.map((stage) => ({ stage, items: items.filter((i) => i.stage === stage.id) })).filter(
@@ -64,13 +66,16 @@ export function BucketList({
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {groups.map(({ stage, items: stageItems }) => (
         <section key={stage.id} aria-label={`${stage.name}, ${stageItems.length} items`} className="flex flex-col gap-2">
-          <h3 className="text-xl font-semibold">
-            {stage.name} <span className="text-muted-foreground">({stageItems.length})</span>
-          </h3>
-          <ul className="flex flex-col divide-y rounded-lg border">
+          <header className="flex items-center justify-between gap-3">
+            <StageBadge stage={stage.id} />
+            <span className="num text-xs text-ink-3">
+              {stageItems.length} item{stageItems.length === 1 ? "" : "s"}
+            </span>
+          </header>
+          <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[10px] border border-border">
             {stageItems.map((item) => (
               <BucketRow
                 key={item.id}
@@ -108,47 +113,59 @@ function BucketRow({
   const days = daysInStage(item.stageSince, today, timeZone);
   const prev = previousStage(item.stage);
   const next = nextStage(item.stage);
+  const hours =
+    item.remainingH !== null
+      ? `${item.remainingH} h left`
+      : item.estimateH !== null
+        ? `${item.estimateH} h estimate`
+        : "No estimate";
 
   return (
-    <li className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
-      <div className="flex min-w-0 flex-col gap-1">
-        <Link href={href} scroll={false} className="text-lg font-medium underline-offset-4 hover:underline">
-          <span className="font-mono text-muted-foreground">{item.key}</span> {item.title}
-        </Link>
-        <p className="text-base text-muted-foreground">
+    <li className="flex flex-col gap-3 bg-card p-3.5 transition-colors hover:bg-row-hover lg:flex-row lg:items-start lg:justify-between">
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Chip className="font-mono text-[11px] tracking-[0.02em]">{item.key}</Chip>
+          <Link
+            href={href}
+            scroll={false}
+            className="min-w-0 text-sm leading-snug font-medium text-ink underline-offset-4 hover:underline"
+          >
+            {item.title}
+          </Link>
+          <FlagBadges flags={flags} />
+        </div>
+        <p className="text-xs leading-relaxed text-ink-3">
           {item.projectName}
           {showAssignee ? ` · ${item.assigneeName ?? "Unassigned"}` : ""} · {days} working day{days === 1 ? "" : "s"} in
-          stage · Due {formatDue(item.dueDate)} ·{" "}
-          {item.remainingH !== null
-            ? `${item.remainingH} h left`
-            : item.estimateH !== null
-              ? `${item.estimateH} h estimate`
-              : "No estimate"}
+          stage · Due {formatDue(item.dueDate)} · <span className="num">{hours}</span>
         </p>
-        <FlagBadges flags={flags} />
       </div>
 
       {editable ? (
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {prev ? (
-            <ActionForm action={setItemStage} label={`Move ${item.key} back to ${stageName(prev)}`} className="flex flex-col">
+            <ActionForm action={setItemStage} label={`Move ${item.key} back to ${stageName(prev)}`}>
               <input type="hidden" name="itemId" value={item.id} />
               <input type="hidden" name="stage" value={prev} />
-              <Button type="submit" variant="outline" className="h-10 text-base">
+              <Button type="submit" variant="outline" size="sm">
                 ← {stageName(prev)}
               </Button>
             </ActionForm>
           ) : null}
           {next ? (
-            <ActionForm action={setItemStage} label={`Move ${item.key} to ${stageName(next)}`} className="flex flex-col">
+            <ActionForm action={setItemStage} label={`Move ${item.key} to ${stageName(next)}`}>
               <input type="hidden" name="itemId" value={item.id} />
               <input type="hidden" name="stage" value={next} />
-              <Button type="submit" className="h-10 text-base">
+              <Button type="submit" variant="outline" size="sm">
                 {stageName(next)} →
               </Button>
             </ActionForm>
           ) : null}
-          <ActionForm action={setItemRemaining} label={`Hours left on ${item.key}`} className="flex flex-wrap items-center gap-2">
+          <ActionForm
+            action={setItemRemaining}
+            label={`Hours left on ${item.key}`}
+            className="flex flex-wrap items-center gap-1.5"
+          >
             <input type="hidden" name="itemId" value={item.id} />
             <Input
               name="remainingH"
@@ -158,9 +175,9 @@ function BucketRow({
               defaultValue={item.remainingH ?? ""}
               aria-label={`Hours left on ${item.key}`}
               placeholder="h left"
-              className="h-10 w-24 text-base"
+              className="h-7 w-20 px-2 text-xs"
             />
-            <Button type="submit" variant="outline" className="h-10 text-base">
+            <Button type="submit" variant="outline" size="sm">
               Save h
             </Button>
           </ActionForm>

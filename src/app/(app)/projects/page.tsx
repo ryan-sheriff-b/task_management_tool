@@ -1,13 +1,16 @@
 import Link from "next/link";
-import { ChevronRightIcon } from "lucide-react";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { createClient } from "@/lib/supabase/server";
-import { getProfile } from "@/lib/auth/guards";
+import { ChevronRightIcon, FolderIcon } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
+import { Chip } from "@/components/dash/pill";
+import { EmptyState } from "@/components/dash/empty-state";
+import { PageHeader } from "@/components/dash/page-header";
+import { Panel } from "@/components/dash/panel";
+import { createClient } from "@/lib/supabase/server";
+import { getProfile } from "@/lib/auth/guards";
 import { createProject } from "./actions";
 
 type ProjectRow = { id: string; key: string; name: string; client_code: string };
@@ -17,14 +20,11 @@ export default async function ProjectsPage() {
   const isSysadmin = profile.global_role === "system_admin";
 
   return (
-    <section className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-5xl font-semibold tracking-tight">Projects</h1>
-        <p className="text-lg text-muted-foreground">Projects you can see.</p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Projects" subtitle="Projects you can see." />
       <ProjectList />
       {isSysadmin ? <NewProjectForm /> : null}
-    </section>
+    </div>
   );
 }
 
@@ -38,82 +38,101 @@ async function ProjectList() {
 
   if (error) {
     console.error("[projects] list query failed", { code: error.code });
-    return <p className="text-lg text-destructive">Could not load projects. Please refresh.</p>;
+    return (
+      <Panel>
+        <p className="text-sm text-ink">Could not load projects. Please refresh.</p>
+      </Panel>
+    );
   }
 
   const projects = (data ?? []) as ProjectRow[];
 
   if (projects.length === 0) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-2xl">No projects yet</CardTitle>
-          <CardDescription className="text-lg">
-            You are not a member of any project. Ask a project manager to add you.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <Panel title="All projects">
+        <EmptyState
+          title="No projects yet"
+          body="You are not a member of any project. Ask a project manager to add you."
+        />
+      </Panel>
     );
   }
 
   return (
-    <Table className="text-lg">
-      <TableHeader>
-        <TableRow>
-          <TableHead className="text-base">Key</TableHead>
-          <TableHead className="text-base">Name</TableHead>
-          <TableHead className="text-base">Client</TableHead>
-          <TableHead className="w-12" />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {projects.map((project) => (
-          <TableRow key={project.id}>
-            <TableCell className="font-mono">{project.key}</TableCell>
-            <TableCell className="font-medium">
-              <Link href={`/projects/${project.id}`} className="underline-offset-4 hover:underline">
-                {project.name}
-              </Link>
-            </TableCell>
-            <TableCell>{project.client_code}</TableCell>
-            <TableCell>
-              <Link href={`/projects/${project.id}`} aria-label={`Open ${project.name}`}>
-                <ChevronRightIcon className="size-6" />
-              </Link>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <Panel
+      title="All projects"
+      subtitle={`${projects.length} project${projects.length === 1 ? "" : "s"} you can see`}
+      padded={false}
+    >
+      <DataTable label="Projects">
+        <DataTableHeader>
+          <DataTableRow>
+            <DataTableHead className="pl-6">Key</DataTableHead>
+            <DataTableHead>Name</DataTableHead>
+            <DataTableHead>Client</DataTableHead>
+            <DataTableHead className="w-12 pr-6">
+              <span className="sr-only">Open</span>
+            </DataTableHead>
+          </DataTableRow>
+        </DataTableHeader>
+        <DataTableBody>
+          {projects.map((project) => (
+            <DataTableRow key={project.id} className="group">
+              <DataTableCell className="pl-6">
+                <Chip className="font-mono text-[11px]">{project.key}</Chip>
+              </DataTableCell>
+              <DataTableCell className="font-medium text-ink">
+                <Link
+                  href={`/projects/${project.id}`}
+                  className="inline-flex items-center gap-2.5 underline-offset-4 hover:underline"
+                >
+                  <FolderIcon aria-hidden="true" className="size-4 text-ink-3" />
+                  {project.name}
+                </Link>
+              </DataTableCell>
+              <DataTableCell>{project.client_code}</DataTableCell>
+              <DataTableCell className="pr-6 text-right">
+                <Link
+                  href={`/projects/${project.id}`}
+                  aria-label={`Open ${project.name}`}
+                  className="inline-grid size-7 place-items-center rounded-lg text-ink-3 transition-colors group-hover:text-ink hover:bg-control-hover hover:text-ink"
+                >
+                  <ChevronRightIcon aria-hidden="true" className="size-4" />
+                </Link>
+              </DataTableCell>
+            </DataTableRow>
+          ))}
+        </DataTableBody>
+      </DataTable>
+    </Panel>
   );
 }
 
 /** System admins create projects (RLS: projects_insert_sysadmin). Then they add a PM as admin. */
 function NewProjectForm() {
   return (
-    <section className="flex flex-col gap-4 rounded-xl border p-6">
-      <h2 className="text-3xl font-semibold tracking-tight">New project</h2>
-      <ActionForm action={createProject} label="New project" className="flex flex-wrap items-end gap-4">
-        <Field label="Key">
+    <Panel title="New project" subtitle="Create the project, then add a project manager as admin.">
+      <ActionForm action={createProject} label="New project" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,14rem)_auto]">
+        <Field label="Key" className="w-32">
           <Input
             name="key"
             required
             pattern="[A-Za-z][A-Za-z0-9]{1,9}"
             title="2–10 letters or digits, starting with a letter"
             maxLength={10}
-            className="h-10 w-32 font-mono text-base uppercase"
+            className="font-mono uppercase"
           />
         </Field>
-        <Field label="Name" className="min-w-64 flex-1">
-          <Input name="name" required maxLength={120} className="h-10 text-base" />
+        <Field label="Name">
+          <Input name="name" required maxLength={120} />
         </Field>
         <Field label="Client code">
-          <Input name="clientCode" required maxLength={40} className="h-10 text-base" />
+          <Input name="clientCode" required maxLength={40} />
         </Field>
-        <Button type="submit" size="lg" className="h-10 text-base">
+        <Button type="submit" className="w-full sm:w-auto">
           Create project
         </Button>
       </ActionForm>
-    </section>
+    </Panel>
   );
 }

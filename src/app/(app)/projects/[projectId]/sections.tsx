@@ -2,10 +2,14 @@ import { format, parseISO } from "date-fns";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
-import { Badge } from "@/components/ui/badge";
+import { Avatar } from "@/components/dash/avatar";
+import { DefinitionList } from "@/components/dash/definition-list";
+import { EmptyState } from "@/components/dash/empty-state";
+import { Panel } from "@/components/dash/panel";
+import { Pill, Tag } from "@/components/dash/pill";
+import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { OverAllocation } from "@/lib/domain/allocation";
 import { dayCapacity, leaveLabel, type LeavePortion } from "@/lib/domain/availability";
 import type { AllocationRow, LeaveRow, ProjectDetail, ProjectMember } from "@/lib/data/projects";
@@ -24,19 +28,8 @@ import {
 // Sections of the project screen (S4). Edit controls render only for project admins and
 // system admins; RLS refuses the same writes for everyone else.
 
-const inputClass = "h-10 text-base";
-
 export function formatDay(date: string): string {
   return format(parseISO(date), "EEE d MMM yyyy");
-}
-
-function SectionHeading({ title, description }: { title: string; description?: string }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <h2 className="text-3xl font-semibold tracking-tight">{title}</h2>
-      {description ? <p className="text-lg text-muted-foreground">{description}</p> : null}
-    </div>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -44,61 +37,40 @@ function SectionHeading({ title, description }: { title: string; description?: s
 // ---------------------------------------------------------------------------
 export function SettingsSection({ project, canEdit }: { project: ProjectDetail; canEdit: boolean }) {
   return (
-    <section aria-labelledby="settings-heading" className="flex flex-col gap-4">
-      <h2 id="settings-heading" className="text-3xl font-semibold tracking-tight">
-        Settings
-      </h2>
+    <Panel title="Settings" subtitle={canEdit ? "Client code, default estimate and staleness rule" : "Read-only for members"}>
       {canEdit ? (
         <ActionForm
           action={updateProjectSettings}
           label="Project settings"
-          className="flex flex-wrap items-end gap-4"
+          className="grid grid-cols-2 items-end gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
         >
           <input type="hidden" name="projectId" value={project.id} />
-          <Field label="Name" className="min-w-64 flex-1">
-            <Input name="name" defaultValue={project.name} required maxLength={120} className={inputClass} />
+          <Field label="Name" className="col-span-2 md:col-span-1">
+            <Input name="name" defaultValue={project.name} required maxLength={120} />
           </Field>
           <Field label="Client code">
-            <Input name="clientCode" defaultValue={project.clientCode} required maxLength={40} className={inputClass} />
+            <Input name="clientCode" defaultValue={project.clientCode} required maxLength={40} />
           </Field>
           <Field label="Default estimate (h)">
-            <Input
-              name="defaultEstimateH"
-              type="number"
-              min="0.25"
-              step="0.25"
-              defaultValue={project.defaultEstimateH}
-              required
-              className={`${inputClass} w-32`}
-            />
+            <Input name="defaultEstimateH" type="number" min="0.25" step="0.25" defaultValue={project.defaultEstimateH} required />
           </Field>
           <Field label="Stale after (working days)">
-            <Input
-              name="staleDays"
-              type="number"
-              min="1"
-              max="60"
-              step="1"
-              defaultValue={project.staleDays}
-              required
-              className={`${inputClass} w-32`}
-            />
+            <Input name="staleDays" type="number" min="1" max="60" step="1" defaultValue={project.staleDays} required />
           </Field>
-          <Button type="submit" size="lg" className="h-10 text-base">
+          <Button type="submit" className="col-span-2 md:col-span-1">
             Save settings
           </Button>
         </ActionForm>
       ) : (
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-2 text-lg sm:grid-cols-4">
-          <dt className="text-muted-foreground">Client code</dt>
-          <dd>{project.clientCode}</dd>
-          <dt className="text-muted-foreground">Default estimate</dt>
-          <dd>{project.defaultEstimateH} h</dd>
-          <dt className="text-muted-foreground">Stale after</dt>
-          <dd>{project.staleDays} working days</dd>
-        </dl>
+        <DefinitionList
+          items={[
+            { label: "Client code", value: project.clientCode },
+            { label: "Default estimate", value: `${project.defaultEstimateH} h` },
+            { label: "Stale after", value: `${project.staleDays} working days` },
+          ]}
+        />
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -122,114 +94,122 @@ export function MembersSection({
   const candidates = directory.filter((person) => !memberIds.has(person.id));
 
   return (
-    <section className="flex flex-col gap-4">
-      <SectionHeading
-        title="Members"
-        description="People who can see this project. Admins manage settings, members, allocations and leave."
-      />
-
-      <Table className="text-lg">
-        <TableHeader>
-          <TableRow>
-            <TableHead className="text-base">Name</TableHead>
-            <TableHead className="text-base">Email</TableHead>
-            <TableHead className="text-base">Role</TableHead>
-            {canEdit ? <TableHead className="text-base">Actions</TableHead> : null}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {members.map((member) => {
-            const isSelf = member.userId === currentUserId;
-            return (
-              <TableRow key={member.userId}>
-                <TableCell className="font-medium">{member.name}</TableCell>
-                <TableCell>{member.email}</TableCell>
-                <TableCell>
-                  {canEdit && !isSelf ? (
-                    <ActionForm action={updateProjectMemberRole} label={`Role for ${member.name}`} className="flex flex-wrap items-center gap-2">
-                      <input type="hidden" name="projectId" value={projectId} />
-                      <input type="hidden" name="userId" value={member.userId} />
-                      <NativeSelect name="role" defaultValue={member.role} aria-label={`Role for ${member.name}`}>
-                        <option value="member">Member</option>
-                        <option value="admin">Admin</option>
-                      </NativeSelect>
-                      <Button type="submit" variant="outline" className="h-10 text-base">
-                        Save
-                      </Button>
-                    </ActionForm>
-                  ) : (
-                    <span>{member.role === "admin" ? "Admin" : "Member"}</span>
-                  )}
-                </TableCell>
-                {canEdit ? (
-                  <TableCell>
-                    {isSelf ? (
-                      <span className="text-base text-muted-foreground">You</span>
-                    ) : (
-                      <ActionForm action={removeProjectMember} label={`Remove ${member.name}`} className="flex flex-wrap items-center gap-2">
+    <Panel
+      title="Members"
+      subtitle="People who can see this project. Admins manage settings, members, allocations and leave."
+      padded={false}
+    >
+      {members.length === 0 ? (
+        <div className="px-6 pb-6">
+          <EmptyState title="No members yet." />
+        </div>
+      ) : (
+        <DataTable label="Project members">
+          <DataTableHeader>
+            <DataTableRow>
+              <DataTableHead className="pl-6">Name</DataTableHead>
+              <DataTableHead>Email</DataTableHead>
+              <DataTableHead>Role</DataTableHead>
+              {canEdit ? <DataTableHead className="pr-6">Actions</DataTableHead> : null}
+            </DataTableRow>
+          </DataTableHeader>
+          <DataTableBody>
+            {members.map((member) => {
+              const isSelf = member.userId === currentUserId;
+              return (
+                <DataTableRow key={member.userId}>
+                  <DataTableCell className="pl-6">
+                    <span className="flex items-center gap-2.5 font-medium text-ink">
+                      <Avatar name={member.name} />
+                      {member.name}
+                    </span>
+                  </DataTableCell>
+                  <DataTableCell>{member.email}</DataTableCell>
+                  <DataTableCell>
+                    {canEdit && !isSelf ? (
+                      <ActionForm action={updateProjectMemberRole} label={`Role for ${member.name}`} className="flex flex-wrap items-center gap-2">
                         <input type="hidden" name="projectId" value={projectId} />
                         <input type="hidden" name="userId" value={member.userId} />
-                        <Button type="submit" variant="destructive" className="h-10 text-base">
-                          Remove
+                        <NativeSelect name="role" defaultValue={member.role} aria-label={`Role for ${member.name}`} className="w-32">
+                          <option value="member">Member</option>
+                          <option value="admin">Admin</option>
+                        </NativeSelect>
+                        <Button type="submit" variant="outline" size="sm">
+                          Save
                         </Button>
                       </ActionForm>
+                    ) : (
+                      <Pill tone={member.role === "admin" ? "info" : "neutral"}>{member.role === "admin" ? "Admin" : "Member"}</Pill>
                     )}
-                  </TableCell>
-                ) : null}
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+                  </DataTableCell>
+                  {canEdit ? (
+                    <DataTableCell className="pr-6">
+                      {isSelf ? (
+                        <span className="text-xs text-ink-3">You</span>
+                      ) : (
+                        <ActionForm action={removeProjectMember} label={`Remove ${member.name}`}>
+                          <input type="hidden" name="projectId" value={projectId} />
+                          <input type="hidden" name="userId" value={member.userId} />
+                          <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
+                            Remove
+                          </Button>
+                        </ActionForm>
+                      )}
+                    </DataTableCell>
+                  ) : null}
+                </DataTableRow>
+              );
+            })}
+          </DataTableBody>
+        </DataTable>
+      )}
 
       {canEdit ? (
-        candidates.length > 0 ? (
-          <ActionForm action={addProjectMember} label="Add member" className="flex flex-wrap items-end gap-4">
-            <input type="hidden" name="projectId" value={projectId} />
-            <Field label="Person">
-              <NativeSelect name="userId" required defaultValue="">
-                <option value="" disabled>
-                  Choose a person
-                </option>
-                {candidates.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.name} ({person.email})
+        <div className="px-6 pt-5 pb-6">
+          {candidates.length > 0 ? (
+            <ActionForm action={addProjectMember} label="Add member" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_auto]">
+              <input type="hidden" name="projectId" value={projectId} />
+              <Field label="Person" className="col-span-2 sm:col-span-1">
+                <NativeSelect name="userId" required defaultValue="">
+                  <option value="" disabled>
+                    Choose a person
                   </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field label="Role">
-              <NativeSelect name="role" defaultValue="member">
-                <option value="member">Member</option>
-                <option value="admin">Admin</option>
-              </NativeSelect>
-            </Field>
-            <Button type="submit" size="lg" className="h-10 text-base">
-              Add member
-            </Button>
-          </ActionForm>
-        ) : (
-          <p className="text-lg text-muted-foreground">Everyone in the directory is already a member.</p>
-        )
+                  {candidates.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.name} ({person.email})
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field label="Role">
+                <NativeSelect name="role" defaultValue="member">
+                  <option value="member">Member</option>
+                  <option value="admin">Admin</option>
+                </NativeSelect>
+              </Field>
+              <Button type="submit">Add member</Button>
+            </ActionForm>
+          ) : (
+            <p className="text-xs text-ink-3">Everyone in the directory is already a member.</p>
+          )}
+        </div>
       ) : null}
-    </section>
+    </Panel>
   );
 }
 
 // ---------------------------------------------------------------------------
 // Allocations (FR-TEAM-02: total over 100% on any day is flagged)
 // ---------------------------------------------------------------------------
-function OverAllocationBadge({ periods }: { periods: OverAllocation[] }) {
+function OverAllocationTag({ periods }: { periods: OverAllocation[] }) {
   const first = periods[0];
   const range = first.toDate
     ? `${formatDay(first.fromDate)} – ${formatDay(first.toDate)}`
     : `from ${formatDay(first.fromDate)}`;
   return (
-    <span className="flex flex-col gap-1">
-      <Badge variant="destructive" className="h-auto py-1 text-sm">
-        Over-allocated: {first.totalPercent}%
-      </Badge>
-      <span className="text-sm text-muted-foreground">
+    <span className="flex flex-col items-start gap-1">
+      <Tag tone="critical">Over-allocated: {first.totalPercent}%</Tag>
+      <span className="text-xs text-ink-3">
         {range}, across all projects
         {periods.length > 1 ? ` (+${periods.length - 1} more period${periods.length > 2 ? "s" : ""})` : ""}
       </span>
@@ -254,18 +234,17 @@ export function AllocationsSection({
   const flagged = members.filter((m) => overAllocations.has(m.userId));
 
   return (
-    <section className="flex flex-col gap-4">
-      <SectionHeading
-        title="Allocations"
-        description="Share of each person's time on this project. Totals above 100% across all projects are flagged."
-      />
-
+    <Panel
+      title="Allocations"
+      subtitle="Share of each person's time on this project. Totals above 100% across all projects are flagged."
+      padded={false}
+    >
       {flagged.length > 0 ? (
-        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-lg">
-          <p className="font-medium text-destructive">
+        <div role="alert" className="tone-critical tint mx-6 mb-5 rounded-[10px] border border-border p-3.5 text-[13px] text-ink">
+          <p className="font-medium">
             {flagged.length === 1 ? "1 person is" : `${flagged.length} people are`} allocated above 100%:
           </p>
-          <ul className="mt-2 list-disc pl-6">
+          <ul className="mt-1.5 flex list-disc flex-col gap-0.5 pl-5 text-ink-2">
             {flagged.map((m) => (
               <li key={m.userId}>
                 {m.name}: {overAllocations.get(m.userId)?.[0]?.totalPercent}% in total
@@ -276,30 +255,37 @@ export function AllocationsSection({
       ) : null}
 
       {allocations.length === 0 ? (
-        <p className="text-lg text-muted-foreground">No allocations yet.</p>
+        <div className="px-6 pb-6">
+          <EmptyState title="No allocations yet." />
+        </div>
       ) : (
-        <Table className="text-lg">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="text-base">Person</TableHead>
-              <TableHead className="text-base">Percent</TableHead>
-              <TableHead className="text-base">From</TableHead>
-              <TableHead className="text-base">To</TableHead>
-              <TableHead className="text-base">Status</TableHead>
-              {canEdit ? <TableHead className="text-base">Remove</TableHead> : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+        <DataTable label="Allocations">
+          <DataTableHeader>
+            <DataTableRow>
+              <DataTableHead className="pl-6">Person</DataTableHead>
+              <DataTableHead>Percent</DataTableHead>
+              <DataTableHead>From</DataTableHead>
+              <DataTableHead>To</DataTableHead>
+              <DataTableHead>Status</DataTableHead>
+              {canEdit ? <DataTableHead className="pr-6">Remove</DataTableHead> : null}
+            </DataTableRow>
+          </DataTableHeader>
+          <DataTableBody>
             {allocations.map((allocation) => {
               const name = nameOf.get(allocation.userId) ?? "Former member";
               const over = overAllocations.get(allocation.userId);
               const formId = `allocation-${allocation.id}`;
               return (
-                <TableRow key={allocation.id}>
-                  <TableCell className="font-medium">{name}</TableCell>
+                <DataTableRow key={allocation.id}>
+                  <DataTableCell className="pl-6">
+                    <span className="flex items-center gap-2.5 font-medium text-ink">
+                      <Avatar name={name} />
+                      {name}
+                    </span>
+                  </DataTableCell>
                   {canEdit ? (
                     <>
-                      <TableCell>
+                      <DataTableCell>
                         <Input
                           form={formId}
                           name="percent"
@@ -310,10 +296,10 @@ export function AllocationsSection({
                           defaultValue={allocation.percent}
                           required
                           aria-label={`Percent for ${name}`}
-                          className={`${inputClass} w-24`}
+                          className="w-24"
                         />
-                      </TableCell>
-                      <TableCell>
+                      </DataTableCell>
+                      <DataTableCell>
                         <Input
                           form={formId}
                           name="fromDate"
@@ -321,96 +307,89 @@ export function AllocationsSection({
                           defaultValue={allocation.fromDate}
                           required
                           aria-label={`Start date for ${name}`}
-                          className={inputClass}
                         />
-                      </TableCell>
-                      <TableCell>
+                      </DataTableCell>
+                      <DataTableCell>
                         <Input
                           form={formId}
                           name="toDate"
                           type="date"
                           defaultValue={allocation.toDate ?? ""}
                           aria-label={`End date for ${name} (optional)`}
-                          className={inputClass}
                         />
-                      </TableCell>
+                      </DataTableCell>
                     </>
                   ) : (
                     <>
-                      <TableCell>{allocation.percent}%</TableCell>
-                      <TableCell>{formatDay(allocation.fromDate)}</TableCell>
-                      <TableCell>{allocation.toDate ? formatDay(allocation.toDate) : "Ongoing"}</TableCell>
+                      <DataTableCell className="num text-ink">{allocation.percent}%</DataTableCell>
+                      <DataTableCell>{formatDay(allocation.fromDate)}</DataTableCell>
+                      <DataTableCell>{allocation.toDate ? formatDay(allocation.toDate) : "Ongoing"}</DataTableCell>
                     </>
                   )}
-                  <TableCell>
-                    <div className="flex flex-col gap-2">
-                      {over ? <OverAllocationBadge periods={over} /> : <Badge variant="secondary" className="text-sm">Within 100%</Badge>}
+                  <DataTableCell>
+                    <div className="flex flex-col items-start gap-2">
+                      {over ? <OverAllocationTag periods={over} /> : <Tag tone="muted">Within 100%</Tag>}
                       {canEdit ? (
-                        <ActionForm
-                          id={formId}
-                          action={updateAllocation}
-                          label={`Save allocation for ${name}`}
-                          className="flex flex-wrap gap-2"
-                        >
+                        <ActionForm id={formId} action={updateAllocation} label={`Save allocation for ${name}`} className="flex flex-wrap gap-2">
                           {/* The inputs in this row's other cells join this form through their `form` attribute. */}
                           <input type="hidden" name="allocationId" value={allocation.id} />
                           <input type="hidden" name="projectId" value={projectId} />
                           <input type="hidden" name="userId" value={allocation.userId} />
-                          <Button type="submit" variant="outline" className="h-10 text-base">
+                          <Button type="submit" variant="outline" size="sm">
                             Save
                           </Button>
                         </ActionForm>
                       ) : null}
                     </div>
-                  </TableCell>
+                  </DataTableCell>
                   {canEdit ? (
-                    <TableCell>
+                    <DataTableCell className="pr-6">
                       <ActionForm action={deleteAllocation} label={`Remove allocation for ${name}`}>
                         <input type="hidden" name="allocationId" value={allocation.id} />
                         <input type="hidden" name="projectId" value={projectId} />
-                        <Button type="submit" variant="destructive" className="h-10 text-base">
+                        <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
                           Remove
                         </Button>
                       </ActionForm>
-                    </TableCell>
+                    </DataTableCell>
                   ) : null}
-                </TableRow>
+                </DataTableRow>
               );
             })}
-          </TableBody>
-        </Table>
+          </DataTableBody>
+        </DataTable>
       )}
 
       {canEdit && members.length > 0 ? (
-        <ActionForm action={createAllocation} label="Add allocation" className="flex flex-wrap items-end gap-4">
-          <input type="hidden" name="projectId" value={projectId} />
-          <Field label="Person">
-            <NativeSelect name="userId" required defaultValue="">
-              <option value="" disabled>
-                Choose a member
-              </option>
-              {members.map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {m.name}
+        <div className="px-6 pt-5 pb-6">
+          <ActionForm action={createAllocation} label="Add allocation" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_minmax(0,11rem)_minmax(0,11rem)_auto]">
+            <input type="hidden" name="projectId" value={projectId} />
+            <Field label="Person" className="col-span-2 sm:col-span-1">
+              <NativeSelect name="userId" required defaultValue="">
+                <option value="" disabled>
+                  Choose a member
                 </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Percent">
-            <Input name="percent" type="number" min="1" max="100" step="0.01" required className={`${inputClass} w-24`} />
-          </Field>
-          <Field label="From">
-            <Input name="fromDate" type="date" required className={inputClass} />
-          </Field>
-          <Field label="To (optional)">
-            <Input name="toDate" type="date" className={inputClass} />
-          </Field>
-          <Button type="submit" size="lg" className="h-10 text-base">
-            Add allocation
-          </Button>
-        </ActionForm>
+                {members.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {m.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="Percent">
+              <Input name="percent" type="number" min="1" max="100" step="0.01" required />
+            </Field>
+            <Field label="From">
+              <Input name="fromDate" type="date" required />
+            </Field>
+            <Field label="To (optional)">
+              <Input name="toDate" type="date" />
+            </Field>
+            <Button type="submit">Add allocation</Button>
+          </ActionForm>
+        </div>
       ) : null}
-    </section>
+    </Panel>
   );
 }
 
@@ -431,26 +410,27 @@ export function LeaveSection({
   const memberById = new Map(members.map((m) => [m.userId, m]));
 
   return (
-    <section className="flex flex-col gap-4">
-      <SectionHeading
-        title="Leave"
-        description="Upcoming leave for project members. A half day halves that day's capacity. No reason is recorded."
-      />
-
+    <Panel
+      title="Leave"
+      subtitle="Upcoming leave for project members. A half day halves that day's capacity. No reason is recorded."
+      padded={false}
+    >
       {leave.length === 0 ? (
-        <p className="text-lg text-muted-foreground">No upcoming leave.</p>
+        <div className="px-6 pb-6">
+          <EmptyState title="No upcoming leave." />
+        </div>
       ) : (
-        <Table className="text-lg">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="text-base">Person</TableHead>
-              <TableHead className="text-base">Date</TableHead>
-              <TableHead className="text-base">Leave</TableHead>
-              <TableHead className="text-base">Capacity that day</TableHead>
-              {canEdit ? <TableHead className="text-base">Remove</TableHead> : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+        <DataTable label="Upcoming leave">
+          <DataTableHeader>
+            <DataTableRow>
+              <DataTableHead className="pl-6">Person</DataTableHead>
+              <DataTableHead>Date</DataTableHead>
+              <DataTableHead>Leave</DataTableHead>
+              <DataTableHead>Capacity that day</DataTableHead>
+              {canEdit ? <DataTableHead className="pr-6">Remove</DataTableHead> : null}
+            </DataTableRow>
+          </DataTableHeader>
+          <DataTableBody>
             {leave.map((entry) => {
               const member = memberById.get(entry.userId);
               const hoursPerDay = member?.hoursPerDay ?? 8;
@@ -461,60 +441,62 @@ export function LeaveSection({
                 nonProjectHours: 0,
               });
               return (
-                <TableRow key={entry.id}>
-                  <TableCell className="font-medium">{member?.name ?? "Unknown"}</TableCell>
-                  <TableCell>{formatDay(entry.date)}</TableCell>
-                  <TableCell>{leaveLabel(entry.portion)}</TableCell>
-                  <TableCell>
+                <DataTableRow key={entry.id}>
+                  <DataTableCell className="pl-6 font-medium text-ink">{member?.name ?? "Unknown"}</DataTableCell>
+                  <DataTableCell>{formatDay(entry.date)}</DataTableCell>
+                  <DataTableCell>
+                    <Tag tone={entry.portion >= 1 ? "warning" : "muted"}>{leaveLabel(entry.portion)}</Tag>
+                  </DataTableCell>
+                  <DataTableCell className="num text-ink-2">
                     {capacity} h of {hoursPerDay} h
-                  </TableCell>
+                  </DataTableCell>
                   {canEdit ? (
-                    <TableCell>
+                    <DataTableCell className="pr-6">
                       <ActionForm action={removeLeave} label={`Remove leave for ${member?.name ?? "this person"}`}>
                         <input type="hidden" name="leaveId" value={entry.id} />
                         <input type="hidden" name="projectId" value={projectId} />
-                        <Button type="submit" variant="destructive" className="h-10 text-base">
+                        <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
                           Remove
                         </Button>
                       </ActionForm>
-                    </TableCell>
+                    </DataTableCell>
                   ) : null}
-                </TableRow>
+                </DataTableRow>
               );
             })}
-          </TableBody>
-        </Table>
+          </DataTableBody>
+        </DataTable>
       )}
 
       {canEdit && members.length > 0 ? (
-        <ActionForm action={addLeave} label="Add leave" className="flex flex-wrap items-end gap-4">
-          <input type="hidden" name="projectId" value={projectId} />
-          <Field label="Person">
-            <NativeSelect name="userId" required defaultValue="">
-              <option value="" disabled>
-                Choose a member
-              </option>
-              {members.map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {m.name}
+        <div className="px-6 pt-5 pb-6">
+          <ActionForm action={addLeave} label="Add leave" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_minmax(0,9rem)_auto]">
+            <input type="hidden" name="projectId" value={projectId} />
+            <Field label="Person" className="col-span-2 sm:col-span-1">
+              <NativeSelect name="userId" required defaultValue="">
+                <option value="" disabled>
+                  Choose a member
                 </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Date">
-            <Input name="date" type="date" required className={inputClass} />
-          </Field>
-          <Field label="Portion">
-            <NativeSelect name="portion" defaultValue="1">
-              <option value="1">Full day</option>
-              <option value="0.5">Half day</option>
-            </NativeSelect>
-          </Field>
-          <Button type="submit" size="lg" className="h-10 text-base">
-            Add leave
-          </Button>
-        </ActionForm>
+                {members.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {m.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="Date">
+              <Input name="date" type="date" required />
+            </Field>
+            <Field label="Portion">
+              <NativeSelect name="portion" defaultValue="1">
+                <option value="1">Full day</option>
+                <option value="0.5">Half day</option>
+              </NativeSelect>
+            </Field>
+            <Button type="submit">Add leave</Button>
+          </ActionForm>
+        </div>
       ) : null}
-    </section>
+    </Panel>
   );
 }

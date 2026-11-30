@@ -2,7 +2,10 @@ import type React from "react";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import { z } from "zod";
-import { AvailabilityBar } from "@/components/availability-bar";
+import { AvailabilityDetail } from "@/components/dash/availability-detail";
+import { PageHeader } from "@/components/dash/page-header";
+import { buttonVariants } from "@/components/ui/button";
+import type { StageNumber } from "@/components/dash/stage-badge";
 import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
 import { StandupRunner, type StandupCard } from "@/components/standup/standup-runner";
 import { getAvailability } from "@/lib/data/availability";
@@ -40,7 +43,7 @@ export default async function StandupPage({
     failure = error.message;
   }
   if (failure !== null) {
-    return <p className="text-lg text-destructive">{failure} Please refresh.</p>;
+    return <p className="text-sm text-ink">{failure} Please refresh.</p>;
   }
   return (
     <>
@@ -81,11 +84,11 @@ async function Standup({ teamId, sessionId }: { teamId: string; sessionId: strin
       status: update?.status ?? "no_update",
       yesterday: update?.yesterday ?? "",
       blockersText: update?.blockersText ?? "",
-      todayItems: visiblePicks.map((i) => ({ id: i.id, key: i.key, title: i.title })),
+      todayItems: visiblePicks.map((i) => ({ id: i.id, key: i.key, title: i.title, stage: i.stage as StageNumber })),
       hiddenTodayCount: picks.length - visiblePicks.length,
       openItems: items
         .filter((i) => i.assigneeId === m.userId)
-        .map((i) => ({ id: i.id, key: i.key, title: i.title })),
+        .map((i) => ({ id: i.id, key: i.key, title: i.title, stage: i.stage as StageNumber })),
       blockers: blockers
         .filter((b) => b.assigneeId === m.userId)
         .map((b) => ({
@@ -96,25 +99,25 @@ async function Standup({ teamId, sessionId }: { teamId: string; sessionId: strin
           ageDays: blockerAgeDays(b.raisedAt, today, team.timezone),
         })),
       availability: a ? (
-        <AvailabilityBar title="Availability this week" availability={a.week} />
+        <AvailabilityDetail title="Availability this week" availability={a.week} size="lg" />
       ) : (
-        <p className="text-lg text-muted-foreground">Availability not available.</p>
+        <p className="text-sm text-ink-3">Availability not available.</p>
       ),
     };
   });
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-2">
-        <Link href={`/teams/${teamId}/board`} className="text-lg underline-offset-4 hover:underline">
-          Back to the Team Board
-        </Link>
-        <h1 className="text-5xl font-semibold tracking-tight">Standup – {team.name}</h1>
-        <p className="text-2xl">
-          {session.date}
-          {leadName ? ` · ${leadName}'s members` : " · All leads"} · Timebox {team.timeboxMin} minutes
-        </p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Standup mode"
+        title={`Standup – ${team.name}`}
+        subtitle={`${session.date}${leadName ? ` · ${leadName}'s members` : " · All leads"} · Timebox ${team.timeboxMin} minutes`}
+        actions={
+          <Link href={`/teams/${teamId}/board`} className={buttonVariants({ variant: "outline" })}>
+            Back to the Team Board
+          </Link>
+        }
+      />
       <StandupRunner
         sessionId={session.id}
         teamId={teamId}

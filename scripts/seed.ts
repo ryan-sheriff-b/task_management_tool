@@ -410,6 +410,41 @@ async function main(): Promise<void> {
   }
   console.log("  blocker:     1 open on SEED-5, raised last Friday");
 
+  // Owners (SEED_OWNER_EMAILS, comma-separated): real SSO users who get full local access –
+  // system admin, PM of every project, lead + member of every team. A profile exists only after
+  // the person has signed in once, so run `pnpm seed` again after a first Google sign-in.
+  const owners = (process.env.SEED_OWNER_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  for (const email of owners) {
+    const { data: owner } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
+    if (!owner) {
+      console.log(`  owner:       ${email} has not signed in yet – sign in once, then rerun pnpm seed`);
+      continue;
+    }
+    const { error: roleError } = await admin.from("profiles").update({ global_role: "system_admin" }).eq("id", owner.id);
+    if (roleError) throw new Error(`owner role update failed: ${roleError.message}`);
+    const { data: allProjects } = await admin.from("projects").select("id");
+    const { error: pmError } = await admin.from("project_members").upsert(
+      (allProjects ?? []).map((p) => ({ project_id: p.id, user_id: owner.id, project_role: "admin" as const })),
+      { onConflict: "project_id,user_id" },
+    );
+    if (pmError) throw new Error(`owner project upsert failed: ${pmError.message}`);
+    const { data: allTeams } = await admin.from("teams").select("id");
+    for (const t of allTeams ?? []) {
+      const { error: leadError } = await admin
+        .from("team_leads")
+        .upsert({ team_id: t.id, user_id: owner.id }, { onConflict: "team_id,user_id", ignoreDuplicates: true });
+      if (leadError) throw new Error(`owner lead upsert failed: ${leadError.message}`);
+      const { error: memberError } = await admin
+        .from("team_members")
+        .upsert({ team_id: t.id, user_id: owner.id }, { onConflict: "team_id,user_id", ignoreDuplicates: true });
+      if (memberError) throw new Error(`owner member upsert failed: ${memberError.message}`);
+    }
+    console.log(`  owner:       ${email} → system admin, PM of all projects, lead of all teams`);
+  }
+
   console.log("");
   console.log("Seed complete.");
   console.log(`  users:       ${USERS.length} (${created} created, ${USERS.length - created} existing)`);

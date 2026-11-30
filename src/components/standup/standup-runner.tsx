@@ -2,9 +2,14 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
+import { Avatar } from "@/components/dash/avatar";
+import { EmptyState } from "@/components/dash/empty-state";
+import { Panel } from "@/components/dash/panel";
+import { Chip, Dot, Pill, Tag, type Tone } from "@/components/dash/pill";
+import { StageBadge, type StageNumber } from "@/components/dash/stage-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { formatDuration, standupSummary, type SummaryMember } from "@/lib/domain/summary";
 import { endStandup, saveStandupProgress, type StandupProgress } from "@/app/(app)/teams/[teamId]/standup/actions";
@@ -12,6 +17,9 @@ import { endStandup, saveStandupProgress, type StandupProgress } from "@/app/(ap
 // S3 Standup Mode (FR-STD-01..05, 07): one member card at a time, total and per-person timers,
 // attendance, parking lot, End → plain-text summary + Copy. Progress is saved while running
 // (block 6 session persistence) and restored on reload.
+//
+// Presentation for screen sharing: large type, a sticky timer strip, one big member card.
+// Status colour tints the dot and pill only; the status text is always shown.
 
 export type StandupCard = {
   userId: string;
@@ -19,12 +27,12 @@ export type StandupCard = {
   status: SummaryMember["status"];
   yesterday: string;
   blockersText: string;
-  todayItems: { id: string; key: string; title: string }[];
+  todayItems: { id: string; key: string; title: string; stage: StageNumber }[];
   /** Picked items on projects the viewer cannot see (counted, not named). */
   hiddenTodayCount: number;
-  openItems: { id: string; key: string; title: string }[];
+  openItems: { id: string; key: string; title: string; stage: StageNumber }[];
   blockers: { id: string; itemId: string; itemKey: string; description: string; ageDays: number }[];
-  /** Server-rendered week availability bar. */
+  /** Server-rendered week availability (dash AvailabilityDetail). */
   availability: ReactNode;
 };
 
@@ -51,6 +59,15 @@ const STATUS_LABEL: Record<SummaryMember["status"], string> = {
   blocked: "Blocked",
   on_leave: "On leave",
   no_update: "No update yet",
+};
+
+/** Status tones (spec): On track good, At risk warning, Blocked critical, On leave muted; no update muted. */
+const STATUS_TONE: Record<SummaryMember["status"], Tone> = {
+  on_track: "good",
+  at_risk: "warning",
+  blocked: "critical",
+  on_leave: "muted",
+  no_update: "muted",
 };
 
 const SAVE_EVERY_MS = 10_000;
@@ -184,80 +201,91 @@ function LiveStandup(props: StandupRunnerProps) {
   const personOver = personSecs > budgetSecs;
 
   return (
-    <div className="present flex flex-col gap-8 text-xl">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <Timer label="Total" secs={totalSecs} limitSecs={timeboxMin * 60} over={totalOver} />
-        {current ? <Timer label={`${current.name}`} secs={personSecs} limitSecs={budgetSecs} over={personOver} /> : null}
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className="h-12 px-5 text-lg" onClick={() => setRunning((r) => !r)}>
+    <div className="present flex flex-col gap-6">
+      <div className="sticky top-[70px] z-10 frosted flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-border p-3.5">
+        <div className="flex flex-wrap items-center gap-3">
+          <Timer label="Total" secs={totalSecs} limitSecs={timeboxMin * 60} over={totalOver} />
+          {current ? (
+            <Timer label={`${current.name}`} secs={personSecs} limitSecs={budgetSecs} over={personOver} />
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="lg" onClick={() => setRunning((r) => !r)}>
             {running ? "Pause timer" : "Resume timer"}
           </Button>
-          <Button variant="destructive" className="h-12 px-5 text-lg" disabled={ending} onClick={() => void end()}>
+          <Button variant="destructive" size="lg" disabled={ending} onClick={() => void end()}>
             {ending ? "Ending…" : "End standup"}
           </Button>
         </div>
       </div>
       {saveError ? (
-        <p role="alert" className="text-lg text-destructive">
+        <p role="alert" className="text-sm text-ink">
           {saveError}
         </p>
       ) : null}
 
       {cards.length === 0 ? (
-        <p className="text-2xl text-muted-foreground">No members in this standup.</p>
+        <Panel>
+          <EmptyState headingLevel={2} title="No members in this standup." />
+        </Panel>
       ) : (
         <>
-          <nav aria-label="Members" className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="outline"
-              className="h-12 px-5 text-lg"
-              disabled={index === 0}
-              onClick={() => setIndex((i) => Math.max(0, i - 1))}
-            >
-              ← Previous
-            </Button>
-            <span className="text-xl">
-              {index + 1} of {cards.length}
-            </span>
-            <Button
-              className="h-12 px-5 text-lg"
-              disabled={index === cards.length - 1}
-              onClick={() => setIndex((i) => Math.min(cards.length - 1, i + 1))}
-            >
-              Next →
-            </Button>
-          </nav>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <nav aria-label="Members" className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="outline"
+                size="lg"
+                disabled={index === 0}
+                onClick={() => setIndex((i) => Math.max(0, i - 1))}
+              >
+                ← Previous
+              </Button>
+              <span className="num min-w-20 text-center text-base font-medium text-ink">
+                {index + 1} of {cards.length}
+              </span>
+              <Button
+                size="lg"
+                disabled={index === cards.length - 1}
+                onClick={() => setIndex((i) => Math.min(cards.length - 1, i + 1))}
+              >
+                Next →
+              </Button>
+            </nav>
+
+            <ol className="flex flex-wrap items-center gap-1.5" aria-label="Running order">
+              {cards.map((c, i) => {
+                const absent = attendance[c.userId] === false;
+                return (
+                  <li key={c.userId}>
+                    <button
+                      type="button"
+                      onClick={() => setIndex(i)}
+                      aria-current={i === index ? "step" : undefined}
+                      className={cn(
+                        "inline-flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:bg-control-hover hover:text-ink",
+                        i === index && "border-border-hover bg-control-hover text-ink",
+                        absent && "line-through opacity-60",
+                      )}
+                    >
+                      <Dot tone={STATUS_TONE[c.status]} />
+                      {c.name} · <span className="num">{formatDuration(secs[c.userId] ?? 0)}</span>
+                      {absent ? " (absent)" : ""}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
 
           <MemberCard
             card={current}
             present={attendance[current.userId] !== false}
             onTogglePresent={() => setAttendance((a) => ({ ...a, [current.userId]: a[current.userId] === false }))}
           />
-
-          <ol className="flex flex-wrap gap-2 text-base" aria-label="Running order">
-            {cards.map((c, i) => (
-              <li key={c.userId}>
-                <button
-                  type="button"
-                  onClick={() => setIndex(i)}
-                  aria-current={i === index ? "step" : undefined}
-                  className={cn(
-                    "rounded-full border px-3 py-1",
-                    i === index && "bg-primary text-primary-foreground",
-                    attendance[c.userId] === false && "line-through opacity-60",
-                  )}
-                >
-                  {c.name} · {formatDuration(secs[c.userId] ?? 0)}
-                  {attendance[c.userId] === false ? " (absent)" : ""}
-                </button>
-              </li>
-            ))}
-          </ol>
         </>
       )}
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-2xl font-semibold">Parking lot</h2>
+      <Panel title="Parking lot" subtitle="Topics to discuss after the standup.">
         <form
           className="flex flex-wrap gap-2"
           onSubmit={(e) => {
@@ -271,20 +299,21 @@ function LiveStandup(props: StandupRunnerProps) {
             maxLength={500}
             aria-label="Parking-lot note"
             placeholder="Topic to discuss after the standup"
-            className="h-12 min-w-64 flex-1 text-lg"
+            className="h-10 min-w-64 flex-1 text-base"
           />
-          <Button type="submit" variant="outline" className="h-12 px-5 text-lg">
+          <Button type="submit" variant="outline" size="lg">
             Add note
           </Button>
         </form>
         {parkingLot.length > 0 ? (
-          <ul className="flex flex-col gap-2">
+          <ul className="mt-4 flex flex-col divide-y divide-border overflow-hidden rounded-[10px] border border-border">
             {parkingLot.map((p, i) => (
-              <li key={`${i}-${p}`} className="flex items-center justify-between gap-2 rounded-lg border p-3">
-                <span>{p}</span>
+              <li key={`${i}-${p}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm text-ink">
+                <span className="min-w-0 break-words">{p}</span>
                 <Button
                   variant="ghost"
-                  className="h-10 text-base"
+                  size="sm"
+                  className="text-ink-2"
                   onClick={() => setParkingLot((list) => list.filter((_, j) => j !== i))}
                 >
                   Remove
@@ -293,19 +322,29 @@ function LiveStandup(props: StandupRunnerProps) {
             ))}
           </ul>
         ) : null}
-      </section>
+      </Panel>
     </div>
   );
 }
 
 function Timer({ label, secs, limitSecs, over }: { label: string; secs: number; limitSecs: number; over: boolean }) {
   return (
-    <div className={cn("flex flex-col rounded-lg border px-4 py-2", over && "border-destructive bg-destructive/5")}>
-      <span className="text-base text-muted-foreground">{label}</span>
-      <span className={cn("font-mono text-4xl font-semibold tabular-nums", over && "text-destructive")} aria-live="off">
-        {formatDuration(secs)} <span className="text-xl text-muted-foreground">/ {formatDuration(limitSecs)}</span>
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5 rounded-[10px] border border-border bg-control px-4 py-2.5",
+        over && "tone-critical tint",
+      )}
+    >
+      <span className="label-caps truncate">{label}</span>
+      <span className="num text-[28px] leading-none font-semibold tracking-[-0.01em] text-ink" aria-live="off">
+        {formatDuration(secs)}{" "}
+        <span className="text-base font-medium tracking-normal text-ink-3">/ {formatDuration(limitSecs)}</span>
       </span>
-      {over ? <span className="text-lg font-semibold text-destructive">Over time</span> : null}
+      {over ? (
+        <span>
+          <Tag tone="critical">Over time</Tag>
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -320,80 +359,96 @@ function MemberCard({
   onTogglePresent?: () => void;
 }) {
   return (
-    <article aria-label={`Update from ${card.name}`} className="flex flex-col gap-5 rounded-xl border p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-4xl font-semibold tracking-tight">{card.name}</h2>
-        <div className="flex flex-wrap items-center gap-3">
-          <Badge variant={card.status === "blocked" || card.status === "at_risk" ? "destructive" : "secondary"} className="h-auto py-1 text-lg">
-            {STATUS_LABEL[card.status]}
-          </Badge>
-          {onTogglePresent ? (
-            <label className="flex items-center gap-2 text-xl">
-              <input type="checkbox" checked={present} onChange={onTogglePresent} className="size-6" />
-              Present
-            </label>
-          ) : (
-            <span className="text-xl">{present ? "Present" : "Absent"}</span>
-          )}
+    <article aria-label={`Update from ${card.name}`} className="surface flex flex-col gap-7 p-8">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-4">
+          <Avatar name={card.name} size="lg" className="size-14 text-base" />
+          <div className="flex min-w-0 flex-col items-start gap-2.5">
+            <h2 className="max-w-full truncate text-[30px] leading-tight font-semibold tracking-[-0.02em] text-ink sm:text-[32px]">
+              {card.name}
+            </h2>
+            <Pill tone={STATUS_TONE[card.status]}>{STATUS_LABEL[card.status]}</Pill>
+          </div>
         </div>
+        {onTogglePresent ? (
+          <label className="flex cursor-pointer items-center gap-3 rounded-[10px] border border-border bg-control px-4 py-2.5 text-base font-medium text-ink transition-colors hover:border-border-hover">
+            <input type="checkbox" checked={present} onChange={onTogglePresent} className="size-5 accent-(--focus)" />
+            Present
+          </label>
+        ) : (
+          <Tag tone={present ? "good" : "muted"}>{present ? "Present" : "Absent"}</Tag>
+        )}
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section className="flex flex-col gap-2">
-          <h3 className="text-xl font-semibold text-muted-foreground">Yesterday</h3>
-          <p className="whitespace-pre-wrap text-2xl">{card.yesterday || "–"}</p>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <section className="flex min-w-0 flex-col gap-2.5 rounded-[10px] border border-border p-5">
+          <h3 className="label-caps">Yesterday</h3>
+          <p className="text-xl leading-relaxed whitespace-pre-wrap text-ink">{card.yesterday || "–"}</p>
         </section>
-        <section className="flex flex-col gap-2">
-          <h3 className="text-xl font-semibold text-muted-foreground">Today</h3>
+
+        <section className="flex min-w-0 flex-col gap-2.5 rounded-[10px] border border-border p-5">
+          <h3 className="label-caps">Today</h3>
           {card.todayItems.length === 0 && card.hiddenTodayCount === 0 ? (
-            <p className="text-2xl">–</p>
+            <p className="text-xl text-ink">–</p>
           ) : (
-            <ul className="flex flex-col gap-1 text-2xl">
+            <ul className="flex flex-col gap-2.5">
               {card.todayItems.map((i) => (
-                <li key={i.id}>
-                  <Link href={`?item=${i.id}`} scroll={false} className="underline-offset-4 hover:underline">
-                    <span className="font-mono">{i.key}</span> {i.title}
+                <li key={i.id} className="flex min-w-0 flex-col items-start gap-1.5">
+                  <StageBadge stage={i.stage} />
+                  <Link
+                    href={`?item=${i.id}`}
+                    scroll={false}
+                    className="flex min-w-0 items-start gap-2 text-lg leading-snug text-ink underline-offset-4 hover:underline"
+                  >
+                    <Chip className="mt-0.5 shrink-0 font-mono text-[11px]">{i.key}</Chip>
+                    <span className="min-w-0">{i.title}</span>
                   </Link>
                 </li>
               ))}
               {card.hiddenTodayCount > 0 ? (
-                <li className="text-muted-foreground">{card.hiddenTodayCount} item(s) on projects you are not in</li>
+                <li className="text-sm text-ink-3">{card.hiddenTodayCount} item(s) on projects you are not in</li>
               ) : null}
             </ul>
           )}
         </section>
+
+        <section className="flex min-w-0 flex-col gap-2.5 rounded-[10px] border border-border p-5">
+          <h3 className="label-caps">Blockers</h3>
+          {card.blockersText ? <p className="text-xl leading-relaxed whitespace-pre-wrap text-ink">{card.blockersText}</p> : null}
+          {card.blockers.length === 0 && !card.blockersText ? <p className="text-xl text-ink">None</p> : null}
+          <ul className="flex flex-col gap-2.5">
+            {card.blockers.map((b) => (
+              <li key={b.id} className="flex flex-col items-start gap-1.5">
+                <Tag tone={b.ageDays >= 1 ? "critical" : "muted"}>
+                  {b.ageDays >= 1 ? "Overdue blocker · " : ""}
+                  {b.ageDays} working day{b.ageDays === 1 ? "" : "s"}
+                </Tag>
+                <Link href={`?item=${b.itemId}`} scroll={false} className="text-base leading-snug text-ink underline-offset-4 hover:underline">
+                  <span className="font-mono text-sm text-ink-3">{b.itemKey}</span> {b.description}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
 
-      <section className="flex flex-col gap-2">
-        <h3 className="text-xl font-semibold text-muted-foreground">Blockers</h3>
-        {card.blockersText ? <p className="whitespace-pre-wrap text-2xl">{card.blockersText}</p> : null}
-        {card.blockers.length === 0 && !card.blockersText ? <p className="text-2xl">None</p> : null}
-        <ul className="flex flex-col gap-1 text-2xl">
-          {card.blockers.map((b) => (
-            <li key={b.id}>
-              <Link href={`?item=${b.itemId}`} scroll={false} className="underline-offset-4 hover:underline">
-                <span className="font-mono">{b.itemKey}</span>
-              </Link>{" "}
-              {b.description}{" "}
-              <span className={b.ageDays >= 1 ? "font-semibold text-destructive" : "text-muted-foreground"}>
-                ({b.ageDays >= 1 ? "Overdue blocker · " : ""}
-                {b.ageDays} working day{b.ageDays === 1 ? "" : "s"})
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="flex flex-col gap-2">{card.availability}</section>
+      <section className="border-t border-border pt-6">{card.availability}</section>
 
       {card.openItems.length > 0 ? (
-        <details className="text-lg">
-          <summary className="cursor-pointer">Open items ({card.openItems.length}) – open one to raise a blocker or update it</summary>
-          <ul className="mt-2 flex flex-col gap-1">
+        <details className="group rounded-[10px] border border-border">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-ink-2 transition-colors hover:bg-row-hover hover:text-ink">
+            <span>Open items ({card.openItems.length}) – open one to raise a blocker or update it</span>
+            <span aria-hidden="true" className="text-xs text-ink-3">
+              Show
+            </span>
+          </summary>
+          <ul className="flex flex-col divide-y divide-border border-t border-border">
             {card.openItems.map((i) => (
-              <li key={i.id}>
-                <Link href={`?item=${i.id}`} scroll={false} className="underline-offset-4 hover:underline">
-                  <span className="font-mono">{i.key}</span> {i.title}
+              <li key={i.id} className="flex flex-wrap items-center gap-2.5 px-4 py-2.5">
+                <StageBadge stage={i.stage} />
+                <Link href={`?item=${i.id}`} scroll={false} className="flex min-w-0 items-center gap-2 text-sm text-ink underline-offset-4 hover:underline">
+                  <Chip className="shrink-0 font-mono text-[11px]">{i.key}</Chip>
+                  <span className="min-w-0">{i.title}</span>
                 </Link>
               </li>
             ))}
@@ -412,12 +467,14 @@ function ReadOnlyStandup(props: StandupRunnerProps) {
     return props.savedSummary ? (
       <SummaryView summary={props.savedSummary} teamId={props.teamId} />
     ) : (
-      <p className="text-xl text-muted-foreground">This standup has ended. No summary was saved.</p>
+      <Panel>
+        <EmptyState headingLevel={2} title="This standup has ended." body="No summary was saved." />
+      </Panel>
     );
   }
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-xl text-muted-foreground">
+      <p className="text-sm text-ink-2">
         This standup is in progress. Only the person who started it can run it; you are seeing a read-only view.
       </p>
       {props.cards.map((c) => (
@@ -438,20 +495,34 @@ function SummaryView({ summary, teamId }: { summary: string; teamId: string }) {
     }
   }
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-3xl font-semibold tracking-tight">Summary</h2>
-      <pre className="whitespace-pre-wrap rounded-lg border bg-muted/40 p-4 font-mono text-base">{summary}</pre>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button className="h-12 px-5 text-lg" onClick={() => void copy()}>
-          Copy summary
-        </Button>
-        <span role="status" className="text-lg text-muted-foreground">
-          {copied === "done" ? "Copied." : copied === "failed" ? "Copy failed – select the text and copy it." : ""}
-        </span>
-        <Link href={`/teams/${teamId}/board`} className="text-lg underline-offset-4 hover:underline">
+    <Panel
+      title="Summary"
+      subtitle="Plain text, ready to paste into your team channel."
+      actions={
+        <Link
+          href={`/teams/${teamId}/board`}
+          className="text-xs font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline"
+        >
           Back to the Team Board
         </Link>
+      }
+    >
+      <Textarea
+        readOnly
+        value={summary}
+        aria-label="Standup summary"
+        rows={Math.min(24, summary.split("\n").length + 1)}
+        className="min-h-48 font-mono text-[13px] leading-relaxed"
+      />
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Button size="lg" onClick={() => void copy()}>
+          Copy summary
+        </Button>
+        <span role="status" className="flex items-center gap-2 text-xs text-ink-2">
+          {copied === "done" ? <Dot tone="good" /> : copied === "failed" ? <Dot tone="critical" /> : null}
+          {copied === "done" ? "Copied." : copied === "failed" ? "Copy failed – select the text and copy it." : ""}
+        </span>
       </div>
-    </section>
+    </Panel>
   );
 }

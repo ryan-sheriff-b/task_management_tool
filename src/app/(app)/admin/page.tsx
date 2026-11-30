@@ -2,10 +2,14 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { ActionForm } from "@/components/action-form";
+import { Avatar } from "@/components/dash/avatar";
+import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
+import { EmptyState } from "@/components/dash/empty-state";
+import { PageHeader } from "@/components/dash/page-header";
+import { Panel } from "@/components/dash/panel";
+import { Pill, Tag } from "@/components/dash/pill";
 import { NativeSelect } from "@/components/native-select";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { requireSysadmin } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { setGlobalRole } from "./actions";
@@ -33,7 +37,11 @@ export default async function AdminPage() {
       usersCode: usersResult.error?.code,
       auditCode: auditResult.error?.code,
     });
-    return <p className="text-lg text-destructive">Could not load the admin page. Please refresh.</p>;
+    return (
+      <Panel>
+        <p className="text-sm text-ink">Could not load the admin page. Please refresh.</p>
+      </Panel>
+    );
   }
 
   const users = usersResult.data ?? [];
@@ -42,100 +50,124 @@ export default async function AdminPage() {
   const formatAt = (at: string) => format(new TZDate(at, profile.timezone), "d MMM yyyy, HH:mm");
 
   return (
-    <div className="flex flex-col gap-10">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-5xl font-semibold tracking-tight">Admin</h1>
-        <p className="text-lg text-muted-foreground">
-          Users and roles, and the audit log. Manage teams and leads on the{" "}
-          <Link href="/teams" className="underline underline-offset-4">
-            Teams
-          </Link>{" "}
-          page and projects on the{" "}
-          <Link href="/projects" className="underline underline-offset-4">
-            Projects
-          </Link>{" "}
-          page.
-        </p>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="System administrator"
+        title="Administration"
+        subtitle="Users, roles and the audit log."
+      />
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Panel title="Teams & leads" subtitle="Create teams, assign leads and members, and set standup times.">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/teams" className={buttonVariants({ variant: "outline" })}>
+              Open Teams
+            </Link>
+            <Link href="/projects" className={buttonVariants({ variant: "outline" })}>
+              Open Projects
+            </Link>
+          </div>
+        </Panel>
+        <Link href="/admin/design" className="surface surface-hover flex min-h-[124px] flex-col justify-between gap-4 p-6">
+          <span className="flex items-center justify-between gap-3">
+            <span className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Design system</span>
+            <span aria-hidden="true" className="text-ink-3">→</span>
+          </span>
+          <span className="text-[13px] text-ink-3">Every StandupHub component with sample data, for checking the look in both themes.</span>
+        </Link>
       </div>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-3xl font-semibold tracking-tight">Users</h2>
-        <Table className="text-lg">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="text-base">Name</TableHead>
-              <TableHead className="text-base">Email</TableHead>
-              <TableHead className="text-base">Role</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.map((user) => (
-              <TableRow key={user.id}>
-                <TableCell className="font-medium">{user.name}</TableCell>
-                <TableCell>{user.email}</TableCell>
-                <TableCell>
-                  {user.id === profile.id ? (
-                    <span>System admin (you)</span>
-                  ) : (
-                    <ActionForm
-                      action={setGlobalRole}
-                      label={`Role for ${user.name}`}
-                      className="flex flex-wrap items-center gap-2"
-                    >
-                      <input type="hidden" name="userId" value={user.id} />
-                      <NativeSelect name="role" defaultValue={user.global_role} aria-label={`Role for ${user.name}`}>
-                        <option value="user">User</option>
-                        <option value="system_admin">System admin</option>
-                      </NativeSelect>
-                      <Button type="submit" variant="outline" className="h-10 text-base">
-                        Save
-                      </Button>
-                    </ActionForm>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </section>
-
-      <Separator />
-
-      <section className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-3xl font-semibold tracking-tight">Audit log</h2>
-          <p className="text-lg text-muted-foreground">
-            The latest {AUDIT_LIMIT} entries. Rows are written by the database and cannot be edited.
-          </p>
-        </div>
-        {audit.length === 0 ? (
-          <p className="text-lg text-muted-foreground">No entries yet.</p>
+      <Panel title="Users & roles" subtitle="System administrators can see every profile and change roles." padded={false}>
+        {users.length === 0 ? (
+          <div className="px-6 pb-6">
+            <EmptyState title="No users yet." />
+          </div>
         ) : (
-          <Table className="text-lg">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-base">When</TableHead>
-                <TableHead className="text-base">Who</TableHead>
-                <TableHead className="text-base">Action</TableHead>
-                <TableHead className="text-base">Entity</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+          <DataTable label="Users and roles">
+            <DataTableHeader>
+              <DataTableRow>
+                <DataTableHead className="pl-6">Name</DataTableHead>
+                <DataTableHead>Email</DataTableHead>
+                <DataTableHead className="pr-6">Role</DataTableHead>
+              </DataTableRow>
+            </DataTableHeader>
+            <DataTableBody>
+              {users.map((user) => (
+                <DataTableRow key={user.id}>
+                  <DataTableCell className="pl-6">
+                    <span className="flex items-center gap-2.5 font-medium text-ink">
+                      <Avatar name={user.name} size="sm" />
+                      {user.name}
+                    </span>
+                  </DataTableCell>
+                  <DataTableCell>{user.email}</DataTableCell>
+                  <DataTableCell className="pr-6">
+                    {user.id === profile.id ? (
+                      <span className="flex items-center gap-2">
+                        <Pill tone="info">System admin</Pill>
+                        <span className="text-xs text-ink-3">You</span>
+                      </span>
+                    ) : (
+                      <ActionForm
+                        action={setGlobalRole}
+                        label={`Role for ${user.name}`}
+                        className="flex flex-wrap items-center gap-2"
+                      >
+                        <input type="hidden" name="userId" value={user.id} />
+                        <NativeSelect name="role" defaultValue={user.global_role} aria-label={`Role for ${user.name}`} className="w-44">
+                          <option value="user">User</option>
+                          <option value="system_admin">System admin</option>
+                        </NativeSelect>
+                        <Button type="submit" variant="outline" size="sm">
+                          Save
+                        </Button>
+                      </ActionForm>
+                    )}
+                  </DataTableCell>
+                </DataTableRow>
+              ))}
+            </DataTableBody>
+          </DataTable>
+        )}
+      </Panel>
+
+      <Panel
+        title="Audit log"
+        subtitle={`The latest ${AUDIT_LIMIT} entries. Rows are written by the database and cannot be edited.`}
+        padded={false}
+      >
+        {audit.length === 0 ? (
+          <div className="px-6 pb-6">
+            <EmptyState title="No entries yet." />
+          </div>
+        ) : (
+          <DataTable label="Audit log">
+            <DataTableHeader>
+              <DataTableRow>
+                <DataTableHead className="pl-6">When</DataTableHead>
+                <DataTableHead>Who</DataTableHead>
+                <DataTableHead>Action</DataTableHead>
+                <DataTableHead className="pr-6">Entity</DataTableHead>
+              </DataTableRow>
+            </DataTableHeader>
+            <DataTableBody>
               {audit.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>{formatAt(row.at)}</TableCell>
-                  <TableCell>{row.actor_id ? (nameOf.get(row.actor_id) ?? "Unknown") : "System"}</TableCell>
-                  <TableCell>{row.action}</TableCell>
-                  <TableCell className="font-mono text-base">
+                <DataTableRow key={row.id}>
+                  <DataTableCell className="pl-6 font-mono text-xs text-ink-2">{formatAt(row.at)}</DataTableCell>
+                  <DataTableCell>{row.actor_id ? (nameOf.get(row.actor_id) ?? "Unknown") : <Tag tone="muted">System</Tag>}</DataTableCell>
+                  <DataTableCell>
+                    <Tag tone="neutral">{row.action}</Tag>
+                  </DataTableCell>
+                  <DataTableCell className="pr-6 font-mono text-xs text-ink-2">
                     {row.entity}
                     {row.entity_id ? ` · ${row.entity_id}` : ""}
-                  </TableCell>
-                </TableRow>
+                  </DataTableCell>
+                </DataTableRow>
               ))}
-            </TableBody>
-          </Table>
+            </DataTableBody>
+          </DataTable>
         )}
-      </section>
+      </Panel>
     </div>
   );
 }

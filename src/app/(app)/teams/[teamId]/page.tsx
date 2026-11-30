@@ -1,13 +1,18 @@
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import { z } from "zod";
+import { ArrowLeftIcon } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
-import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/dash/avatar";
+import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
+import { EmptyState } from "@/components/dash/empty-state";
+import { PageHeader } from "@/components/dash/page-header";
+import { Panel } from "@/components/dash/panel";
+import { Pill } from "@/components/dash/pill";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getProfile } from "@/lib/auth/guards";
 import { DataError, listDirectory } from "@/lib/data/projects";
 import { getTeam, listTeamLeads, listTeamMembers, type TeamPerson } from "@/lib/data/teams";
@@ -24,8 +29,6 @@ import {
 // System admins manage leads and membership; leads change settings and reassign members.
 // The controls shown are UX only: RLS enforces the same rules.
 
-const inputClass = "h-10 text-base";
-
 export default async function TeamPage({ params }: { params: Promise<{ teamId: string }> }) {
   const { teamId } = await params;
   const parsedId = z.uuid().safeParse(teamId);
@@ -37,7 +40,7 @@ export default async function TeamPage({ params }: { params: Promise<{ teamId: s
     return await TeamDetail({ teamId: parsedId.data });
   } catch (error) {
     if (error instanceof DataError) {
-      return <p className="text-lg text-destructive">{error.message} Please refresh.</p>;
+      return <p className="text-sm text-ink">{error.message} Please refresh.</p>;
     }
     throw error;
   }
@@ -62,59 +65,52 @@ async function TeamDetail({ teamId }: { teamId: string }) {
   const leadName = new Map(leads.map((l) => [l.userId, l.name]));
 
   return (
-    <div className="flex flex-col gap-10">
-      <div className="flex flex-col gap-4">
-        <Link href="/teams" className="text-lg underline-offset-4 hover:underline">
-          Back to teams
-        </Link>
-        <h1 className="text-5xl font-semibold tracking-tight">{team.name}</h1>
-        <Link
-          href={`/teams/${team.id}/board`}
-          className="w-fit rounded-lg bg-primary px-5 py-3 text-lg font-medium text-primary-foreground hover:bg-primary/80"
-        >
-          Open Team Board
-        </Link>
-        <p className="text-2xl">
-          Standup at {team.standupTime} ({team.timezone}), {team.timeboxMin} minutes
-        </p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Team settings"
+        title={team.name}
+        subtitle={`Standup at ${team.standupTime} (${team.timezone}), ${team.timeboxMin} minutes`}
+        actions={
+          <>
+            <Link href="/teams" className={buttonVariants({ variant: "outline" })}>
+              <ArrowLeftIcon aria-hidden="true" />
+              Back to teams
+            </Link>
+            <Link href={`/teams/${team.id}/board`} className={buttonVariants()}>
+              Open Team Board
+            </Link>
+          </>
+        }
+      />
 
       {canEditSettings ? (
-        <section className="flex flex-col gap-4">
-          <h2 className="text-3xl font-semibold tracking-tight">Settings</h2>
-          <ActionForm action={updateTeamSettings} label="Team settings" className="flex flex-wrap items-end gap-4">
+        <Panel title="Settings" subtitle="Name, standup time, timebox and time zone">
+          <ActionForm
+            action={updateTeamSettings}
+            label="Team settings"
+            className="grid grid-cols-2 items-end gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_auto]"
+          >
             <input type="hidden" name="teamId" value={team.id} />
-            <Field label="Name" className="min-w-64 flex-1">
-              <Input name="name" defaultValue={team.name} required maxLength={120} className={inputClass} />
+            <Field label="Name" className="col-span-2 md:col-span-1">
+              <Input name="name" defaultValue={team.name} required maxLength={120} />
             </Field>
             <Field label="Standup time">
-              <Input name="standupTime" type="time" defaultValue={team.standupTime} required className={inputClass} />
+              <Input name="standupTime" type="time" defaultValue={team.standupTime} required />
             </Field>
             <Field label="Timebox (minutes)">
-              <Input
-                name="timeboxMin"
-                type="number"
-                min="5"
-                max="120"
-                defaultValue={team.timeboxMin}
-                required
-                className={`${inputClass} w-28`}
-              />
+              <Input name="timeboxMin" type="number" min="5" max="120" defaultValue={team.timeboxMin} required />
             </Field>
             <Field label="Time zone">
-              <Input name="timezone" defaultValue={team.timezone} required className={`${inputClass} w-48`} />
+              <Input name="timezone" defaultValue={team.timezone} required />
             </Field>
-            <Button type="submit" size="lg" className="h-10 text-base">
+            <Button type="submit" className="col-span-2 md:col-span-1">
               Save settings
             </Button>
           </ActionForm>
-        </section>
+        </Panel>
       ) : null}
 
-      <Separator />
-
-      <section className="flex flex-col gap-4">
-        <h2 className="text-3xl font-semibold tracking-tight">Leads</h2>
+      <Panel title="Leads" subtitle="Leads run the standup and can change team settings." padded={false}>
         <PeopleTable
           people={leads}
           emptyText="No leads yet."
@@ -123,53 +119,53 @@ async function TeamDetail({ teamId }: { teamId: string }) {
           removeLabel="Remove lead"
         />
         {isSysadmin && leadCandidates.length > 0 ? (
-          <ActionForm action={addTeamLead} label="Add lead" className="flex flex-wrap items-end gap-4">
-            <input type="hidden" name="teamId" value={team.id} />
-            <Field label="Person">
-              <NativeSelect name="userId" required defaultValue="">
-                <option value="" disabled>
-                  Choose a person
-                </option>
-                {leadCandidates.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.email})
+          <div className="px-6 pt-5 pb-6">
+            <ActionForm action={addTeamLead} label="Add lead" className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <input type="hidden" name="teamId" value={team.id} />
+              <Field label="Person">
+                <NativeSelect name="userId" required defaultValue="">
+                  <option value="" disabled>
+                    Choose a person
                   </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Button type="submit" size="lg" className="h-10 text-base">
-              Add lead
-            </Button>
-          </ActionForm>
+                  {leadCandidates.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.email})
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Button type="submit">Add lead</Button>
+            </ActionForm>
+          </div>
         ) : null}
-      </section>
+      </Panel>
 
-      <Separator />
-
-      <section className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-3xl font-semibold tracking-tight">Members</h2>
-          <p className="text-lg text-muted-foreground">Each member reports to one lead of this team.</p>
-        </div>
-
+      <Panel title="Members" subtitle="Each member reports to one lead of this team." padded={false}>
         {members.length === 0 ? (
-          <p className="text-lg text-muted-foreground">No members yet.</p>
+          <div className="px-6 pb-6">
+            <EmptyState title="No members yet." />
+          </div>
         ) : (
-          <Table className="text-lg">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-base">Name</TableHead>
-                <TableHead className="text-base">Email</TableHead>
-                <TableHead className="text-base">Lead</TableHead>
-                {isSysadmin ? <TableHead className="text-base">Remove</TableHead> : null}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+          <DataTable label="Team members">
+            <DataTableHeader>
+              <DataTableRow>
+                <DataTableHead className="pl-6">Name</DataTableHead>
+                <DataTableHead>Email</DataTableHead>
+                <DataTableHead>Lead</DataTableHead>
+                {isSysadmin ? <DataTableHead className="pr-6">Remove</DataTableHead> : null}
+              </DataTableRow>
+            </DataTableHeader>
+            <DataTableBody>
               {members.map((member) => (
-                <TableRow key={member.userId}>
-                  <TableCell className="font-medium">{member.name}</TableCell>
-                  <TableCell>{member.email}</TableCell>
-                  <TableCell>
+                <DataTableRow key={member.userId}>
+                  <DataTableCell className="pl-6">
+                    <span className="flex items-center gap-2.5 font-medium text-ink">
+                      <Avatar name={member.name} />
+                      {member.name}
+                    </span>
+                  </DataTableCell>
+                  <DataTableCell>{member.email}</DataTableCell>
+                  <DataTableCell>
                     {canEditSettings && leads.length > 0 ? (
                       <ActionForm
                         action={setMemberLead}
@@ -178,7 +174,7 @@ async function TeamDetail({ teamId }: { teamId: string }) {
                       >
                         <input type="hidden" name="teamId" value={team.id} />
                         <input type="hidden" name="userId" value={member.userId} />
-                        <NativeSelect name="leadId" defaultValue={member.leadId ?? ""} aria-label={`Lead for ${member.name}`}>
+                        <NativeSelect name="leadId" defaultValue={member.leadId ?? ""} aria-label={`Lead for ${member.name}`} className="w-44">
                           <option value="">No lead</option>
                           {leads.map((l) => (
                             <option key={l.userId} value={l.userId}>
@@ -186,64 +182,64 @@ async function TeamDetail({ teamId }: { teamId: string }) {
                             </option>
                           ))}
                         </NativeSelect>
-                        <Button type="submit" variant="outline" className="h-10 text-base">
+                        <Button type="submit" variant="outline" size="sm">
                           Save
                         </Button>
                       </ActionForm>
                     ) : member.leadId ? (
-                      leadName.get(member.leadId) ?? "Unknown"
+                      <span className="text-ink">{leadName.get(member.leadId) ?? "Unknown"}</span>
                     ) : (
-                      <span className="text-muted-foreground">No lead</span>
+                      <Pill tone="muted">No lead</Pill>
                     )}
-                  </TableCell>
+                  </DataTableCell>
                   {isSysadmin ? (
-                    <TableCell>
+                    <DataTableCell className="pr-6">
                       <ActionForm action={removeTeamMember} label={`Remove ${member.name}`}>
                         <input type="hidden" name="teamId" value={team.id} />
                         <input type="hidden" name="userId" value={member.userId} />
-                        <Button type="submit" variant="destructive" className="h-10 text-base">
+                        <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
                           Remove
                         </Button>
                       </ActionForm>
-                    </TableCell>
+                    </DataTableCell>
                   ) : null}
-                </TableRow>
+                </DataTableRow>
               ))}
-            </TableBody>
-          </Table>
+            </DataTableBody>
+          </DataTable>
         )}
 
         {isSysadmin && memberCandidates.length > 0 ? (
-          <ActionForm action={addTeamMember} label="Add team member" className="flex flex-wrap items-end gap-4">
-            <input type="hidden" name="teamId" value={team.id} />
-            <Field label="Person">
-              <NativeSelect name="userId" required defaultValue="">
-                <option value="" disabled>
-                  Choose a person
-                </option>
-                {memberCandidates.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.email})
+          <div className="px-6 pt-5 pb-6">
+            <ActionForm action={addTeamMember} label="Add team member" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_auto]">
+              <input type="hidden" name="teamId" value={team.id} />
+              <Field label="Person" className="col-span-2 sm:col-span-1">
+                <NativeSelect name="userId" required defaultValue="">
+                  <option value="" disabled>
+                    Choose a person
                   </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field label="Lead">
-              <NativeSelect name="leadId" defaultValue="">
-                <option value="">No lead yet</option>
-                {leads.map((l) => (
-                  <option key={l.userId} value={l.userId}>
-                    {l.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Button type="submit" size="lg" className="h-10 text-base">
-              Add member
-            </Button>
-          </ActionForm>
+                  {memberCandidates.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.email})
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field label="Lead">
+                <NativeSelect name="leadId" defaultValue="">
+                  <option value="">No lead yet</option>
+                  {leads.map((l) => (
+                    <option key={l.userId} value={l.userId}>
+                      {l.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Button type="submit">Add member</Button>
+            </ActionForm>
+          </div>
         ) : null}
-      </section>
+      </Panel>
     </div>
   );
 }
@@ -262,36 +258,45 @@ function PeopleTable({
   removeLabel: string;
 }) {
   if (people.length === 0) {
-    return <p className="text-lg text-muted-foreground">{emptyText}</p>;
+    return (
+      <div className="px-6 pb-6">
+        <EmptyState title={emptyText} />
+      </div>
+    );
   }
   return (
-    <Table className="text-lg">
-      <TableHeader>
-        <TableRow>
-          <TableHead className="text-base">Name</TableHead>
-          <TableHead className="text-base">Email</TableHead>
-          {removeAction ? <TableHead className="text-base">Remove</TableHead> : null}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
+    <DataTable label="Team leads">
+      <DataTableHeader>
+        <DataTableRow>
+          <DataTableHead className="pl-6">Name</DataTableHead>
+          <DataTableHead>Email</DataTableHead>
+          {removeAction ? <DataTableHead className="pr-6">Remove</DataTableHead> : null}
+        </DataTableRow>
+      </DataTableHeader>
+      <DataTableBody>
         {people.map((person) => (
-          <TableRow key={person.userId}>
-            <TableCell className="font-medium">{person.name}</TableCell>
-            <TableCell>{person.email}</TableCell>
+          <DataTableRow key={person.userId}>
+            <DataTableCell className="pl-6">
+              <span className="flex items-center gap-2.5 font-medium text-ink">
+                <Avatar name={person.name} />
+                {person.name}
+              </span>
+            </DataTableCell>
+            <DataTableCell>{person.email}</DataTableCell>
             {removeAction ? (
-              <TableCell>
+              <DataTableCell className="pr-6">
                 <ActionForm action={removeAction} label={`${removeLabel}: ${person.name}`}>
                   <input type="hidden" name="teamId" value={teamId} />
                   <input type="hidden" name="userId" value={person.userId} />
-                  <Button type="submit" variant="destructive" className="h-10 text-base">
+                  <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
                     Remove
                   </Button>
                 </ActionForm>
-              </TableCell>
+              </DataTableCell>
             ) : null}
-          </TableRow>
+          </DataTableRow>
         ))}
-      </TableBody>
-    </Table>
+      </DataTableBody>
+    </DataTable>
   );
 }

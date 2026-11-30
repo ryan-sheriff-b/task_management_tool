@@ -12,7 +12,7 @@ export function Field({
   className?: string;
 }) {
   return (
-    <label className={cn("flex flex-col gap-1.5 text-base font-medium", className)}>
+    <label className={cn("flex min-w-0 flex-col gap-1.5 text-xs font-medium text-ink-2", className)}>
       <span>{label}</span>
       {children}
     </label>
