@@ -38,7 +38,7 @@ import {
   setItemStage,
   updateItem,
 } from "@/app/(app)/items/actions";
-import { ItemSheet } from "./item-sheet";
+import { ItemSheet, ItemSheetSkeleton } from "./item-sheet";
 import { SubmitButton } from "@/components/submit-button";
 
 // Item panel (FR-HIST-01/02/04, FR-BLK-01/02): opened with `?item=<id>` on any page.
@@ -76,7 +76,7 @@ export async function ItemPanelFromParams({ searchParams }: { searchParams: Prom
     if (typeof value === "string") query[key] = value;
   }
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<ItemSheetSkeleton />}>
       <SafeItemPanel itemId={parsed.data} hist={hist} query={query} />
     </Suspense>
   );
@@ -107,8 +107,8 @@ async function SafeItemPanel(props: PanelProps) {
 }
 
 async function ItemPanel({ itemId, hist, query }: PanelProps) {
-  const viewer = await getViewer();
-  const item = await getItem(itemId);
+  // Independent loads run together: each round trip to the database costs real time.
+  const [viewer, item] = await Promise.all([getViewer(), getItem(itemId)]);
   if (!item) {
     return (
       <ItemSheet title="Item not available" description="It does not exist, or you do not have access to it.">

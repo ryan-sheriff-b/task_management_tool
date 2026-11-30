@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { getProfile } from "@/lib/auth/guards";
 import { TopBar } from "@/components/shell/top-bar";
+import { OptimisticItemSheet } from "@/components/item-panel/item-sheet";
 import {
   NavigationPendingProvider,
   PendingMain,
@@ -23,6 +24,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           {/* Tab switches show a page skeleton until the new page arrives (no loading.tsx: keeps 403s). */}
           <PendingMain>{children}</PendingMain>
         </main>
+        {/* Opens the item panel with a skeleton the moment an item link is clicked. */}
+        <Suspense fallback={null}>
+          <OptimisticItemSheet />
+        </Suspense>
       </div>
     </NavigationPendingProvider>
   );
