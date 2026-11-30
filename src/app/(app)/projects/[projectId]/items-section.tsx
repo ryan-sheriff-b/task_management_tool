@@ -13,18 +13,40 @@ import { Chip } from "@/components/dash/pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { WorkItem } from "@/lib/data/items";
-import type { ProjectDetail, ProjectMember } from "@/lib/data/projects";
+import type { AllocationRow, ProjectDetail, ProjectMember } from "@/lib/data/projects";
 import { effectiveRemaining, roundHours } from "@/lib/domain/availability";
-import { daysInStage, flagsFor } from "@/lib/domain/flags";
-import { STAGES } from "@/lib/domain/stages";
+import { dateIn, daysInStage, flagsFor } from "@/lib/domain/flags";
+import { STAGES, countsInLoad } from "@/lib/domain/stages";
+import { addDaysIso } from "@/lib/domain/dates";
+import { cn } from "@/lib/utils";
+import { z } from "zod";
 import { createItem } from "@/app/(app)/items/actions";
 
 // Project items (FR-ITEM-01) and stage counts with hours per stage (FR-SDLC-05).
 // Items are edited in the item panel (`?item=<id>`), which applies the same RLS rules.
 
-export function StageCounts({ project, items }: { project: ProjectDetail; items: WorkItem[] }) {
+/** Done items closed on or after this date count in the Done tile. */
+export function doneSince(today: string): string {
+  return addDaysIso(today, -30);
+}
+
+export function StageCounts({
+  project,
+  items,
+  today,
+  timeZone,
+}: {
+  project: ProjectDetail;
+  items: WorkItem[];
+  today: string;
+  timeZone: string;
+}) {
+  const since = doneSince(today);
   const rows = STAGES.map((stage) => {
-    const inStage = items.filter((i) => i.stage === stage.id);
+    const inStage =
+      stage.id === 8
+        ? items.filter((i) => i.stage === 8 && i.closedAt !== null && dateIn(i.closedAt, timeZone) >= since)
+        : items.filter((i) => i.stage === stage.id);
     const hours = inStage.reduce(
       (sum, i) =>
         stage.id === 8
@@ -36,27 +58,43 @@ export function StageCounts({ project, items }: { project: ProjectDetail; items:
     );
     return { stage, count: inStage.length, hours };
   });
-  const totalHours = rows.reduce((sum, r) => sum + r.hours, 0);
+
+  // "Piling up": the load-counting stage (2–7) with the most hours, if it holds ≥ 30% of them.
+  const loadRows = rows.filter((r) => countsInLoad(r.stage.id));
+  const loadHours = loadRows.reduce((sum, r) => sum + r.hours, 0);
+  const top = loadRows.reduce<(typeof rows)[number] | null>((best, r) => (best === null || r.hours > best.hours ? r : best), null);
+  const pilingStage = top && loadHours > 0 && top.hours / loadHours >= 0.3 ? top.stage.id : null;
 
   return (
-    <Panel title="SDLC stages" subtitle="Items and remaining hours in each stage. Hours share the open total.">
+    <Panel title="SDLC pipeline" subtitle="Items and remaining hours in each stage. Stages 2–7 count toward load.">
       <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
         {rows.map(({ stage, count, hours }) => {
           const tone = STAGE_TONES.find((s) => s.n === stage.id)?.tone;
+          const piling = stage.id === pilingStage;
           return (
-            <li key={stage.id} className="flex min-w-0 flex-col gap-2.5 rounded-[10px] border border-border bg-control p-3.5">
+            <li
+              key={stage.id}
+              className={cn(
+                "flex min-w-0 flex-col gap-2.5 rounded-[10px] border p-3.5",
+                piling ? "tone-warning border-(--tone) bg-[color-mix(in_oklch,var(--tone)_12%,transparent)]" : "border-border bg-control",
+              )}
+            >
               <StageBadge stage={stage.id} />
               <span className="num text-2xl leading-none font-semibold tracking-[-0.01em] text-ink">{count}</span>
               {stage.id === 8 ? (
-                <span className="text-xs text-ink-3">closed (last 100)</span>
+                <span className="text-xs text-ink-3">last 30 days</span>
+              ) : stage.id === 1 ? (
+                <span className="text-xs text-ink-3">not in load</span>
               ) : (
                 <>
                   <Meter
-                    value={totalHours > 0 ? (hours / totalHours) * 100 : 0}
+                    value={loadHours > 0 ? (hours / loadHours) * 100 : 0}
                     tone={tone}
                     label={`${stage.name}: ${roundHours(hours)} hours left`}
                   />
-                  <span className="num text-xs text-ink-3">{roundHours(hours)} h left</span>
+                  <span className="num text-xs text-ink-3">
+                    {roundHours(hours)} h{piling ? <span className="font-semibold text-ink"> · piling up</span> : null}
+                  </span>
                 </>
               )}
             </li>
@@ -67,6 +105,35 @@ export function StageCounts({ project, items }: { project: ProjectDetail; items:
   );
 }
 
+export type ItemFilters = {
+  /** "open" = stages 1–7, "all", or one stage. */
+  stage: "open" | "all" | number;
+  /** A member id, "unassigned", or null for everyone. */
+  assignee: string | null;
+};
+
+const filterSchema = z.object({
+  stage: z
+    .union([z.enum(["open", "all"]), z.coerce.number().int().min(1).max(8)])
+    .catch("open"),
+  assignee: z.union([z.uuid(), z.literal("unassigned")]).nullable().catch(null),
+});
+
+/** Parses `?stage=` and `?assignee=`; anything invalid falls back to the defaults. */
+export function parseItemFilters(stage: string | undefined, assignee: string | undefined): ItemFilters {
+  return filterSchema.parse({ stage: stage || "open", assignee: assignee || null });
+}
+
+function applyFilters(items: WorkItem[], filters: ItemFilters): WorkItem[] {
+  return items.filter((i) => {
+    if (filters.stage === "open" && i.stage === 8) return false;
+    if (typeof filters.stage === "number" && i.stage !== filters.stage) return false;
+    if (filters.assignee === "unassigned" && i.assigneeId !== null) return false;
+    if (filters.assignee && filters.assignee !== "unassigned" && i.assigneeId !== filters.assignee) return false;
+    return true;
+  });
+}
+
 export function ItemsSection({
   project,
   items,
@@ -74,6 +141,7 @@ export function ItemsSection({
   canCreate,
   today,
   timeZone,
+  filters,
 }: {
   project: ProjectDetail;
   items: WorkItem[];
@@ -81,15 +149,19 @@ export function ItemsSection({
   canCreate: boolean;
   today: string;
   timeZone: string;
+  filters: ItemFilters;
 }) {
-  const open = items.filter((i) => i.stage < 8);
-  const closed = items.filter((i) => i.stage === 8);
+  const shown = applyFilters(items, filters);
+  const open = shown.filter((i) => i.stage < 8);
+  const closed = shown.filter((i) => i.stage === 8);
+  const filtered = filters.stage !== "open" || filters.assignee !== null;
 
   return (
     <Panel
       title="Work items"
       subtitle="Open an item to change its stage or hours and to see its history. Items are never deleted; close them by moving them to Done."
       padded={false}
+      actions={<FilterForm filters={filters} members={members} />}
     >
       {canCreate ? (
         <div className="mx-6 mb-5 rounded-[10px] border border-border bg-control p-4">
@@ -141,18 +213,26 @@ export function ItemsSection({
         </div>
       ) : null}
 
-      {open.length === 0 ? (
+      {filters.stage === 8 ? null : open.length === 0 ? (
         <div className="px-6 pb-6">
-          <EmptyState title="No open items." />
+          <EmptyState title={filtered ? "No items match these filters." : "No open items."} />
         </div>
       ) : (
         <ItemTable items={open} project={project} today={today} timeZone={timeZone} />
       )}
 
-      {closed.length > 0 ? (
+      {filters.stage === 8 ? (
+        closed.length === 0 ? (
+          <div className="px-6 pb-6">
+            <EmptyState title="No closed items match these filters." />
+          </div>
+        ) : (
+          <ItemTable items={closed} project={project} today={today} timeZone={timeZone} />
+        )
+      ) : closed.length > 0 ? (
         <details className="group border-t border-border">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-3.5 text-[13px] font-medium text-ink-2 transition-colors hover:bg-row-hover hover:text-ink">
-            <span>Recently closed ({closed.length})</span>
+            <span>Closed ({closed.length})</span>
             <span aria-hidden="true" className="text-xs text-ink-3 group-open:hidden">Show</span>
             <span aria-hidden="true" className="hidden text-xs text-ink-3 group-open:inline">Hide</span>
           </summary>
@@ -228,3 +308,82 @@ function ItemTable({
   );
 }
 
+/** GET form: works without JS, keeps the URL shareable. `tab` is the default, so it is omitted. */
+function FilterForm({ filters, members }: { filters: ItemFilters; members: ProjectMember[] }) {
+  return (
+    <form method="get" role="search" aria-label="Filter work items" className="flex flex-wrap items-end gap-2">
+      <Field label="Stage">
+        <NativeSelect name="stage" defaultValue={String(filters.stage)} className="w-36">
+          <option value="open">All open</option>
+          <option value="all">All, incl. done</option>
+          {STAGES.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.id} · {s.name}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      <Field label="Assignee">
+        <NativeSelect name="assignee" defaultValue={filters.assignee ?? ""} className="w-40">
+          <option value="">Everyone</option>
+          <option value="unassigned">Unassigned</option>
+          {members.map((m) => (
+            <option key={m.userId} value={m.userId}>
+              {m.name}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      <Button type="submit" variant="outline">
+        Apply
+      </Button>
+    </form>
+  );
+}
+
+/** Current allocation per member on this project (sum of rows active today). */
+export function AllocationSummary({
+  project,
+  members,
+  allocations,
+  today,
+}: {
+  project: ProjectDetail;
+  members: ProjectMember[];
+  allocations: AllocationRow[];
+  today: string;
+}) {
+  const nameOf = new Map(members.map((m) => [m.userId, m.name]));
+  const byUser = new Map<string, number>();
+  for (const a of allocations) {
+    if (a.fromDate <= today && (a.toDate === null || a.toDate >= today)) {
+      byUser.set(a.userId, (byUser.get(a.userId) ?? 0) + a.percent);
+    }
+  }
+  const rows = [...byUser.entries()]
+    .map(([userId, percent]) => ({ userId, percent, name: nameOf.get(userId) ?? "Former member" }))
+    .sort((a, b) => b.percent - a.percent || a.name.localeCompare(b.name));
+
+  return (
+    <Panel title={`Allocation on ${project.key}`} subtitle="Share of each person's time today.">
+      {rows.length === 0 ? (
+        <p className="text-[13px] text-ink-3">Nobody is allocated today.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border">
+          {rows.map((r) => (
+            <li key={r.userId} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+              <span className="flex min-w-0 items-center gap-2">
+                <Avatar name={r.name} size="sm" />
+                <span className="truncate text-ink">{r.name}</span>
+              </span>
+              <span className="num font-semibold text-ink">{roundHours(r.percent)}%</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link href="?tab=members" scroll={false} className="mt-4 inline-block text-[13px] font-medium text-ink underline underline-offset-4">
+        Edit allocation →
+      </Link>
+    </Panel>
+  );
+}
