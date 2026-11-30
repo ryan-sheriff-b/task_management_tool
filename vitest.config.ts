@@ -10,7 +10,5 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
-    // No domain tests exist yet (block 4). Do not fail `pnpm test` until they do.
-    passWithNoTests: true,
   },
 });

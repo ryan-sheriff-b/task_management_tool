@@ -3,10 +3,19 @@ import { ChevronRightIcon } from "lucide-react";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { createClient } from "@/lib/supabase/server";
+import { getProfile } from "@/lib/auth/guards";
+import { ActionForm } from "@/components/action-form";
+import { Field } from "@/components/field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { createProject } from "./actions";
 
 type ProjectRow = { id: string; key: string; name: string; client_code: string };
 
-export default function ProjectsPage() {
+export default async function ProjectsPage() {
+  const profile = await getProfile();
+  const isSysadmin = profile.global_role === "system_admin";
+
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -14,6 +23,7 @@ export default function ProjectsPage() {
         <p className="text-lg text-muted-foreground">Projects you can see.</p>
       </div>
       <ProjectList />
+      {isSysadmin ? <NewProjectForm /> : null}
     </section>
   );
 }
@@ -75,5 +85,35 @@ async function ProjectList() {
         ))}
       </TableBody>
     </Table>
+  );
+}
+
+/** System admins create projects (RLS: projects_insert_sysadmin). Then they add a PM as admin. */
+function NewProjectForm() {
+  return (
+    <section className="flex flex-col gap-4 rounded-xl border p-6">
+      <h2 className="text-3xl font-semibold tracking-tight">New project</h2>
+      <ActionForm action={createProject} label="New project" className="flex flex-wrap items-end gap-4">
+        <Field label="Key">
+          <Input
+            name="key"
+            required
+            pattern="[A-Za-z][A-Za-z0-9]{1,9}"
+            title="2–10 letters or digits, starting with a letter"
+            maxLength={10}
+            className="h-10 w-32 font-mono text-base uppercase"
+          />
+        </Field>
+        <Field label="Name" className="min-w-64 flex-1">
+          <Input name="name" required maxLength={120} className="h-10 text-base" />
+        </Field>
+        <Field label="Client code">
+          <Input name="clientCode" required maxLength={40} className="h-10 text-base" />
+        </Field>
+        <Button type="submit" size="lg" className="h-10 text-base">
+          Create project
+        </Button>
+      </ActionForm>
+    </section>
   );
 }

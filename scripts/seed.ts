@@ -59,6 +59,54 @@ const MEMBERSHIPS: SeedMembership[] = [
   { projectKey: "SEC", local: "dev6", role: "member" },
 ];
 
+// One team, two leads (FR-TEAM-01/05). Each developer has exactly one lead (FR-TEAM-06).
+const TEAM_NAME = "Delivery team";
+const TEAM_LEADS = ["lead1", "lead2"];
+const TEAM_MEMBERS: Array<{ local: string; lead: string }> = [
+  { local: "dev1", lead: "lead1" },
+  { local: "dev2", lead: "lead1" },
+  { local: "dev3", lead: "lead1" },
+  { local: "dev4", lead: "lead2" },
+  { local: "dev5", lead: "lead2" },
+  { local: "dev6", lead: "lead2" },
+];
+
+// Allocations from Monday of the current week (FR-TEAM-02).
+// dev1 matches spec 8.2 (PAY 60 / RTL 40). dev2 is deliberately over-allocated (70 + 40 = 110%).
+const ALLOCATIONS: Array<{ local: string; projectKey: string; percent: number }> = [
+  { local: "dev1", projectKey: "PAY", percent: 60 },
+  { local: "dev1", projectKey: "RTL", percent: 40 },
+  { local: "dev2", projectKey: "PAY", percent: 70 },
+  { local: "dev2", projectKey: "RTL", percent: 40 },
+  { local: "dev3", projectKey: "PAY", percent: 100 },
+  { local: "dev4", projectKey: "RTL", percent: 100 },
+  { local: "dev5", projectKey: "PAY", percent: 50 },
+  { local: "dev5", projectKey: "RTL", percent: 50 },
+  { local: "dev6", projectKey: "SEC", percent: 50 },
+  { local: "dev6", projectKey: "PAY", percent: 50 },
+];
+
+// Leave this week (FR-TEAM-03): dev1 has 1 full day (spec 8.2), dev3 has a half day.
+const LEAVE: Array<{ local: string; weekdayOffset: number; portion: 0.5 | 1 }> = [
+  { local: "dev1", weekdayOffset: 2, portion: 1 },
+  { local: "dev3", weekdayOffset: 3, portion: 0.5 },
+];
+
+/** Monday of the current week (UTC calendar, midnight). */
+function mondayOfThisWeek(): Date {
+  const now = new Date();
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const daysSinceMonday = (today.getUTCDay() + 6) % 7;
+  today.setUTCDate(today.getUTCDate() - daysSinceMonday);
+  return today;
+}
+
+function isoPlusDays(base: Date, days: number): string {
+  const d = new Date(base);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -187,6 +235,64 @@ async function main(): Promise<void> {
   if (memberError) {
     throw new Error(`membership upsert failed: ${memberError.message}`);
   }
+
+  // 4. Team, leads and members. Teams have no natural key, so look the team up by name.
+  const idOf = (local: string): string => {
+    const id = userIds.get(local);
+    if (!id) throw new Error(`unknown seed user: ${local}`);
+    return id;
+  };
+
+  const { data: teamRows, error: teamLookupError } = await admin
+    .from("teams")
+    .select("id")
+    .eq("name", TEAM_NAME)
+    .limit(1);
+  if (teamLookupError) throw new Error(`team lookup failed: ${teamLookupError.message}`);
+  let teamId = teamRows?.[0]?.id as string | undefined;
+  if (!teamId) {
+    const { data, error } = await admin.from("teams").insert({ name: TEAM_NAME }).select("id").single();
+    if (error || !data) throw new Error(`team insert failed: ${error?.message ?? "no row returned"}`);
+    teamId = data.id as string;
+  }
+
+  const { error: leadError } = await admin
+    .from("team_leads")
+    .upsert(TEAM_LEADS.map((local) => ({ team_id: teamId, user_id: idOf(local) })), {
+      onConflict: "team_id,user_id",
+    });
+  if (leadError) throw new Error(`team lead upsert failed: ${leadError.message}`);
+
+  const { error: teamMemberError } = await admin.from("team_members").upsert(
+    TEAM_MEMBERS.map((m) => ({ team_id: teamId, user_id: idOf(m.local), lead_id: idOf(m.lead) })),
+    { onConflict: "team_id,user_id" },
+  );
+  if (teamMemberError) throw new Error(`team member upsert failed: ${teamMemberError.message}`);
+  console.log(`  team     ${TEAM_NAME}: ${TEAM_LEADS.length} leads, ${TEAM_MEMBERS.length} members`);
+
+  // 5. Allocations: replace the seeded developers' allocations so reruns stay exact.
+  const monday = mondayOfThisWeek();
+  const allocatedIds = [...new Set(ALLOCATIONS.map((a) => idOf(a.local)))];
+  const { error: allocationDeleteError } = await admin.from("allocations").delete().in("user_id", allocatedIds);
+  if (allocationDeleteError) throw new Error(`allocation reset failed: ${allocationDeleteError.message}`);
+
+  const { error: allocationError } = await admin.from("allocations").insert(
+    ALLOCATIONS.map((a) => {
+      const projectId = projectIds.get(a.projectKey);
+      if (!projectId) throw new Error(`allocation refers to unknown project: ${a.projectKey}`);
+      return { user_id: idOf(a.local), project_id: projectId, percent: a.percent, from_date: isoPlusDays(monday, 0) };
+    }),
+  );
+  if (allocationError) throw new Error(`allocation insert failed: ${allocationError.message}`);
+  console.log(`  allocations: ${ALLOCATIONS.length} (dev2 is over-allocated at 110% on purpose)`);
+
+  // 6. Leave, keyed on (user_id, date).
+  const { error: leaveError } = await admin.from("leave").upsert(
+    LEAVE.map((l) => ({ user_id: idOf(l.local), date: isoPlusDays(monday, l.weekdayOffset), portion: l.portion })),
+    { onConflict: "user_id,date" },
+  );
+  if (leaveError) throw new Error(`leave upsert failed: ${leaveError.message}`);
+  console.log(`  leave:       ${LEAVE.length} entries this week`);
 
   console.log("");
   console.log("Seed complete.");

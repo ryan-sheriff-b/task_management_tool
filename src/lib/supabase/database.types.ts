@@ -425,7 +425,13 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "hook_before_user_created":
+            "allocation_intervals":
+{ Args: { "p_user_ids": string[] }; Returns: { "from_date": string,"percent": number,"to_date": string | null,"user_id": string }[]
+                           },
+"user_directory":
+{ Args: Record<PropertyKey, never>; Returns: { "email": string,"id": string,"name": string }[]
+                           },
+"hook_before_user_created":
 { Args: { "event": Json }; Returns: Json
                            },
 "log_sign_in":
