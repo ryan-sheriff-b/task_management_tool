@@ -1,5 +1,7 @@
 import { Suspense, type ReactNode } from "react";
-import { format } from "date-fns";
+import Link from "next/link";
+import { Lock } from "lucide-react";
+import { format, parseISO } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { z } from "zod";
 import { ActionForm } from "@/components/action-form";
@@ -17,6 +19,7 @@ import {
   getItem,
   listBlockersForItem,
   listItemEvents,
+  listProfileNames,
   type Blocker,
   type ItemEvent,
   type WorkItem,
@@ -24,7 +27,9 @@ import {
 import { DataError, listProjectMembers } from "@/lib/data/projects";
 import { canEditItem, canManageItem, getViewer } from "@/lib/data/viewer";
 import { todayIn } from "@/lib/domain/dates";
-import { blockerAgeDays, daysInStage, flagsFor } from "@/lib/domain/flags";
+import { blockerAgeDays, dateIn, daysInStage, flagsFor } from "@/lib/domain/flags";
+import { timeInStages, type StageSegment } from "@/lib/domain/time-in-stage";
+import { workingDaysBetween } from "@/lib/domain/working-days";
 import { STAGES, stageName } from "@/lib/domain/stages";
 import {
   addItemComment,
@@ -41,24 +46,50 @@ import { ItemSheet } from "./item-sheet";
 
 const BLOCKER_CATEGORIES = ["dependency", "environment", "access", "requirement", "client", "technical", "other"] as const;
 
-export async function ItemPanelFromParams({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+// History filters (`?hist=`), kept alongside `?item=` and the page's own parameters.
+export const HISTORY_FILTERS = {
+  all: { label: "All", types: null },
+  stage: { label: "Stage", types: ["created", "stage_changed", "closed", "reopened"] },
+  effort: { label: "Effort", types: ["estimate_changed", "remaining_changed", "due_changed"] },
+  blockers: { label: "Blockers", types: ["blocker_raised", "blocker_resolved"] },
+  assignee: { label: "Assignee", types: ["assignee_changed", "picked_today"] },
+} as const satisfies Record<string, { label: string; types: readonly string[] | null }>;
+
+export type HistoryFilter = keyof typeof HISTORY_FILTERS;
+
+function isHistoryFilter(value: string | undefined): value is HistoryFilter {
+  return value !== undefined && Object.hasOwn(HISTORY_FILTERS, value);
+}
+
+type Params = Record<string, string | string[] | undefined>;
+
+export async function ItemPanelFromParams({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   const raw = Array.isArray(params.item) ? params.item[0] : params.item;
   const parsed = z.uuid().safeParse(raw);
   if (!parsed.success) return null;
+  const histRaw = Array.isArray(params.hist) ? params.hist[0] : params.hist;
+  const hist: HistoryFilter = isHistoryFilter(histRaw) ? histRaw : "all";
+  // Plain string params of the current page, so filter links keep e.g. ?lead= and ?tab=.
+  const query: Record<string, string> = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === "string") query[key] = value;
+  }
   return (
     <Suspense fallback={null}>
-      <SafeItemPanel itemId={parsed.data} />
+      <SafeItemPanel itemId={parsed.data} hist={hist} query={query} />
     </Suspense>
   );
 }
 
+type PanelProps = { itemId: string; hist: HistoryFilter; query: Record<string, string> };
+
 /** A failed panel load shows a message in the sheet instead of breaking the whole page. */
-async function SafeItemPanel({ itemId }: { itemId: string }) {
+async function SafeItemPanel(props: PanelProps) {
   let panel: Awaited<ReturnType<typeof ItemPanel>> | null = null;
   let failed = false;
   try {
-    panel = await ItemPanel({ itemId });
+    panel = await ItemPanel(props);
   } catch (error) {
     if (!(error instanceof DataError)) throw error;
     failed = true;
@@ -75,7 +106,7 @@ async function SafeItemPanel({ itemId }: { itemId: string }) {
   return panel;
 }
 
-async function ItemPanel({ itemId }: { itemId: string }) {
+async function ItemPanel({ itemId, hist, query }: PanelProps) {
   const viewer = await getViewer();
   const item = await getItem(itemId);
   if (!item) {
@@ -96,13 +127,53 @@ async function ItemPanel({ itemId }: { itemId: string }) {
     listBlockersForItem(item.id),
     manageable ? listProjectMembers(item.projectId) : Promise.resolve([]),
   ]);
+  const names = await listProfileNames(
+    events.flatMap((e) =>
+      [e.before?.assignee_id, e.after?.assignee_id, e.after?.owner_id].filter((v): v is string => typeof v === "string"),
+    ),
+  );
   const flags = flagsFor(item, { staleDays: item.staleDays }, today, viewer.timezone);
   const days = daysInStage(item.stageSince, today, viewer.timezone);
   const openBlockers = blockers.filter((b) => b.resolvedAt === null);
 
+  // Stage history, oldest first: the created stage, then every move (FR-HIST-03).
+  const chronological = [...events].reverse();
+  const stageEntries = chronological.flatMap((e) =>
+    e.eventType === "created" || e.eventType === "stage_changed" || e.eventType === "closed" || e.eventType === "reopened"
+      ? [{ stage: Number(e.after?.stage ?? (e.eventType === "closed" ? 8 : 1)), at: e.at }]
+      : [],
+  );
+  // History older than the 200 loaded events: start the strip at the current stage.
+  const entries = stageEntries.length > 0 ? stageEntries : [{ stage: item.stage, at: item.stageSince }];
+  const segments = timeInStages(
+    entries,
+    today,
+    viewer.timezone,
+    blockers.map((b) => ({ raisedAt: b.raisedAt, resolvedAt: b.resolvedAt })),
+  );
+
+  const filter = HISTORY_FILTERS[hist];
+  const shown = filter.types ? events.filter((e) => (filter.types as readonly string[]).includes(e.eventType)) : events;
+  const context: SentenceContext = {
+    names,
+    timeZone: viewer.timezone,
+    stageEntryBefore: (at) => [...chronological].reverse().find((e) => isStageEvent(e) && e.at < at)?.at ?? null,
+    blockerRaisedAt: (id) => blockers.find((b) => b.id === id)?.raisedAt ?? null,
+  };
+
   return (
     <ItemSheet title={`${item.key} ${item.title}`} description={`${item.projectName} · ${stageName(item.stage)}`}>
       <div className="flex flex-col gap-7 p-6">
+        {!editable ? (
+          <p role="note" className="flex items-start gap-2.5 rounded-[10px] border border-border bg-control p-3.5 text-[13px] text-ink-2">
+            <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-3" />
+            <span>
+              <strong className="font-medium text-ink">View only</strong> · this item belongs to a teammate. Only the
+              assignee, team lead or project admin can change it.
+            </span>
+          </p>
+        ) : null}
+
         <div className="flex flex-wrap items-center gap-2">
           <Chip className="font-mono text-xs">{item.key}</Chip>
           <StageBadge stage={item.stage as StageNumber} />
@@ -111,20 +182,20 @@ async function ItemPanel({ itemId }: { itemId: string }) {
 
         <DefinitionList
           items={[
+            { label: "Project", value: `${item.projectKey} · ${item.projectName}` },
             { label: "Assignee", value: item.assigneeName ?? "Unassigned" },
+            { label: "Type", value: <span className="capitalize">{item.type}</span> },
             {
-              label: "Stage",
-              value: `${stageName(item.stage)} (${days} working day${days === 1 ? "" : "s"})`,
-            },
-            { label: "Due", value: formatDue(item.dueDate) },
-            {
-              label: "Estimate / left",
+              label: "Estimate / remaining",
               value: <span className="num">{item.estimateH ?? "–"} h / {item.remainingH ?? "–"} h</span>,
             },
-            { label: "Type", value: <span className="capitalize">{item.type}</span> },
+            { label: "Due", value: formatDue(item.dueDate) },
+            { label: "Days in stage", value: `${days} working day${days === 1 ? "" : "s"}` },
             ...(item.externalRef ? [{ label: "External ref", value: item.externalRef }] : []),
           ]}
         />
+
+        <StageStrip segments={segments} />
 
         {editable && !manageable ? <QuickControls item={item} /> : null}
         {manageable ? <FullEditForm item={item} members={members} /> : null}
@@ -132,7 +203,8 @@ async function ItemPanel({ itemId }: { itemId: string }) {
         <BlockersBlock item={item} blockers={blockers} open={openBlockers} today={today} timeZone={viewer.timezone} />
 
         <section className="flex flex-col gap-3">
-          <SectionLabel>History</SectionLabel>
+          <SectionLabel>History timeline · newest first</SectionLabel>
+          <HistoryFilterChips active={hist} query={query} />
           {editable ? (
             <ActionForm action={addItemComment} label={`Comment on ${item.key}`} className="flex flex-col gap-2">
               <input type="hidden" name="itemId" value={item.id} />
@@ -142,10 +214,72 @@ async function ItemPanel({ itemId }: { itemId: string }) {
               </Button>
             </ActionForm>
           ) : null}
-          <Timeline events={events} timeZone={viewer.timezone} />
+          <Timeline events={shown} context={context} />
+          <p className="border-t border-border pt-3 text-xs text-ink-3">
+            Comments can be added by the assignee, team lead or project admin. Events are permanent and cannot be
+            edited or deleted.
+          </p>
         </section>
       </div>
     </ItemSheet>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Time in each SDLC stage (FR-HIST-03)
+// ---------------------------------------------------------------------------
+function StageStrip({ segments }: { segments: StageSegment[] }) {
+  if (segments.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-3">
+      <SectionLabel>Time in each SDLC stage (working days)</SectionLabel>
+      <ol aria-label="Time in each stage, oldest first" className="flex flex-wrap gap-1">
+        {segments.map((segment, index) => (
+          <li
+            key={index}
+            // Width follows the days spent (at least one day's worth so short stages stay readable).
+            style={{ flexGrow: Math.max(segment.workingDays, 1), flexBasis: "5.5rem" }}
+            className={
+              segment.current
+                ? "rounded-[7px] bg-focus px-2.5 py-2 text-center text-xs font-semibold text-white"
+                : "rounded-[7px] bg-control px-2.5 py-2 text-center text-xs font-medium text-ink-2"
+            }
+          >
+            {stageName(segment.stage)} {segment.workingDays} d
+            {segment.blockedDays > 0 ? ` (${segment.blockedDays} blocked)` : ""}
+            {segment.current ? " · now" : ""}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function HistoryFilterChips({ active, query }: { active: HistoryFilter; query: Record<string, string> }) {
+  return (
+    <nav aria-label="Filter history" className="flex flex-wrap gap-1.5">
+      {(Object.keys(HISTORY_FILTERS) as HistoryFilter[]).map((key) => {
+        const params = new URLSearchParams(query);
+        if (key === "all") params.delete("hist");
+        else params.set("hist", key);
+        const isActive = key === active;
+        return (
+          <Link
+            key={key}
+            href={`?${params.toString()}`}
+            scroll={false}
+            aria-current={isActive ? "true" : undefined}
+            className={
+              isActive
+                ? "rounded-full bg-ink px-3 py-1 text-xs font-medium text-card"
+                : "rounded-full border border-border px-3 py-1 text-xs font-medium text-ink-2 hover:border-border-hover hover:text-ink"
+            }
+          >
+            {HISTORY_FILTERS[key].label}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -322,93 +456,147 @@ function BlockersBlock({
 }
 
 // ---------------------------------------------------------------------------
-// Timeline (newest first): who, when, before → after
+// Timeline (newest first): "<actor> <verb> <from> → <to> · <detail>"
 // ---------------------------------------------------------------------------
 function value(v: unknown): string {
   if (v === null || v === undefined || v === "") return "–";
   return String(v);
 }
 
+function shortDate(v: unknown): string {
+  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? format(parseISO(v), "d MMM") : value(v);
+}
+
+function hours(v: unknown): string {
+  return v === null || v === undefined || v === "" ? "–" : `${v} h`;
+}
+
+function isStageEvent(e: ItemEvent): boolean {
+  return ["created", "stage_changed", "closed", "reopened"].includes(e.eventType);
+}
+
+type SentenceContext = {
+  names: Map<string, string>;
+  timeZone: string;
+  /** When the item entered the stage it is leaving at `at`. */
+  stageEntryBefore: (at: string) => string | null;
+  blockerRaisedAt: (blockerId: string) => string | null;
+};
+
 type EventView = {
   tone: Tone;
-  title: string;
-  /** Before → after values, rendered as Chips. */
+  verb: string;
   from?: string;
   to?: string;
-  /** Free text (comments, blocker descriptions, notes). */
+  /** Quiet trailing detail after a "·". */
+  detail?: string;
+  /** Free text on its own line (comments, notes). */
   note?: string;
 };
 
-/** How one history row reads: a tone for its dot, a short title, and before/after values when they exist. */
-export function eventView(e: ItemEvent): EventView {
+function daysLabel(n: number): string {
+  return `${n} working day${n === 1 ? "" : "s"}`;
+}
+
+/** How one history row reads (FR-HIST-04). Tone: stage moves blue, raised red, resolved green, others grey. */
+export function eventView(e: ItemEvent, ctx: SentenceContext): EventView {
   const b = e.before ?? {};
   const a = e.after ?? {};
+  const person = (id: unknown) => (typeof id === "string" ? (ctx.names.get(id) ?? "someone") : "nobody");
+  const daysSince = (from: string | null) =>
+    from ? workingDaysBetween(dateIn(from, ctx.timeZone), dateIn(e.at, ctx.timeZone)) : null;
+
   switch (e.eventType) {
-    case "created":
-      return { tone: "info", title: `Created in ${stageName(Number(a.stage ?? 1))}` };
+    case "created": {
+      const parts = [stageName(Number(a.stage ?? 1))];
+      if (a.estimate_h !== null && a.estimate_h !== undefined) parts.push(`estimate ${hours(a.estimate_h)}`);
+      if (a.due_date) parts.push(`due ${shortDate(a.due_date)}`);
+      return { tone: "muted", verb: "created the item", detail: parts.join(" · ") };
+    }
     case "stage_changed":
-      return { tone: "info", title: "Stage changed", from: stageName(Number(b.stage)), to: stageName(Number(a.stage)) };
     case "closed":
-      return { tone: "good", title: "Closed", from: stageName(Number(b.stage)), to: "Done" };
-    case "reopened":
-      return { tone: "warning", title: "Reopened", from: "Done", to: stageName(Number(a.stage)) };
+    case "reopened": {
+      const spent = daysSince(ctx.stageEntryBefore(e.at));
+      return {
+        tone: e.eventType === "closed" ? "good" : e.eventType === "reopened" ? "warning" : "info",
+        verb: e.eventType === "closed" ? "closed the item" : e.eventType === "reopened" ? "reopened the item" : "moved stage",
+        from: stageName(Number(b.stage)),
+        to: e.eventType === "closed" ? "Done" : stageName(Number(a.stage)),
+        detail: spent !== null ? `after ${daysLabel(spent)}` : undefined,
+      };
+    }
     case "assignee_changed":
-      return { tone: "neutral", title: "Reassigned" };
+      return {
+        tone: "muted",
+        verb: "changed assignee",
+        from: b.assignee_id ? person(b.assignee_id) : "Unassigned",
+        to: a.assignee_id ? person(a.assignee_id) : "Unassigned",
+      };
     case "estimate_changed":
-      return { tone: "muted", title: "Estimate changed", from: `${value(b.estimate_h)} h`, to: `${value(a.estimate_h)} h` };
+      return { tone: "muted", verb: "changed the estimate", from: hours(b.estimate_h), to: hours(a.estimate_h) };
     case "remaining_changed":
-      return { tone: "muted", title: "Hours left changed", from: `${value(b.remaining_h)} h`, to: `${value(a.remaining_h)} h` };
+      return { tone: "muted", verb: "changed remaining hours", from: hours(b.remaining_h), to: hours(a.remaining_h) };
     case "due_changed":
-      return { tone: "muted", title: "Due date changed", from: value(b.due_date), to: value(a.due_date) };
+      return { tone: "muted", verb: "changed the due date", from: shortDate(b.due_date), to: shortDate(a.due_date) };
     case "title_changed":
-      return { tone: "muted", title: "Title changed", from: value(b.title), to: value(a.title) };
-    case "blocker_raised":
-      return { tone: "critical", title: "Blocker raised", note: value(a.description) };
-    case "blocker_resolved":
+      return { tone: "muted", verb: "renamed the item", from: value(b.title), to: value(a.title) };
+    case "blocker_raised": {
+      const detail = [String(a.category ?? "other"), a.owner_id ? `owner ${person(a.owner_id)}` : null]
+        .filter(Boolean)
+        .join(" · ");
+      return { tone: "critical", verb: `raised blocker ${value(a.description)}`, detail };
+    }
+    case "blocker_resolved": {
+      const open = daysSince(typeof b.blocker_id === "string" ? ctx.blockerRaisedAt(b.blocker_id) : null);
       return {
         tone: "good",
-        title: "Blocker resolved",
-        note: `${value(b.description)}${a.note ? ` (${value(a.note)})` : ""}`,
+        verb: `resolved blocker ${value(b.description)}`,
+        note: a.note ? `Note: “${value(a.note)}”` : undefined,
+        detail: open !== null ? `open ${daysLabel(open)}` : undefined,
       };
+    }
     case "picked_today":
-      return { tone: "info", title: `Picked for today (${value(a.date)})` };
+      return { tone: "muted", verb: "picked this as a Today item in the daily update" };
     case "comment":
-      return { tone: "muted", title: "Comment", note: e.comment ?? "" };
+      return { tone: "muted", verb: "commented", note: e.comment ?? "" };
     case "synced":
-      return { tone: "muted", title: "Synced" };
+      return { tone: "muted", verb: "synced the item" };
     default:
-      return { tone: "muted", title: e.eventType };
+      return { tone: "muted", verb: e.eventType };
   }
 }
 
-function Timeline({ events, timeZone }: { events: ItemEvent[]; timeZone: string }) {
-  if (events.length === 0) return <EmptyState title="No history yet." className="py-6" />;
+function Timeline({ events, context }: { events: ItemEvent[]; context: SentenceContext }) {
+  if (events.length === 0) return <EmptyState title="No history for this filter." className="py-6" />;
   return (
     <ol
       aria-label="History, newest first"
-      className="relative flex flex-col gap-5 pl-7 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-border"
+      className="relative flex flex-col gap-4 pl-7 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-border"
     >
       {events.map((e) => {
-        const view = eventView(e);
+        const view = eventView(e, context);
         return (
-          <li key={e.id} className="relative flex min-w-0 flex-col gap-1.5">
+          <li key={e.id} className="relative flex min-w-0 flex-col gap-1">
             <span aria-hidden="true" className="absolute top-[3px] -left-7 grid size-4 place-items-center rounded-full bg-card">
               <Dot tone={view.tone} />
             </span>
-            <span className="text-xs text-ink-3">
-              <span className="num">{format(new TZDate(e.at, timeZone), "d MMM yyyy, HH:mm")}</span> · {e.actorName ?? "System"}
-            </span>
-            <span className={e.eventType === "comment" ? "text-[13px] text-ink italic" : "text-[13px] font-medium text-ink"}>
-              {view.title}
-            </span>
-            {view.from !== undefined || view.to !== undefined ? (
-              <span className="flex flex-wrap items-center gap-1.5 text-xs">
-                <Chip className="max-w-[16rem] text-ink-2">{view.from ?? "–"}</Chip>
-                <span aria-hidden="true" className="text-ink-3">→</span>
-                <Chip className="max-w-[16rem] text-ink">{view.to ?? "–"}</Chip>
-              </span>
+            <span className="num text-xs text-ink-3">{format(new TZDate(e.at, context.timeZone), "d MMM · HH:mm")}</span>
+            <p className="text-[13px] leading-relaxed text-ink-2">
+              <strong className="font-semibold text-ink">{e.actorName ?? "System"}</strong> {view.verb}
+              {view.from !== undefined || view.to !== undefined ? (
+                <>
+                  {" "}
+                  <span className="text-ink-3">{view.from ?? "–"}</span> <span aria-hidden="true">→</span>
+                  <span className="sr-only">to</span> <strong className="font-semibold text-ink">{view.to ?? "–"}</strong>
+                </>
+              ) : null}
+              {view.detail ? <span className="text-ink-3"> · {view.detail}</span> : null}
+            </p>
+            {view.note ? (
+              <p className={e.eventType === "comment" ? "text-[13px] whitespace-pre-wrap text-ink italic" : "text-xs text-ink-3"}>
+                {view.note}
+              </p>
             ) : null}
-            {view.note ? <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-ink-2">{view.note}</p> : null}
           </li>
         );
       })}

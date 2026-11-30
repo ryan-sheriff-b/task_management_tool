@@ -336,3 +336,16 @@ export async function listNonProjectTime(userId: string, fromDate: string): Prom
     hours: Number(row.hours),
   }));
 }
+
+/**
+ * Display names for profile ids (assignees, blocker owners in history). Only names RLS lets the
+ * caller see come back; unknown ids are simply absent from the map.
+ */
+export async function listProfileNames(ids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (unique.length === 0) return new Map();
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("profiles").select("id, name").in("id", unique);
+  if (error) fail("names", error.code);
+  return new Map((data ?? []).map((row) => [row.id, row.name]));
+}
