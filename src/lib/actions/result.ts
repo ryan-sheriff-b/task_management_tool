@@ -11,6 +11,10 @@ const KNOWN_TRIGGER_MESSAGES = new Set([
   "only project administrators can move an allocation to another person or project",
   "only system administrators can move a member to another team",
   "only system administrators can change a global role",
+  "the assignee must be a member of the project",
+  "an item cannot be moved to another project",
+  "only a lead or project admin can reassign or rename an item",
+  "a resolved blocker cannot be reopened; raise a new one",
 ]);
 
 /**

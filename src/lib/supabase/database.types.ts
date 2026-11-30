@@ -425,7 +425,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "allocation_intervals":
+            "availability_inputs":
+{ Args: { "p_user_ids": string[],"p_from": string,"p_to": string }; Returns: { "data": Json,"user_id": string }[]
+                           },
+"allocation_intervals":
 { Args: { "p_user_ids": string[] }; Returns: { "from_date": string,"percent": number,"to_date": string | null,"user_id": string }[]
                            },
 "user_directory":

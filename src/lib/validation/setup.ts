@@ -117,3 +117,116 @@ export function formFields(formData: FormData): Record<string, string> {
 export function firstIssue(error: z.ZodError): string {
   return error.issues[0]?.message ?? "Check the values and try again.";
 }
+
+// ---------------------------------------------------------------------------
+// Blocks 3–6: items, updates, blockers, standups
+// ---------------------------------------------------------------------------
+const optionalHours = z
+  .string()
+  .trim()
+  .transform((value) => (value === "" ? null : Number(value)))
+  .refine((value) => value === null || (Number.isFinite(value) && value >= 0 && value <= 9999), "Enter hours from 0 to 9999.");
+
+export const itemTypeSchema = z.enum(["story", "bug", "task", "support"]);
+export const stageSchema = z.coerce.number().int().min(1).max(8);
+
+export const createItemSchema = z.object({
+  projectId: uuid,
+  title: z.string().trim().min(1, "Enter a title.").max(300, "Use 300 characters or fewer."),
+  type: itemTypeSchema,
+  assigneeId: z
+    .string()
+    .transform((value) => (value === "" ? null : value))
+    .pipe(uuid.nullable()),
+  stage: stageSchema,
+  estimateH: optionalHours,
+  dueDate: optionalIsoDate,
+  externalRef: z
+    .string()
+    .trim()
+    .max(100)
+    .transform((value) => (value === "" ? null : value)),
+});
+
+export const updateItemSchema = createItemSchema.omit({ projectId: true }).extend({
+  itemId: uuid,
+  remainingH: optionalHours,
+});
+
+export const itemStageSchema = z.object({ itemId: uuid, stage: stageSchema });
+
+export const itemHoursSchema = z.object({
+  itemId: uuid,
+  remainingH: optionalHours,
+});
+
+export const itemCommentSchema = z.object({
+  itemId: uuid,
+  comment: z.string().trim().min(1, "Write a comment.").max(2000, "Use 2000 characters or fewer."),
+});
+
+export const blockerCategorySchema = z.enum([
+  "dependency",
+  "environment",
+  "access",
+  "requirement",
+  "client",
+  "technical",
+  "other",
+]);
+
+export const raiseBlockerSchema = z.object({
+  itemId: uuid,
+  description: z.string().trim().min(1, "Describe the blocker.").max(1000),
+  category: blockerCategorySchema,
+  ownerId: z
+    .string()
+    .transform((value) => (value === "" ? null : value))
+    .pipe(uuid.nullable()),
+});
+
+export const resolveBlockerSchema = z.object({
+  blockerId: uuid,
+  note: z.string().trim().max(1000).default(""),
+});
+
+export const dailyStatusSchema = z.enum(["on_track", "at_risk", "blocked", "on_leave"]);
+
+export const dailyUpdateSchema = z.object({
+  yesterday: z.string().trim().max(4000),
+  blockersText: z.string().trim().max(2000),
+  status: dailyStatusSchema,
+  todayItemIds: z.array(uuid).max(50),
+});
+
+export const nonProjectSchema = z
+  .object({
+    category: z.enum(["training", "pre_sales", "internal_meeting", "interview", "other"]),
+    hours: z.coerce.number().gt(0, "Must be more than 0 h.").max(24),
+    date: optionalIsoDate,
+    weekday: z
+      .string()
+      .transform((value) => (value === "" ? null : Number(value)))
+      .refine((value) => value === null || (Number.isInteger(value) && value >= 1 && value <= 5), "Choose Monday to Friday."),
+  })
+  .refine((value) => (value.date === null) !== (value.weekday === null), {
+    message: "Choose either a date or a weekly day, not both.",
+    path: ["date"],
+  });
+
+export const idSchema = z.object({ id: uuid });
+
+export const startStandupSchema = z.object({
+  teamId: uuid,
+  leadId: z
+    .string()
+    .transform((value) => (value === "" ? null : value))
+    .pipe(uuid.nullable()),
+});
+
+export const standupProgressSchema = z.object({
+  sessionId: uuid,
+  attendance: z.record(uuid, z.boolean()),
+  perPersonSecs: z.record(uuid, z.number().int().min(0).max(24 * 3600)),
+  parkingLot: z.array(z.string().trim().min(1).max(500)).max(50),
+});
