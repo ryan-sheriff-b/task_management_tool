@@ -12,7 +12,8 @@
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --local > src/lib/supabase/database.types.ts",
     "seed": "node --env-file=.env.local scripts/seed.ts",
-    "smoke": "node --env-file=.env.local scripts/smoke-auth.ts"
+    "smoke": "node --env-file=.env.local scripts/smoke-auth.ts",
+    "screens": "node --env-file=.env.local scripts/screens.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -40,6 +41,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "playwright-core": "^1.65.1",
     "supabase": "^3.4.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
