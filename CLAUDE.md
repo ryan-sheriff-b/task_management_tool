@@ -19,6 +19,16 @@ Next.js 16 App Router (TypeScript, `src/`), Tailwind 4 + shadcn/ui, Supabase (Po
 - Times stored as `timestamptz`/`date`; rendered in the viewer's time zone. Working days = Mon–Fri minus holidays.
 - Band colours always paired with a text label.
 
+## Repo context (keep current)
+- **Status:** Phase 1 blocks 1–7 are code complete (see the progress log at the end of `PHASE1_PLAN.md`), plus invitations and the dashboard design system. Not yet done: staging/prod deploy (`docs/DEPLOY.md`), Should items in `PHASE1_PLAN.md` §10.
+- **Migrations** (`supabase/migrations/`, forward-only; add a new file, never edit an applied one): 0001 core schema · 0002 access helpers + auth hook · 0003 RLS core · 0004 setup RLS, guards, audit, `user_directory`/`allocation_intervals` · 0005 work items, history, blockers, daily updates, standups · 0006 `availability_inputs` · 0007 sysadmin profile updates · 0008 invitations. pgTAP suites in `supabase/tests/` – add tests with every policy or trigger change.
+- **Public RPCs** are SECURITY INVOKER wrappers over a `private` SECURITY DEFINER function that checks the caller. Cross-project data for non-members is masked (numbers + client code only, NFR-08). When adding an RPC, add its type to `database.types.ts` (or run `pnpm db:types`).
+- **Code map:** `src/lib/domain/` pure maths (availability, working-days, flags, stages, summary, allocation) · `src/lib/data/` server-only reads (`getViewer`/`canEditItem`/`canManageItem` mirror RLS for UX only) · `src/lib/validation/` zod schemas · `src/lib/actions/result.ts` `ActionResult` + `dbFailure` (add new trigger messages to its safe list) · `src/app/(app)/**/actions.ts` Server Actions · `src/components/item-panel` (`?item=<id>` on any page) · `src/components/bucket`, `standup`, `my-day`, `invitations`.
+- **UI:** use the design system – tokens in `src/app/globals.css` (`text-ink`/`ink-2`/`ink-3`, `bg-card`, `bg-control`, `border-border`, `good`/`warning`/`critical`), primitives in `src/components/dash/` (Panel, PageHeader, DataTable, StatTile, Pill, StageBadge, AvailabilityBar, EmptyState). Reference page: `/admin/design`. Forms: `ActionForm` + `Field` + `NativeSelect`.
+- **Next 16 specifics:** page `params`/`searchParams` are Promises; `proxy.ts` (not middleware); `forbidden()` via `experimental.authInterrupts`; `cacheComponents` is off (pages are per-user dynamic). Do not build JSX inside `try/catch` (lint rule) – await loaders in the `try`, render after. `error.tsx` uses `retry()`.
+- **Environment limits:** in cloud sessions Docker/Postgres may be unavailable – say so and list the DB checks the user must run (`pnpm db:reset`, `supabase test db`) instead of claiming they passed.
+
 ## Commands
 - `pnpm dev` · `pnpm build` · `pnpm lint` · `pnpm test` (vitest)
 - `supabase start` · `pnpm db:reset` (re-applies migrations) · `pnpm db:types` (regenerates `src/lib/supabase/database.types.ts`) · `supabase test db` (pgTAP) · `pnpm seed`
+- `pnpm smoke` (auth smoke test) · `pnpm screens` (Playwright screenshots of key pages; local Supabase only)
