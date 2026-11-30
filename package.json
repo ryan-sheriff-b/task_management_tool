@@ -12,6 +12,7 @@
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --local > src/lib/supabase/database.types.ts",
     "seed": "node --env-file=.env.local scripts/seed.ts",
+    "seed:rlj": "node --env-file=.env.local scripts/seed-rlj.ts",
     "smoke": "node --env-file=.env.local scripts/smoke-auth.ts",
     "screens": "node --env-file=.env.local scripts/screens.ts"
   },

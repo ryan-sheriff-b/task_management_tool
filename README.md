@@ -60,6 +60,7 @@ spec 8.2 example this week (capacity 32 h, load 30 h, 94% Optimal).
 | `supabase test db` | pgTAP: RLS, guards, triggers, RPCs (`supabase/tests/*.test.sql`) |
 | `pnpm db:reset` · `pnpm db:types` | Re-apply migrations · regenerate `src/lib/supabase/database.types.ts` |
 | `pnpm seed` · `pnpm smoke` | Seed demo data · auth smoke test |
+| `pnpm seed:rlj` | After `pnpm seed`: the fully populated "RL x Jira Integration" demo project (history, blockers, updates, a past standup). Re-runnable. |
 
 ## Layout
 
