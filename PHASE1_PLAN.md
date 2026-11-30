@@ -48,7 +48,7 @@ New folder `standuphub/` inside this directory. The existing static dashboard st
 
 ```
 standuphub/
-  CLAUDE.md                     # engineering standards (naming, errors, logging, tests, no secrets)
+  AGENTS.md                     # engineering standards (naming, errors, logging, tests, no secrets)
   supabase/
     config.toml
     migrations/
@@ -211,7 +211,7 @@ UI rules: large-font layout for screen sharing (a "present" class on Standup Mod
 
 ## 7. Build sequence (about 8–10 h)
 
-Each block ends with its human check from spec §11.1 before the next block starts. Per the global CLAUDE.md, **Opus plans and reviews each block; Haiku 5.5 (high effort) sub-agents generate the large pieces** (SQL boilerplate, shadcn screens, seed data, tests). Every diff is reviewed before it is accepted.
+Each block ends with its human check from spec §11.1 before the next block starts. Every diff is reviewed before it is accepted.
 
 | # | Block | Time | Deliverables | Check |
 |---|---|---|---|---|

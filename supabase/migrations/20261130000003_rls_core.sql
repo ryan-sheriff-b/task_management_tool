@@ -99,7 +99,7 @@ create policy project_members_delete_project_admin_or_sysadmin on public.project
 grant execute on all functions in schema private to service_role;
 
 -- Supabase's default privileges grant anon access to future tables in public.
--- Remove that so every later table starts closed to anon (CLAUDE.md rule).
+-- Remove that so every later table starts closed to anon (AGENTS.md rule).
 alter default privileges in schema public revoke all on tables from anon;
 alter default privileges in schema public revoke all on functions from anon;
 alter default privileges in schema public revoke all on sequences from anon;

@@ -1,6 +1,6 @@
 import { addDaysIso, type IsoDate } from "./dates";
 
-// Working days = Mon–Fri minus holidays (CLAUDE.md). Holidays are injected (FR-TEAM-04 loads them).
+// Working days = Mon–Fri minus holidays (AGENTS.md). Holidays are injected (FR-TEAM-04 loads them).
 
 /** 0 = Sunday … 6 = Saturday, for a calendar date. */
 export function weekdayOf(date: IsoDate): number {
