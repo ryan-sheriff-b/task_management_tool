@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/dash/avatar";
 import { EmptyState } from "@/components/dash/empty-state";
@@ -129,6 +130,8 @@ function LiveStandup(props: StandupRunnerProps) {
   const [running, setRunning] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Auto-save feedback: "Saving…" while a save is in flight, then "Saved" (FR-STD session persistence).
+  const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
   const [ending, setEnding] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
   const dirty = useRef(false);
@@ -158,8 +161,10 @@ function LiveStandup(props: StandupRunnerProps) {
 
   const save = useCallback(async () => {
     dirty.current = false;
+    setSaving("saving");
     const result = await saveStandupProgress(progress());
     setSaveError(result && !result.ok ? result.error : null);
+    setSaving(result && !result.ok ? "idle" : "saved");
   }, [progress]);
 
   // Periodic save of timers.
@@ -252,7 +257,17 @@ function LiveStandup(props: StandupRunnerProps) {
           <Button variant="outline" size="lg" onClick={() => setRunning((r) => !r)}>
             {running ? "Pause timer" : "Resume timer"}
           </Button>
-          <Button variant="destructive" size="lg" disabled={ending} onClick={() => void end()}>
+          <span role="status" aria-live="polite" className="min-w-16 text-xs text-ink-3">
+            {saving === "saving" ? "Saving…" : saving === "saved" ? "Saved" : ""}
+          </span>
+          <Button
+            variant="destructive"
+            size="lg"
+            disabled={ending}
+            aria-busy={ending || undefined}
+            onClick={() => void end()}
+          >
+            {ending ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : null}
             {ending ? "Ending…" : "End standup"}
           </Button>
         </div>

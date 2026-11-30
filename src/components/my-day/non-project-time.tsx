@@ -2,12 +2,12 @@ import { format, parseISO } from "date-fns";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/dash/empty-state";
 import { Chip } from "@/components/dash/pill";
 import type { NonProjectEntry } from "@/lib/data/items";
 import { addNonProjectTime, removeNonProjectTime } from "@/app/(app)/my-day/actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // Non-project time (training, pre-sales, meetings…): reduces capacity (§8.1).
 
@@ -39,9 +39,9 @@ export function NonProjectTime({ entries }: { entries: NonProjectEntry[] }) {
               </span>
               <ActionForm action={removeNonProjectTime} label={`Remove ${CATEGORY_LABEL[e.category] ?? e.category} entry`}>
                 <input type="hidden" name="id" value={e.id} />
-                <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
+                <SubmitButton variant="ghost" size="sm" className="text-ink-2">
                   Remove
-                </Button>
+                </SubmitButton>
               </ActionForm>
             </li>
           ))}
@@ -74,7 +74,7 @@ export function NonProjectTime({ entries }: { entries: NonProjectEntry[] }) {
             ))}
           </NativeSelect>
         </Field>
-        <Button type="submit">Add</Button>
+        <SubmitButton>Add</SubmitButton>
       </ActionForm>
     </div>
   );

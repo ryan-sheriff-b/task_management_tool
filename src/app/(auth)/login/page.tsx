@@ -3,12 +3,12 @@ import { CircleAlert, MailIcon } from "lucide-react";
 import { signInWithGoogle } from "./actions";
 import { DevLoginForm } from "./dev-login-form";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
-import { Button } from "@/components/ui/button";
 import { publicEnv } from "@/lib/env";
 import { getEnabledProviders } from "@/lib/auth/providers";
 import { previewInvitation } from "@/lib/data/invitations";
 import { loginBanner } from "@/lib/domain/invitations";
 import { inviteIdSchema } from "@/lib/validation/invitations";
+import { SubmitButton } from "@/components/submit-button";
 
 // Generic messages only. Raw provider or database errors are never shown.
 const ERROR_MESSAGES: Record<string, string> = {
@@ -84,10 +84,10 @@ async function LoginCard({
           {providers.google ? (
             <form action={signInWithGoogle}>
               {invitation ? <input type="hidden" name="loginHint" value={invitation.email} /> : null}
-              <Button type="submit" variant="outline" size="lg" className="h-10 w-full gap-2.5 text-sm">
+              <SubmitButton variant="outline" size="lg" className="h-10 w-full gap-2.5 text-sm">
                 <GoogleLogo />
                 Sign in with Google
-              </Button>
+              </SubmitButton>
             </form>
           ) : (
             <p className="rounded-[10px] border border-border bg-control p-3 text-[13px] text-ink-3">

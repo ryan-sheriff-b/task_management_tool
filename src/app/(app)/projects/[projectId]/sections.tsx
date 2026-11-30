@@ -9,7 +9,6 @@ import { EmptyState } from "@/components/dash/empty-state";
 import { Panel } from "@/components/dash/panel";
 import { Pill, Tag } from "@/components/dash/pill";
 import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { OverAllocation } from "@/lib/domain/allocation";
 import { dayCapacity, leaveLabel, type LeavePortion } from "@/lib/domain/availability";
@@ -25,6 +24,7 @@ import {
   updateProjectMemberRole,
   updateProjectSettings,
 } from "../actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // Sections of the project screen (S4). Edit controls render only for project admins and
 // system admins; RLS refuses the same writes for everyone else.
@@ -58,9 +58,9 @@ export function SettingsSection({ project, canEdit }: { project: ProjectDetail; 
           <Field label="Stale after (working days)">
             <Input name="staleDays" type="number" min="1" max="60" step="1" defaultValue={project.staleDays} required />
           </Field>
-          <Button type="submit" className="col-span-2 md:col-span-1">
+          <SubmitButton className="col-span-2 md:col-span-1">
             Save settings
-          </Button>
+          </SubmitButton>
         </ActionForm>
       ) : (
         <DefinitionList
@@ -139,9 +139,9 @@ export function MembersSection({
                           <option value="member">Member</option>
                           <option value="admin">Admin</option>
                         </NativeSelect>
-                        <Button type="submit" variant="outline" size="sm">
+                        <SubmitButton variant="outline" size="sm">
                           Save
-                        </Button>
+                        </SubmitButton>
                       </ActionForm>
                     ) : (
                       <Pill tone={member.role === "admin" ? "info" : "neutral"}>{member.role === "admin" ? "Admin" : "Member"}</Pill>
@@ -155,9 +155,9 @@ export function MembersSection({
                         <ActionForm action={removeProjectMember} label={`Remove ${member.name}`}>
                           <input type="hidden" name="projectId" value={projectId} />
                           <input type="hidden" name="userId" value={member.userId} />
-                          <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
+                          <SubmitButton variant="ghost" size="sm" className="text-ink-2">
                             Remove
-                          </Button>
+                          </SubmitButton>
                         </ActionForm>
                       )}
                     </DataTableCell>
@@ -192,7 +192,7 @@ export function MembersSection({
                   <option value="admin">Admin</option>
                 </NativeSelect>
               </Field>
-              <Button type="submit">Add member</Button>
+              <SubmitButton>Add member</SubmitButton>
             </ActionForm>
           ) : (
             <p className="text-xs text-ink-3">Everyone in the directory is already a member.</p>
@@ -350,9 +350,9 @@ export function AllocationsSection({
                           <input type="hidden" name="allocationId" value={allocation.id} />
                           <input type="hidden" name="projectId" value={projectId} />
                           <input type="hidden" name="userId" value={allocation.userId} />
-                          <Button type="submit" variant="outline" size="sm">
+                          <SubmitButton variant="outline" size="sm">
                             Save
-                          </Button>
+                          </SubmitButton>
                         </ActionForm>
                       ) : null}
                     </div>
@@ -362,9 +362,9 @@ export function AllocationsSection({
                       <ActionForm action={deleteAllocation} label={`Remove allocation for ${name}`}>
                         <input type="hidden" name="allocationId" value={allocation.id} />
                         <input type="hidden" name="projectId" value={projectId} />
-                        <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
+                        <SubmitButton variant="ghost" size="sm" className="text-ink-2">
                           Remove
-                        </Button>
+                        </SubmitButton>
                       </ActionForm>
                     </DataTableCell>
                   ) : null}
@@ -400,7 +400,7 @@ export function AllocationsSection({
             <Field label="To (optional)">
               <Input name="toDate" type="date" />
             </Field>
-            <Button type="submit">Add allocation</Button>
+            <SubmitButton>Add allocation</SubmitButton>
           </ActionForm>
         </div>
       ) : null}
@@ -470,9 +470,9 @@ export function LeaveSection({
                       <ActionForm action={removeLeave} label={`Remove leave for ${member?.name ?? "this person"}`}>
                         <input type="hidden" name="leaveId" value={entry.id} />
                         <input type="hidden" name="projectId" value={projectId} />
-                        <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
+                        <SubmitButton variant="ghost" size="sm" className="text-ink-2">
                           Remove
-                        </Button>
+                        </SubmitButton>
                       </ActionForm>
                     </DataTableCell>
                   ) : null}
@@ -508,7 +508,7 @@ export function LeaveSection({
                 <option value="0.5">Half day</option>
               </NativeSelect>
             </Field>
-            <Button type="submit">Add leave</Button>
+            <SubmitButton>Add leave</SubmitButton>
           </ActionForm>
         </div>
       ) : null}

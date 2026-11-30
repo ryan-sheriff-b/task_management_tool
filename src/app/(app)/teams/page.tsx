@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRightIcon, ClockIcon, UsersIcon } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
@@ -11,6 +11,7 @@ import { getProfile } from "@/lib/auth/guards";
 import { DataError } from "@/lib/data/projects";
 import { listTeams, type TeamSummary } from "@/lib/data/teams";
 import { createTeam } from "./actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // Team list (FR-TEAM-01). Team Board and Standup Mode are linked from each card.
 
@@ -93,7 +94,7 @@ export default async function TeamsPage() {
             <Field label="Name">
               <Input name="name" required maxLength={120} />
             </Field>
-            <Button type="submit">Create team</Button>
+            <SubmitButton>Create team</SubmitButton>
           </ActionForm>
         </Panel>
       ) : null}

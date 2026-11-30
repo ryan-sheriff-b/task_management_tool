@@ -2,7 +2,6 @@ import Link from "next/link";
 import { ChevronRightIcon, FolderIcon } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { Chip } from "@/components/dash/pill";
@@ -12,6 +11,7 @@ import { Panel } from "@/components/dash/panel";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth/guards";
 import { createProject } from "./actions";
+import { SubmitButton } from "@/components/submit-button";
 
 type ProjectRow = { id: string; key: string; name: string; client_code: string };
 
@@ -129,9 +129,9 @@ function NewProjectForm() {
         <Field label="Client code">
           <Input name="clientCode" required maxLength={40} />
         </Field>
-        <Button type="submit" className="w-full sm:w-auto">
+        <SubmitButton className="w-full sm:w-auto">
           Create project
-        </Button>
+        </SubmitButton>
       </ActionForm>
     </Panel>
   );

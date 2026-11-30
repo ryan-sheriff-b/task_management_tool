@@ -267,6 +267,16 @@
   background: color-mix(in srgb, var(--tone, var(--ink-3)) 12%, transparent);
 }
 
+/* Top navigation progress bar: grows towards 90% while the next page loads (reduced motion: shown static). */
+@keyframes nav-progress {
+  from { width: 0%; }
+  to { width: 90%; }
+}
+.nav-progress {
+  width: 90%;
+  animation: nav-progress 8s cubic-bezier(0.1, 0.7, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

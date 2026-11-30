@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist_Mono, Inter } from "next/font/google";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { NavigationProgress } from "@/components/shell/navigation-progress";
 import "./globals.css";
 
 const inter = Inter({
@@ -30,6 +32,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col text-sm">
         <ThemeProvider>
           <div aria-hidden="true" className="bg-glow" />
+          {/* useSearchParams needs a Suspense boundary; the bar renders nothing until a navigation starts. */}
+          <Suspense fallback={null}>
+            <NavigationProgress />
+          </Suspense>
           {children}
           <Toaster />
         </ThemeProvider>

@@ -5,9 +5,9 @@ import { createInvitation, type InviteActionResult } from "@/app/(app)/admin/inv
 import { InviteResultCard } from "@/components/invitations/invite-result-card";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dot } from "@/components/dash/pill";
+import { SubmitButton } from "@/components/submit-button";
 
 type InviteFormProps =
   | {
@@ -63,9 +63,9 @@ export function InviteForm(props: InviteFormProps) {
                     {PROJECT_ROLE_OPTIONS}
                   </NativeSelect>
                 </Field>
-                <Button type="submit" className="w-full sm:w-auto">
+                <SubmitButton className="w-full sm:w-auto">
                   Send invitation
-                </Button>
+                </SubmitButton>
               </div>
             </>
           ) : (
@@ -125,9 +125,9 @@ export function InviteForm(props: InviteFormProps) {
                     ))}
                   </NativeSelect>
                 </Field>
-                <Button type="submit" className="w-full sm:w-auto">
+                <SubmitButton className="w-full sm:w-auto">
                   {pending ? "Sending…" : "Send invitation"}
-                </Button>
+                </SubmitButton>
               </div>
             </>
           )}

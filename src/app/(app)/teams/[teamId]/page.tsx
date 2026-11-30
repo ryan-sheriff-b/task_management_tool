@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
 import { Pill } from "@/components/dash/pill";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getProfile } from "@/lib/auth/guards";
 import { DataError, listDirectory } from "@/lib/data/projects";
@@ -24,6 +24,7 @@ import {
   setMemberLead,
   updateTeamSettings,
 } from "../actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // Team setup (FR-TEAM-01, FR-TEAM-05 several leads, FR-TEAM-06 one lead per member).
 // System admins manage leads and membership; leads change settings and reassign members.
@@ -103,9 +104,9 @@ async function TeamDetail({ teamId }: { teamId: string }) {
             <Field label="Time zone">
               <Input name="timezone" defaultValue={team.timezone} required />
             </Field>
-            <Button type="submit" className="col-span-2 md:col-span-1">
+            <SubmitButton className="col-span-2 md:col-span-1">
               Save settings
-            </Button>
+            </SubmitButton>
           </ActionForm>
         </Panel>
       ) : null}
@@ -134,7 +135,7 @@ async function TeamDetail({ teamId }: { teamId: string }) {
                   ))}
                 </NativeSelect>
               </Field>
-              <Button type="submit">Add lead</Button>
+              <SubmitButton>Add lead</SubmitButton>
             </ActionForm>
           </div>
         ) : null}
@@ -182,9 +183,9 @@ async function TeamDetail({ teamId }: { teamId: string }) {
                             </option>
                           ))}
                         </NativeSelect>
-                        <Button type="submit" variant="outline" size="sm">
+                        <SubmitButton variant="outline" size="sm">
                           Save
-                        </Button>
+                        </SubmitButton>
                       </ActionForm>
                     ) : member.leadId ? (
                       <span className="text-ink">{leadName.get(member.leadId) ?? "Unknown"}</span>
@@ -197,9 +198,9 @@ async function TeamDetail({ teamId }: { teamId: string }) {
                       <ActionForm action={removeTeamMember} label={`Remove ${member.name}`}>
                         <input type="hidden" name="teamId" value={team.id} />
                         <input type="hidden" name="userId" value={member.userId} />
-                        <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
+                        <SubmitButton variant="ghost" size="sm" className="text-ink-2">
                           Remove
-                        </Button>
+                        </SubmitButton>
                       </ActionForm>
                     </DataTableCell>
                   ) : null}
@@ -235,7 +236,7 @@ async function TeamDetail({ teamId }: { teamId: string }) {
                   ))}
                 </NativeSelect>
               </Field>
-              <Button type="submit">Add member</Button>
+              <SubmitButton>Add member</SubmitButton>
             </ActionForm>
           </div>
         ) : null}
@@ -288,9 +289,9 @@ function PeopleTable({
                 <ActionForm action={removeAction} label={`${removeLabel}: ${person.name}`}>
                   <input type="hidden" name="teamId" value={teamId} />
                   <input type="hidden" name="userId" value={person.userId} />
-                  <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
+                  <SubmitButton variant="ghost" size="sm" className="text-ink-2">
                     Remove
-                  </Button>
+                  </SubmitButton>
                 </ActionForm>
               </DataTableCell>
             ) : null}

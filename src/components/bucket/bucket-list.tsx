@@ -2,7 +2,6 @@ import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { ActionForm } from "@/components/action-form";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Chip, Tag, type Tone } from "@/components/dash/pill";
 import { EmptyState } from "@/components/dash/empty-state";
@@ -12,6 +11,7 @@ import type { IsoDate } from "@/lib/domain/dates";
 import { daysInStage, FLAG_LABEL, flagsFor, type ItemFlag } from "@/lib/domain/flags";
 import { nextStage, previousStage, STAGES, stageName } from "@/lib/domain/stages";
 import { setItemRemaining, setItemStage } from "@/app/(app)/items/actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // A person's bucket grouped by stage (FR-BKT-01..05) with one-click stage and hours controls
 // (FR-ITEM-02). Pass `canEdit` per item; read-only viewers see no controls (RLS refuses anyway).
@@ -154,18 +154,18 @@ function BucketRow({
             <ActionForm action={setItemStage} label={`Move ${item.key} back to ${stageName(prev)}`}>
               <input type="hidden" name="itemId" value={item.id} />
               <input type="hidden" name="stage" value={prev} />
-              <Button type="submit" variant="outline" size="sm">
+              <SubmitButton variant="outline" size="sm">
                 ← {stageName(prev)}
-              </Button>
+              </SubmitButton>
             </ActionForm>
           ) : null}
           {next ? (
             <ActionForm action={setItemStage} label={`Move ${item.key} to ${stageName(next)}`}>
               <input type="hidden" name="itemId" value={item.id} />
               <input type="hidden" name="stage" value={next} />
-              <Button type="submit" variant="outline" size="sm">
+              <SubmitButton variant="outline" size="sm">
                 {stageName(next)} →
-              </Button>
+              </SubmitButton>
             </ActionForm>
           ) : null}
           <ActionForm
@@ -184,9 +184,9 @@ function BucketRow({
               placeholder="h left"
               className="h-7 w-20 px-2 text-xs"
             />
-            <Button type="submit" variant="outline" size="sm">
+            <SubmitButton variant="outline" size="sm">
               Save h
-            </Button>
+            </SubmitButton>
           </ActionForm>
         </div>
       ) : null}

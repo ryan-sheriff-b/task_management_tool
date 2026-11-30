@@ -10,13 +10,14 @@ import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
 import { Pill, Tag } from "@/components/dash/pill";
 import { NativeSelect } from "@/components/native-select";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { InviteForm } from "@/components/invitations/invite-form";
 import { InvitationsTable } from "@/components/invitations/invitations-table";
 import { requireSysadmin } from "@/lib/auth/guards";
 import { listInvitations, listInvitePickers } from "@/lib/data/invitations";
 import { createClient } from "@/lib/supabase/server";
 import { setGlobalRole } from "./actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // Admin (FR-TEAM-01 users and roles, NFR-06 audit log). Teams are managed under /teams.
 // RLS: system admins see every profile; audit_log is readable by system admins only.
@@ -145,9 +146,9 @@ export default async function AdminPage() {
                           <option value="user">User</option>
                           <option value="system_admin">System admin</option>
                         </NativeSelect>
-                        <Button type="submit" variant="outline" size="sm">
+                        <SubmitButton variant="outline" size="sm">
                           Save
-                        </Button>
+                        </SubmitButton>
                       </ActionForm>
                     )}
                   </DataTableCell>

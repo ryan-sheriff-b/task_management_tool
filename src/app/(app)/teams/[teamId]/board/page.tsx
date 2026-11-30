@@ -30,6 +30,7 @@ import { stageName } from "@/lib/domain/stages";
 import { workWeekOf } from "@/lib/domain/working-days";
 import { NativeSelect } from "@/components/native-select";
 import { startStandup } from "../standup/actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // S2 Team Board (FR-UPD-04 submission tracker, FR-AVL-03 availability sorted by free hours,
 // FR-BLK-02 blocker ageing, FR-STD-07 lead filter). Everything is read with the viewer's JWT, so
@@ -216,9 +217,9 @@ async function Board({
               <ActionForm action={startStandup} label="Start standup" className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="teamId" value={teamId} />
                 <input type="hidden" name="leadId" value={leadFilter ?? ""} />
-                <Button type="submit" size="lg">
+                <SubmitButton size="lg">
                   Start standup{leadName ? ` (${leadName}'s members)` : ""}
-                </Button>
+                </SubmitButton>
               </ActionForm>
             ) : null}
           </>

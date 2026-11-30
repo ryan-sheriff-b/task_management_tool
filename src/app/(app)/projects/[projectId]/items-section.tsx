@@ -21,6 +21,7 @@ import { addDaysIso } from "@/lib/domain/dates";
 import { cn } from "@/lib/utils";
 import { z } from "zod";
 import { createItem } from "@/app/(app)/items/actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // Project items (FR-ITEM-01) and stage counts with hours per stage (FR-SDLC-05).
 // Items are edited in the item panel (`?item=<id>`), which applies the same RLS rules.
@@ -206,9 +207,9 @@ export function ItemsSection({
             <Field label="External ref">
               <Input name="externalRef" maxLength={100} />
             </Field>
-            <Button type="submit" className="col-span-2 xl:col-span-1">
+            <SubmitButton className="col-span-2 xl:col-span-1">
               Add item
-            </Button>
+            </SubmitButton>
           </ActionForm>
         </div>
       ) : null}

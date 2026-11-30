@@ -8,7 +8,6 @@ import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
 import { FlagBadges, formatDue } from "@/components/bucket/bucket-list";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DefinitionList } from "@/components/dash/definition-list";
@@ -40,6 +39,7 @@ import {
   updateItem,
 } from "@/app/(app)/items/actions";
 import { ItemSheet } from "./item-sheet";
+import { SubmitButton } from "@/components/submit-button";
 
 // Item panel (FR-HIST-01/02/04, FR-BLK-01/02): opened with `?item=<id>` on any page.
 // Render <ItemPanelFromParams searchParams={…} /> once per page.
@@ -209,9 +209,9 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
             <ActionForm action={addItemComment} label={`Comment on ${item.key}`} className="flex flex-col gap-2">
               <input type="hidden" name="itemId" value={item.id} />
               <Textarea name="comment" required maxLength={2000} aria-label="Comment" placeholder="Add a comment" rows={2} />
-              <Button type="submit" variant="outline" size="sm" className="self-start">
+              <SubmitButton variant="outline" size="sm" className="self-start">
                 Add comment
-              </Button>
+              </SubmitButton>
             </ActionForm>
           ) : null}
           <Timeline events={shown} context={context} />
@@ -308,18 +308,18 @@ function QuickControls({ item }: { item: WorkItem }) {
               ))}
             </NativeSelect>
           </Field>
-          <Button type="submit" size="default">
+          <SubmitButton size="default">
             Set stage
-          </Button>
+          </SubmitButton>
         </ActionForm>
         <ActionForm action={setItemRemaining} label={`Hours left on ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <input type="hidden" name="itemId" value={item.id} />
           <Field label="Hours left">
             <Input name="remainingH" type="number" min="0" step="0.25" defaultValue={item.remainingH ?? ""} />
           </Field>
-          <Button type="submit" variant="outline">
+          <SubmitButton variant="outline">
             Save hours
-          </Button>
+          </SubmitButton>
         </ActionForm>
       </div>
     </section>
@@ -374,9 +374,9 @@ function FullEditForm({ item, members }: { item: WorkItem; members: { userId: st
         <Field label="External ref">
           <Input name="externalRef" defaultValue={item.externalRef ?? ""} maxLength={100} />
         </Field>
-        <Button type="submit" className="col-span-2 mt-1">
+        <SubmitButton className="col-span-2 mt-1">
           Save item
-        </Button>
+        </SubmitButton>
       </ActionForm>
     </section>
   );
@@ -419,9 +419,9 @@ function BlockersBlock({
               <ActionForm action={resolveBlocker} label={`Resolve blocker on ${item.key}`} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="blockerId" value={b.id} />
                 <Input name="note" maxLength={1000} placeholder="Resolution note (optional)" aria-label="Resolution note" className="min-w-0 flex-1" />
-                <Button type="submit" variant="outline" size="sm">
+                <SubmitButton variant="outline" size="sm">
                   Resolve
-                </Button>
+                </SubmitButton>
               </ActionForm>
             </li>
           );
@@ -443,9 +443,9 @@ function BlockersBlock({
               ))}
             </NativeSelect>
           </Field>
-          <Button type="submit" variant="destructive" size="default">
+          <SubmitButton variant="destructive" size="default">
             Raise blocker
-          </Button>
+          </SubmitButton>
         </ActionForm>
       ) : null}
       {resolved.length > 0 ? (

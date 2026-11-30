@@ -12,7 +12,7 @@ import {
   DataTableHeader,
   DataTableRow,
 } from "@/components/dash/data-table";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import type { InvitationListRow } from "@/lib/data/invitations";
 import {
   formatInviteExpiry,
@@ -22,6 +22,7 @@ import {
   type InvitationStatus,
 } from "@/lib/domain/invitations";
 import { revokeInvitation } from "@/app/(app)/admin/invitations-actions";
+import { SubmitButton } from "@/components/submit-button";
 
 const STATUS: Record<InvitationStatus, { label: string; tone: Tone }> = {
   pending: { label: "Pending", tone: "info" },
@@ -121,9 +122,9 @@ export function InvitationsTable({
                     </a>
                     <ActionForm action={revokeInvitation} label={`Revoke invitation for ${row.email}`}>
                       <input type="hidden" name="id" value={row.id} />
-                      <Button type="submit" variant="ghost" size="sm" className="text-ink-2">
+                      <SubmitButton variant="ghost" size="sm" className="text-ink-2">
                         Revoke
-                      </Button>
+                      </SubmitButton>
                     </ActionForm>
                   </div>
                 ) : (

@@ -1,13 +1,13 @@
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
-import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState } from "@/components/dash/empty-state";
 import { Chip, type Tone } from "@/components/dash/pill";
 import type { DailyUpdate, WorkItem } from "@/lib/data/items";
 import { stageName } from "@/lib/domain/stages";
 import { saveDailyUpdate } from "@/app/(app)/my-day/actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // Daily update form (FR-UPD-01/03). Today's picks come from the person's own open items;
 // the DB trigger drops anything else.
@@ -103,9 +103,9 @@ export function UpdateForm({
             ))}
           </NativeSelect>
         </Field>
-        <Button type="submit" className="ml-auto">
+        <SubmitButton className="ml-auto">
           {todayUpdate ? "Update" : "Post update"}
-        </Button>
+        </SubmitButton>
       </div>
     </ActionForm>
   );

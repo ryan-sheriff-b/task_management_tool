@@ -2,9 +2,9 @@
 
 import { useActionState } from "react";
 import { sendDevMagicLink, type DevLoginState } from "./actions";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SubmitButton } from "@/components/submit-button";
 
 const initialState: DevLoginState = { ok: false };
 
@@ -26,9 +26,9 @@ export function DevLoginForm({ defaultEmail }: { defaultEmail?: string }) {
           required
         />
       </div>
-      <Button type="submit" variant="outline" size="lg" disabled={pending} className="w-full">
+      <SubmitButton variant="outline" size="lg" disabled={pending} className="w-full">
         {pending ? "Sending..." : "Send magic link"}
-      </Button>
+      </SubmitButton>
 
       {state.ok ? (
         <p role="status" className="text-[13px] text-ink-3">
