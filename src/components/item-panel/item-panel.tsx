@@ -325,29 +325,60 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
 // ---------------------------------------------------------------------------
 // Time in each phase (FR-HIST-03)
 // ---------------------------------------------------------------------------
+function daysText(n: number, current: boolean): string {
+  if (n === 0) return current ? "Entered today" : "Same day";
+  return `${n} working day${n === 1 ? "" : "s"}`;
+}
+
+/**
+ * Phase history (FR-HIST-03) as an info list, oldest first: each phase the task passed through,
+ * how many working days it spent there (with blocked days), and which phase it is in now.
+ * The thin bar shows each phase's share of the total time.
+ */
 function StageStrip({ segments }: { segments: StageSegment[] }) {
   if (segments.length === 0) return null;
+  const total = segments.reduce((sum, s) => sum + s.workingDays, 0);
+  const longest = Math.max(1, ...segments.map((s) => s.workingDays));
   return (
     <section className="flex flex-col gap-3">
-      <SectionLabel>Time in each phase (working days)</SectionLabel>
-      <ol aria-label="Time in each phase, oldest first" className="flex flex-wrap gap-1">
-        {segments.map((segment, index) => (
-          <li
-            key={index}
-            // Width follows the days spent (at least one day's worth so short phases stay readable).
-            style={{ flexGrow: Math.max(segment.workingDays, 1), flexBasis: "5.5rem" }}
-            className={
-              segment.current
-                ? "rounded-[7px] bg-focus px-2.5 py-2 text-center text-xs font-semibold text-white"
-                : "rounded-[7px] bg-control px-2.5 py-2 text-center text-xs font-medium text-ink-2"
-            }
-          >
-            {stageName(segment.stage)} {segment.workingDays} d
-            {segment.blockedDays > 0 ? ` (${segment.blockedDays} blocked)` : ""}
-            {segment.current ? " · now" : ""}
-          </li>
-        ))}
-      </ol>
+      <SectionLabel>Phase history</SectionLabel>
+      <div className="rounded-[10px] border border-border bg-control/40">
+        <p className="num border-b border-border px-4 py-2.5 text-xs text-ink-3">
+          {segments.length === 1
+            ? `In this phase only · ${daysText(total, true).toLowerCase()}`
+            : `${total} working day${total === 1 ? "" : "s"} across ${segments.length} phase visits · oldest first`}
+        </p>
+        <ol aria-label="Time in each phase, oldest first" className="flex flex-col divide-y divide-border">
+          {segments.map((segment, index) => (
+            <li key={index} className="flex flex-col gap-1.5 px-4 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-2">
+                  {segment.stage === 8 ? (
+                    <span className="text-[13px] font-medium text-ink">Completed</span>
+                  ) : (
+                    <StageBadge stage={segment.stage} />
+                  )}
+                  {segment.current ? (
+                    <span className="rounded-full bg-focus/12 px-2 py-0.5 text-[11px] font-medium text-focus">Current</span>
+                  ) : null}
+                </span>
+                <span className="num text-xs text-ink-2">
+                  {daysText(segment.workingDays, segment.current)}
+                  {segment.blockedDays > 0 ? (
+                    <span className="font-medium text-warning"> · {segment.blockedDays} blocked</span>
+                  ) : null}
+                </span>
+              </div>
+              <div aria-hidden="true" className="h-1 w-full overflow-hidden rounded-full bg-track">
+                <div
+                  className={segment.current ? "h-full rounded-full bg-focus" : "h-full rounded-full bg-ink-3/60"}
+                  style={{ width: `${segment.workingDays === 0 ? 2 : (segment.workingDays / longest) * 100}%` }}
+                />
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
     </section>
   );
 }
