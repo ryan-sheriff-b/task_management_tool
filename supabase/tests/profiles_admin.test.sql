@@ -23,9 +23,9 @@ select set_config('request.jwt.claims', json_build_object('sub', '20000000-0000-
 set local role authenticated;
 
 select lives_ok(
-  $$update public.profiles set global_role = 'system_admin', hours_per_day = 6
+  $$update public.profiles set global_role = 'system_admin'
     where id = '20000000-0000-0000-0000-000000000002'$$,
-  'a system admin can change another user''s role and hours');
+  'a system admin can change another user''s role (hours are fixed at 9 since migration 0021)');
 
 reset role;
 select is(

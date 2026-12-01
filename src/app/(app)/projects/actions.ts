@@ -129,6 +129,16 @@ export async function removeProjectMember(
   }
 
   const supabase = await createClient();
+  // Their open tasks here are unassigned by the database when the membership goes (migration 0022);
+  // count them first so the message can say how many.
+  const { count: openTasks, error: countError } = await supabase
+    .from("work_items")
+    .select("id", { count: "exact", head: true })
+    .eq("project_id", projectId)
+    .eq("assignee_id", userId)
+    .neq("status", "done");
+  if (countError) return dbFailure("removeProjectMember.countOpenTasks", countError);
+
   const { data, error } = await supabase
     .from("project_members")
     .delete()
@@ -138,6 +148,14 @@ export async function removeProjectMember(
   if (error) return dbFailure("removeProjectMember", error);
   if (!data?.length) return NOT_FOUND_OR_DENIED;
 
-  revalidatePath(projectPath(projectId));
-  return { ok: true, message: "Member removed." };
+  // Unassigned tasks change boards, buckets and availability everywhere.
+  revalidatePath("/", "layout");
+  const n = openTasks ?? 0;
+  return {
+    ok: true,
+    message:
+      n === 0
+        ? "Member removed."
+        : `Member removed. ${n} open task${n === 1 ? " is" : "s are"} now unassigned.`,
+  };
 }

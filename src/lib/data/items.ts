@@ -134,7 +134,10 @@ function toItem(row: ItemRowRaw): WorkItem {
   };
 }
 
-/** All items of a project (open first, then the 100 most recently completed). */
+/** How many completed tasks the project board loads (most recently completed first). */
+export const PROJECT_DONE_LIMIT = 500;
+
+/** All items of a project: every open task, then the PROJECT_DONE_LIMIT most recently completed. */
 export async function listProjectItems(projectId: string): Promise<WorkItem[]> {
   const supabase = await createClient();
   const [open, closed] = await Promise.all([
@@ -145,7 +148,7 @@ export async function listProjectItems(projectId: string): Promise<WorkItem[]> {
       .eq("project_id", projectId)
       .eq("status", "done")
       .order("closed_at", { ascending: false })
-      .limit(100),
+      .limit(PROJECT_DONE_LIMIT),
   ]);
   if (open.error) fail("project items", open.error.code);
   if (closed.error) fail("closed items", closed.error.code);

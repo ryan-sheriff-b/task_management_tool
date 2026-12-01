@@ -320,3 +320,10 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - Migration `20261203000020_item_access_project_scoped.sql`: a member of project A who is Lead of project B could edit and manage A's items assigned to someone also in B (cross-project `is_team_lead_of` inside `can_edit_item`/`can_manage_item`). Both helpers now follow the item's own project only, matching `canEditItem`/`canManageItem`. pgTAP: `item_access_project_scoped.test.sql`.
 - Team Board: Leads were given the company directory, so people from other projects showed as "Not on a project", "Not submitted" and "—", and their person page was forbidden. The board now lists the profiles RLS lets the viewer see; "Not on a project" is offered only when it can contain someone.
 - Not run here (no database): `pnpm db:reset`, `supabase test db`.
+
+**Missing items from the re-check (3 Dec 2026), as decided by the product owner.**
+- Hours per person: not built by design. Everyone works 9 h/day (45 h/week); migration `20261203000021_fixed_standard_day.sql` resets any other value and pins it with a CHECK. Seed dev1 now has 36 h capacity this week (the 32 h spec 8.2 example stays in vitest).
+- Phase board shows every task: open tasks first, then completed ones (most recent 500) with Done date and Reopen; Open / All switch; ‹ › on each open card move it one phase back or forward (same checks as drag and drop). Column "Done" = completed tasks in that phase.
+- My Day: "My availability · today" panel (plan S1, D4) – Today picks, or tasks due today/overdue until the update is posted.
+- Removing a project member: "Are you sure?" dialog with their open-task count; migration `20261203000022_unassign_on_member_removal.sql` unassigns their open tasks in that project (history records the actor; done tasks keep their assignee). pgTAP: `fixed_day_member_removal.test.sql`; `profiles_admin.test.sql` no longer sets other hours.
+- Not run here (no database): `pnpm db:reset`, `supabase test db`, `pnpm seed`.

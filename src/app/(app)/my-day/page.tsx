@@ -6,6 +6,7 @@ import { OpenBlockers } from "@/components/my-day/open-blockers";
 import { STATUS_LABEL, STATUS_TONE, UpdateForm } from "@/components/my-day/update-form";
 import { WeekAvailability } from "@/components/my-day/week-availability";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
+import { AvailabilityDetail } from "@/components/dash/availability-detail";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
@@ -179,6 +180,31 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
         </div>
 
         <div className="flex flex-col gap-6">
+          {/* Today view (plan S1, D4): today's capacity against the tasks picked for Today, or – until
+              today's update is posted – tasks due today or overdue. Phases 2–7 only. */}
+          <Panel
+            title="My availability · today"
+            subtitle={
+              mine
+                ? mine.input.hasUpdateToday
+                  ? "Counts the tasks you picked for Today (Requirements to UAT)."
+                  : "No update yet, so this counts tasks due today or overdue. Post your update to use your Today picks."
+                : undefined
+            }
+          >
+            {mine ? (
+              mine.day.capacity === 0 && mine.day.load === 0 ? (
+                <EmptyState
+                  title={isWorkingDay(today, new Set(mine.input.holidays)) ? "No capacity today (leave or non-project time)." : "Not a working day."}
+                />
+              ) : (
+                <AvailabilityDetail title={format(parseISO(today), "EEEE d MMM")} availability={mine.day} />
+              )
+            ) : (
+              <EmptyState title="No availability data yet." />
+            )}
+          </Panel>
+
           <Panel title="My availability · this week">
             {mine ? (
               <WeekAvailability

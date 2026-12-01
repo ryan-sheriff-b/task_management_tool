@@ -9,6 +9,7 @@ import {
   getProject,
   listDirectory,
   listProjectMembers,
+  openTaskCountsByAssignee,
 } from "@/lib/data/projects";
 import { todayIn } from "@/lib/domain/dates";
 import { listProjectItems } from "@/lib/data/items";
@@ -118,12 +119,16 @@ async function ProjectDetail({
       </>
     );
   } else if (tab === "members") {
-    const directory = canEdit ? await listDirectory() : [];
+    const [directory, openTasks] = canEdit
+      ? await Promise.all([listDirectory(), openTaskCountsByAssignee(projectId)])
+      : [[], new Map<string, number>()];
     body = (
       <>
         <MembersSection
           projectId={projectId}
+          projectKey={project.key}
           members={members}
+          openTasks={openTasks}
           directory={directory}
           canEdit={canEdit}
           currentUserId={profile.id}

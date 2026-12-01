@@ -13,9 +13,9 @@ import { Pill } from "@/components/dash/pill";
 import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { Input } from "@/components/ui/input";
 import type { ProjectDetail, ProjectMember } from "@/lib/data/projects";
+import { RemoveMemberButton } from "./remove-member-button";
 import {
   addProjectMember,
-  removeProjectMember,
   updateProjectMemberRole,
   updateProjectSettings,
 } from "../actions";
@@ -78,7 +78,9 @@ export function SettingsSection({ project, canEdit }: { project: ProjectDetail; 
 // ---------------------------------------------------------------------------
 export function MembersSection({
   projectId,
+  projectKey,
   members,
+  openTasks,
   directory,
   canEdit,
   currentUserId,
@@ -90,7 +92,10 @@ export function MembersSection({
   params,
 }: {
   projectId: string;
+  projectKey: string;
   members: ProjectMember[];
+  /** Open tasks per member in this project (loaded for editors only; used by the remove dialog). */
+  openTasks: Map<string, number>;
   directory: { id: string; name: string; email: string }[];
   canEdit: boolean;
   currentUserId: string;
@@ -165,13 +170,13 @@ export function MembersSection({
                       {isSelf ? (
                         <span className="text-xs text-ink-3">You</span>
                       ) : (
-                        <ActionForm action={removeProjectMember} label={`Remove ${member.name}`}>
-                          <input type="hidden" name="projectId" value={projectId} />
-                          <input type="hidden" name="userId" value={member.userId} />
-                          <SubmitButton variant="ghost" size="sm" className="text-ink-2">
-                            Remove
-                          </SubmitButton>
-                        </ActionForm>
+                        <RemoveMemberButton
+                          projectId={projectId}
+                          projectKey={projectKey}
+                          userId={member.userId}
+                          name={member.name}
+                          openTasks={openTasks.get(member.userId) ?? 0}
+                        />
                       )}
                     </DataTableCell>
                   ) : null}
