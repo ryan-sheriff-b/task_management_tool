@@ -16,8 +16,9 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Fixtures: pm (admin of P1), lead (leads dev), dev (assignee), mate (teammate, P1 member),
--- outsider (P2 only, member of the team so they can see dev's aggregates).
+-- Fixtures: pm (admin of P1), lead (member of P1 and admin of P3, where dev and mate are members,
+-- so lead "leads" them – migration 0011), dev (assignee), mate (teammate, P1 member),
+-- outsider (admin of P2 only).
 -- ---------------------------------------------------------------------------
 insert into auth.users (id, email, aud, role, instance_id) values
   ('20000000-0000-0000-0000-000000000002', 'pm2@standuphub.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000'),
@@ -28,7 +29,8 @@ insert into auth.users (id, email, aud, role, instance_id) values
 
 insert into public.projects (id, key, name, client_code) values
   ('e0000000-0000-0000-0000-000000000001', 'PITM', 'Items project', 'C-101'),
-  ('e0000000-0000-0000-0000-000000000002', 'PHID', 'Hidden project', 'C-102');
+  ('e0000000-0000-0000-0000-000000000002', 'PHID', 'Hidden project', 'C-102'),
+  ('e0000000-0000-0000-0000-000000000003', 'PLED', 'Lead project', 'C-103');
 
 insert into public.project_members (project_id, user_id, project_role) values
   ('e0000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', 'admin'),
@@ -36,14 +38,10 @@ insert into public.project_members (project_id, user_id, project_role) values
   ('e0000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000005', 'member'),
   ('e0000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000006', 'member'),
   ('e0000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000005', 'member'),
-  ('e0000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000007', 'admin');
-
-insert into public.teams (id, name) values ('f0000000-0000-0000-0000-000000000001', 'Items team');
-insert into public.team_leads (team_id, user_id) values
-  ('f0000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003');
-insert into public.team_members (team_id, user_id, lead_id) values
-  ('f0000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000005', '20000000-0000-0000-0000-000000000003'),
-  ('f0000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000006', '20000000-0000-0000-0000-000000000003');
+  ('e0000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000007', 'admin'),
+  ('e0000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000003', 'admin'),
+  ('e0000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000005', 'member'),
+  ('e0000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000006', 'member');
 
 -- An item on the hidden project, assigned to dev (pm and mate cannot see P2).
 insert into public.work_items (id, project_id, title, assignee_id, stage, remaining_h)
@@ -156,7 +154,7 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
--- Lead can reassign within their team
+-- Lead (admin of another project the assignee is in) can reassign
 -- ---------------------------------------------------------------------------
 do $$ begin perform test_helpers.login('20000000-0000-0000-0000-000000000003'); end $$;  -- lead
 
@@ -275,19 +273,22 @@ select is(
 do $$ begin perform test_helpers.login('20000000-0000-0000-0000-000000000005'); end $$;  -- dev
 
 select throws_ok(
-  $$insert into public.standup_sessions (team_id, date, created_by)
-    values ('f0000000-0000-0000-0000-000000000001', current_date, '20000000-0000-0000-0000-000000000005')$$,
+  $$insert into public.standup_sessions (project_id, date, created_by)
+    values ('e0000000-0000-0000-0000-000000000001', current_date, '20000000-0000-0000-0000-000000000005')$$,
   '42501', null, 'a member cannot start a standup'
 );
 
 reset role;
-do $$ begin perform test_helpers.login('20000000-0000-0000-0000-000000000003'); end $$;  -- lead
+do $$ begin perform test_helpers.login('20000000-0000-0000-0000-000000000002'); end $$;  -- pm
 
 select lives_ok(
-  $$insert into public.standup_sessions (team_id, date, created_by)
-    values ('f0000000-0000-0000-0000-000000000001', current_date, '20000000-0000-0000-0000-000000000003')$$,
-  'a lead can start a standup for their team'
+  $$insert into public.standup_sessions (project_id, date, created_by)
+    values ('e0000000-0000-0000-0000-000000000001', current_date, '20000000-0000-0000-0000-000000000002')$$,
+  'a project admin can start a standup for their project'
 );
+
+reset role;
+do $$ begin perform test_helpers.login('20000000-0000-0000-0000-000000000003'); end $$;  -- lead
 
 -- ---------------------------------------------------------------------------
 -- availability_inputs: totals across projects, masked where the viewer is not a member (NFR-08)

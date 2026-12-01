@@ -38,12 +38,15 @@ export function formatDay(date: string): string {
 // ---------------------------------------------------------------------------
 export function SettingsSection({ project, canEdit }: { project: ProjectDetail; canEdit: boolean }) {
   return (
-    <Panel title="Settings" subtitle={canEdit ? "Client code, default estimate and staleness rule" : "Read-only for members"}>
+    <Panel
+      title="Settings"
+      subtitle={canEdit ? "Client code, default estimate, staleness rule and the project's daily standup" : "Read-only for members"}
+    >
       {canEdit ? (
         <ActionForm
           action={updateProjectSettings}
           label="Project settings"
-          className="grid grid-cols-2 items-end gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+          className="grid grid-cols-2 items-end gap-3 md:grid-cols-4"
         >
           <input type="hidden" name="projectId" value={project.id} />
           <Field label="Name" className="col-span-2 md:col-span-1">
@@ -58,6 +61,15 @@ export function SettingsSection({ project, canEdit }: { project: ProjectDetail; 
           <Field label="Stale after (working days)">
             <Input name="staleDays" type="number" min="1" max="60" step="1" defaultValue={project.staleDays} required />
           </Field>
+          <Field label="Standup time">
+            <Input name="standupTime" type="time" defaultValue={project.standupTime} required />
+          </Field>
+          <Field label="Timebox (min)">
+            <Input name="timeboxMin" type="number" min="5" max="120" step="1" defaultValue={project.timeboxMin} required />
+          </Field>
+          <Field label="Time zone">
+            <Input name="timezone" defaultValue={project.timezone} required maxLength={64} />
+          </Field>
           <SubmitButton className="col-span-2 md:col-span-1">
             Save settings
           </SubmitButton>
@@ -68,6 +80,7 @@ export function SettingsSection({ project, canEdit }: { project: ProjectDetail; 
             { label: "Client code", value: project.clientCode },
             { label: "Default estimate", value: `${project.defaultEstimateH} h` },
             { label: "Stale after", value: `${project.staleDays} working days` },
+            { label: "Standup", value: `${project.standupTime} (${project.timezone}) · ${project.timeboxMin} min` },
           ]}
         />
       )}

@@ -55,17 +55,15 @@ function chromiumPath(): string | undefined {
 }
 
 const { data: projects } = await admin.from("projects").select("id, key");
-const { data: teams } = await admin.from("teams").select("id").limit(1);
 const pay = projects?.find((p) => p.key === "PAY")?.id;
-const team = teams?.[0]?.id;
 
 const shots: { who: string; path: string; name: string }[] = [
   { who: "", path: "/login", name: "01-login" },
   { who: "dev1@standuphub.test", path: "/my-day", name: "02-my-day-dev1" },
   { who: "dev1@standuphub.test", path: "/projects", name: "03-projects-dev1" },
   { who: "pm@standuphub.test", path: `/projects/${pay}`, name: "04-project-pay-pm" },
-  { who: "lead1@standuphub.test", path: "/teams", name: "05-teams-lead1" },
-  { who: "lead1@standuphub.test", path: `/teams/${team}/board`, name: "06-team-board-lead1" },
+  { who: "lead1@standuphub.test", path: "/blockers", name: "05-blockers-lead1" },
+  { who: "lead1@standuphub.test", path: "/board", name: "06-team-board-lead1" },
   { who: "admin@standuphub.test", path: "/admin", name: "07-admin" },
   { who: "admin@standuphub.test", path: "/admin/design", name: "08-design-system" },
 ];

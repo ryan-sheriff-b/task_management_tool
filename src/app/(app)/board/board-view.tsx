@@ -22,23 +22,23 @@ import { stageName } from "@/lib/domain/stages";
 import { workWeekOf } from "@/lib/domain/working-days";
 import { BAND_TEXT, HeaderPopover, MemberBar } from "./board-parts";
 
-// Shared Team Board body (S2): used by the single-team board (/teams/<id>/board) and the global
-// board (/board). FR-UPD-04 submission tracker, FR-AVL-03 availability sorted by free hours,
-// FR-BLK-02 blocker ageing. Everything is read with the viewer's JWT, so RLS decides which items
-// are visible; other projects appear only as masked aggregates.
+// Team Board body (S2, /board): FR-UPD-04 submission tracker, FR-AVL-03 availability sorted by
+// free hours, FR-BLK-02 blocker ageing. People are organised by project (no teams). Everything is
+// read with the viewer's JWT, so RLS decides which items are visible; other projects appear only
+// as masked aggregates.
 
 export type BoardMember = {
   userId: string;
   name: string;
-  /** Teams the person is a member of (shown on the global board). */
-  teams: { id: string; name: string }[];
+  /** Projects the person is a member of (visible to the viewer); empty = not on a project. */
+  projects: { id: string; key: string }[];
 };
 
 export type BoardSession = {
   id: string;
   href: string;
   date: string;
-  /** e.g. "Lead: Sanjay M", "All leads", "All teams". */
+  /** e.g. "PAY Payments revamp" or "Everyone". */
   label: string;
   ended: boolean;
 };
@@ -91,15 +91,15 @@ type BoardViewProps = {
   timezone: string;
   today: IsoDate;
   week: { from: IsoDate; to: IsoDate };
-  /** Members after the page's filters (team, lead). */
+  /** People after the page's project filter. */
   members: BoardMember[];
   /** Path of this board, for the "+ Add" item picker form. */
   basePath: string;
-  /** Current filters (lead, week, team…), kept on item links and the picker form. */
+  /** Current filters (project, week), kept on item links and the picker form. */
   linkParams: Record<string, string>;
   sessions: BoardSession[];
-  /** Global board: show each member's teams (linked to their team board). */
-  showTeams: boolean;
+  /** Show each person's project keys under the name (when not filtered to one project). */
+  showProjects: boolean;
   emptyLabel: string;
 };
 
@@ -114,7 +114,7 @@ export async function BoardView({
   basePath,
   linkParams,
   sessions,
-  showTeams,
+  showProjects,
   emptyLabel,
 }: BoardViewProps) {
   const memberIds = members.map((m) => m.userId);
@@ -271,7 +271,7 @@ export async function BoardView({
                 <EmptyState title={emptyLabel} />
               </div>
             ) : (
-              <DataTable label="Team members">
+              <DataTable label="People">
                 <DataTableHeader>
                   <DataTableRow>
                     <DataTableHead className="pl-6">Member</DataTableHead>
@@ -323,19 +323,12 @@ export async function BoardView({
                               >
                                 {m.name}
                               </Link>
-                              {showTeams && m.teams.length > 0 ? (
-                                <span className="text-xs text-ink-2">
-                                  {m.teams.map((t, k) => (
-                                    <span key={t.id}>
-                                      {k > 0 ? ", " : null}
-                                      <Link href={`/teams/${t.id}/board`} className="underline-offset-4 hover:underline">
-                                        {t.name}
-                                      </Link>
-                                    </span>
-                                  ))}
-                                </span>
+                              {showProjects && m.projects.length > 0 ? (
+                                <span className="text-xs text-ink-2">{m.projects.map((pr) => pr.key).join(" · ")}</span>
                               ) : null}
-                              <span className="text-xs text-ink-3">{allocation || "No allocation this week"}</span>
+                              <span className="text-xs text-ink-3">
+                                {m.projects.length === 0 ? "Not on a project" : allocation || "No allocation this week"}
+                              </span>
                             </span>
                           </span>
                         </DataTableCell>
@@ -354,6 +347,8 @@ export async function BoardView({
                               {until ? `On leave until ${format(parseISO(until), "d MMM")}` : "On leave today"}
                               {a ? ` · ${formatHours(a.week.load)} / ${formatHours(a.week.capacity)} h` : ""}
                             </span>
+                          ) : m.projects.length === 0 ? (
+                            <span className="text-xs text-ink-3">—</span>
                           ) : a ? (
                             <MemberBar loadH={a.week.load} capacityH={a.week.capacity} />
                           ) : (

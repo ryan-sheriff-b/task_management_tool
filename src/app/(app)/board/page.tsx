@@ -1,19 +1,27 @@
 import type React from "react";
 import { format, parseISO } from "date-fns";
+import { TZDate } from "@date-fns/tz";
 import { z } from "zod";
 import { ActionForm } from "@/components/action-form";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
-import { EmptyState } from "@/components/dash/empty-state";
-import { PageHeader } from "@/components/dash/page-header";
+import {
+  DataTable,
+  DataTableBody,
+  DataTableCell,
+  DataTableHead,
+  DataTableHeader,
+  DataTableRow,
+} from "@/components/dash/data-table";
+import { Panel } from "@/components/dash/panel";
 import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
 import { SubmitButton } from "@/components/submit-button";
 import { Button } from "@/components/ui/button";
 import { DataError } from "@/lib/data/projects";
-import { listRecentGlobalStandups, listRecentStandups } from "@/lib/data/standups";
-import { listTeamLeads, listTeamMembers, listTeams, type TeamPerson, type TeamSummary } from "@/lib/data/teams";
-import { getViewer } from "@/lib/data/viewer";
+import { listRecentStandups } from "@/lib/data/standups";
+import { getViewer, type Viewer } from "@/lib/data/viewer";
 import { todayIn } from "@/lib/domain/dates";
-import { startStandup } from "../teams/[teamId]/standup/actions";
+import { createClient } from "@/lib/supabase/server";
+import { startStandup } from "../standup/actions";
 import {
   BoardView,
   resolveWeek,
@@ -22,33 +30,36 @@ import {
   weekText,
   type BoardMember,
   type BoardSession,
-} from "../teams/[teamId]/board/board-view";
+} from "./board-view";
 
-// Global Team Board (S2 across teams; FR-UPD-04, FR-AVL-03, FR-BLK-02, FR-STD-07): everyone in
-// every team the viewer can see (RLS: teams they belong to or lead; system admins all), with Team,
-// Lead and Week filters, and a cross-team standup for leads.
+// Team Board (S2; FR-UPD-04, FR-AVL-03, FR-BLK-02, FR-STD-01/07). People are organised by project:
+// everyone the viewer may see – people on projects and invited people not yet on one – with a
+// Project filter, the week selector, and a standup per project (project admins) or for everyone
+// (system admins). RLS decides visibility (migration 0011).
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+const NO_PROJECT = "none";
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-export default async function GlobalBoardPage({ searchParams }: { searchParams: SearchParams }) {
+export default async function TeamBoardPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
-  const uuidOrNull = (v: string | undefined) => {
-    const parsed = z.uuid().safeParse(v);
-    return parsed.success ? parsed.data : null;
-  };
+  const projectRaw = first(sp.project);
+  const projectFilter =
+    projectRaw === NO_PROJECT ? NO_PROJECT : z.uuid().safeParse(projectRaw).success ? projectRaw! : null;
+  const itemParsed = z.uuid().safeParse(first(sp.item));
 
+  // Load inside try (DataError → friendly message); build JSX outside it.
   let board: React.ReactNode;
   let failure: string | null = null;
   try {
-    board = await GlobalBoard({
-      teamFilter: uuidOrNull(first(sp.team)),
-      leadFilter: uuidOrNull(first(sp.lead)),
+    board = await Board({
+      projectFilter,
       weekRaw: first(sp.week),
-      openItem: uuidOrNull(first(sp.item)),
+      openItem: itemParsed.success ? itemParsed.data : null,
     });
   } catch (error) {
     if (!(error instanceof DataError)) throw error;
@@ -65,170 +76,153 @@ export default async function GlobalBoardPage({ searchParams }: { searchParams: 
   );
 }
 
-type TeamData = {
-  team: TeamSummary;
-  leads: TeamPerson[];
-  members: Array<{ userId: string; name: string; leadId: string | null }>;
-};
+type ProjectRow = { id: string; key: string; name: string; standupTime: string; timeboxMin: number; timezone: string };
+type Person = { id: string; name: string };
+type Invitation = { id: string; email: string; name: string | null; createdAt: string; projectKeys: string[] };
 
-async function GlobalBoard({
-  teamFilter,
-  leadFilter,
+function fail(context: string, code: string | undefined): never {
+  console.error(`[board] ${context} failed`, { code });
+  throw new DataError(`Could not load ${context}.`);
+}
+
+/**
+ * Everyone the viewer may see. System admins: every profile. Project admins: the company directory
+ * (includes people not yet on a project). Others: people who share a project with them (RLS).
+ */
+async function listPeople(viewer: Viewer): Promise<Person[]> {
+  const supabase = await createClient();
+  if (!viewer.isSysadmin && viewer.adminProjectIds.size > 0) {
+    const { data, error } = await supabase.rpc("user_directory");
+    if (error) fail("people", error.code);
+    return (data ?? []).map((p) => ({ id: p.id, name: p.name }));
+  }
+  const { data, error } = await supabase.from("profiles").select("id, name").order("name");
+  if (error) fail("people", error.code);
+  return (data ?? []).map((p) => ({ id: p.id, name: p.name }));
+}
+
+async function Board({
+  projectFilter,
   weekRaw,
   openItem,
 }: {
-  teamFilter: string | null;
-  leadFilter: string | null;
+  projectFilter: string | null;
   weekRaw: string | undefined;
   openItem: string | null;
 }) {
   const viewer = await getViewer();
-  const teams = await listTeams();
-  const today = todayIn(viewer.timezone);
+  const supabase = await createClient();
 
-  if (teams.length === 0) {
-    return (
-      <div className="flex flex-col gap-6">
-        <PageHeader eyebrow={format(parseISO(today), "EEEE, d MMM yyyy")} title="Team Board" />
-        <EmptyState title="You are not in a team yet." body="Ask a system administrator to add you to a team." />
-      </div>
-    );
-  }
-
-  // Leads, members and the latest session of every team, in parallel.
-  const [perTeam, globalSessions, latestByTeam] = await Promise.all([
-    Promise.all(
-      teams.map(async (team): Promise<TeamData> => {
-        const [leads, members] = await Promise.all([listTeamLeads(team.id), listTeamMembers(team.id)]);
-        return { team, leads, members };
-      }),
-    ),
-    listRecentGlobalStandups(5),
-    Promise.all(teams.map((team) => listRecentStandups(team.id, teamFilter === team.id ? 5 : 1))),
+  const [people, membershipsRes, projectsRes, invitesRes] = await Promise.all([
+    listPeople(viewer),
+    supabase.from("project_members").select("user_id, project_id"),
+    supabase.from("projects").select("id, key, name, standup_time, timebox_min, timezone").order("key"),
+    supabase
+      .from("invitations")
+      .select("id, email, name, created_at, invitation_projects(projects(key))")
+      .is("accepted_at", null)
+      .is("revoked_at", null)
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: false }),
   ]);
+  if (membershipsRes.error) fail("project members", membershipsRes.error.code);
+  if (projectsRes.error) fail("projects", projectsRes.error.code);
+  if (invitesRes.error) fail("invitations", invitesRes.error.code);
 
-  // A team filter that is not one of the viewer's teams is ignored.
-  const selected = teamFilter ? (perTeam.find((t) => t.team.id === teamFilter) ?? null) : null;
-  const scope = selected ? [selected] : perTeam;
+  const projects: ProjectRow[] = (projectsRes.data ?? []).map((p) => ({
+    id: p.id,
+    key: p.key,
+    name: p.name,
+    standupTime: p.standup_time.slice(0, 5),
+    timeboxMin: p.timebox_min,
+    timezone: p.timezone,
+  }));
+  const projectById = new Map(projects.map((p) => [p.id, p]));
 
-  // Leads offered in the Lead filter: those of the selected team, or of every team.
-  const leadOptions = new Map<string, string>();
-  for (const t of scope) for (const l of t.leads) leadOptions.set(l.userId, l.name);
-  const lead = leadFilter && leadOptions.has(leadFilter) ? leadFilter : null;
-
-  // Merge members across teams (a person can be in several teams); apply the lead filter per team.
-  const merged = new Map<string, BoardMember>();
-  const countFor = (leadId: string | null) => {
-    const ids = new Set<string>();
-    for (const t of scope) for (const m of t.members) if (!leadId || m.leadId === leadId) ids.add(m.userId);
-    return ids.size;
-  };
-  for (const t of scope) {
-    for (const m of t.members) {
-      if (lead && m.leadId !== lead) continue;
-      const entry = merged.get(m.userId) ?? { userId: m.userId, name: m.name, teams: [] };
-      if (!entry.teams.some((x) => x.id === t.team.id)) entry.teams.push({ id: t.team.id, name: t.team.name });
-      merged.set(m.userId, entry);
-    }
+  // Each person's projects (only memberships the viewer can see).
+  const projectsOf = new Map<string, { id: string; key: string }[]>();
+  for (const m of membershipsRes.data ?? []) {
+    const p = projectById.get(m.project_id);
+    if (!p) continue;
+    projectsOf.set(m.user_id, [...(projectsOf.get(m.user_id) ?? []), { id: p.id, key: p.key }]);
   }
-  const members = [...merged.values()];
+  const everyone: BoardMember[] = people.map((p) => ({
+    userId: p.id,
+    name: p.name,
+    projects: (projectsOf.get(p.id) ?? []).sort((a, b) => a.key.localeCompare(b.key)),
+  }));
+  const onNoProject = everyone.filter((m) => m.projects.length === 0);
+  const countIn = (projectId: string) => everyone.filter((m) => m.projects.some((p) => p.id === projectId)).length;
 
-  // Dates follow the selected team's time zone, otherwise the viewer's.
-  const boardToday = selected ? todayIn(selected.team.timezone) : today;
-  const { week, currentWeek, isCurrentWeek } = resolveWeek(weekRaw, boardToday);
+  // An unknown project id (not visible to the viewer) falls back to everyone.
+  const selected = projectFilter && projectFilter !== NO_PROJECT ? (projectById.get(projectFilter) ?? null) : null;
+  const filter = projectFilter === NO_PROJECT ? NO_PROJECT : selected ? selected.id : null;
+  const members =
+    filter === NO_PROJECT
+      ? onNoProject
+      : selected
+        ? everyone.filter((m) => m.projects.some((p) => p.id === selected.id))
+        : everyone;
+
+  const timezone = selected?.timezone ?? viewer.timezone;
+  const today = todayIn(timezone);
+  const { week, currentWeek, isCurrentWeek } = resolveWeek(weekRaw, today);
+  const weekOptions = weekOptionsFor(currentWeek.from, week.from);
+
   const linkParams: Record<string, string> = {};
-  if (selected) linkParams.team = selected.team.id;
-  if (lead) linkParams.lead = lead;
+  if (filter) linkParams.project = filter;
   if (!isCurrentWeek) linkParams.week = week.from;
 
-  // Eyebrow: date · n teams · standup times (distinct).
-  const times = [...new Set(scope.map((t) => `${t.team.standupTime} ${tzShortName(t.team.timezone)}`))];
-  const eyebrow = [
-    format(parseISO(boardToday), "EEEE, d MMM yyyy"),
-    selected ? null : `${scope.length} team${scope.length === 1 ? "" : "s"}`,
-    selected
-      ? `Standup ${times[0]} · ${selected.team.timeboxMin} min`
-      : `Standup${times.length === 1 ? "" : "s"} ${times.join(", ")}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  // Recent standups: the selected project's, or every session the viewer can see.
+  const recent = await listRecentStandups(8, selected?.id);
+  const sessions: BoardSession[] = recent.map((s) => {
+    const p = s.projectId ? projectById.get(s.projectId) : null;
+    return {
+      id: s.id,
+      href: `/standup/${s.id}`,
+      date: s.date,
+      label: s.projectId ? (p ? `${p.key} ${p.name}` : "Project") : "Everyone",
+      ended: s.endedAt !== null,
+    };
+  });
 
-  // Start standup: a team the viewer leads (or any team for a system admin), or all teams they lead.
-  const ledCount = viewer.isSysadmin ? teams.length : teams.filter((t) => viewer.ledTeamIds.has(t.id)).length;
-  const startControl = selected
-    ? viewer.isSysadmin || viewer.ledTeamIds.has(selected.team.id)
-      ? { teamId: selected.team.id, label: "Start standup", hint: null }
+  // Start standup: the selected project (its admins, or a system admin), or everyone (system admins).
+  const startTarget: { projectId: string; label: string } | null = selected
+    ? viewer.isSysadmin || viewer.adminProjectIds.has(selected.id)
+      ? { projectId: selected.id, label: `Start standup · ${selected.key}` }
       : null
-    : ledCount > 0
-      ? {
-          teamId: "all",
-          label: "Start standup for all teams",
-          hint: viewer.isSysadmin ? `Covers all ${ledCount} teams` : `Covers ${ledCount} team${ledCount === 1 ? "" : "s"} you lead`,
-        }
+    : filter === null && viewer.isSysadmin
+      ? { projectId: "all", label: "Start standup for everyone" }
       : null;
 
-  // Recent standups: cross-team sessions, then each team's latest (or the selected team's last five).
-  const teamName = new Map(teams.map((t) => [t.id, t.name]));
-  const leadName = new Map<string, string>();
-  for (const t of perTeam) for (const l of t.leads) leadName.set(l.userId, l.name);
-  const sessions: BoardSession[] = [
-    ...globalSessions
-      .filter((s) => !selected || s.teamIds.includes(selected.team.id))
-      .map((s) => ({
-        id: s.id,
-        href: `/standup/${s.id}`,
-        date: s.date,
-        label: `All teams (${s.teamIds.length})`,
-        ended: s.endedAt !== null,
-      })),
-    ...latestByTeam
-      .flat()
-      .filter((s) => s.teamId && (!selected || s.teamId === selected.team.id))
-      .map((s) => ({
-        id: s.id,
-        href: `/teams/${s.teamId}/standup/${s.id}`,
-        date: s.date,
-        label: `${teamName.get(s.teamId!) ?? "Team"} · ${s.leadId ? `Lead: ${leadName.get(s.leadId) ?? "Unknown"}` : "All leads"}`,
-        ended: s.endedAt !== null,
-      })),
-  ]
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 8);
+  const eyebrow = [
+    format(parseISO(today), "EEEE, d MMM yyyy"),
+    selected
+      ? `Standup ${selected.standupTime} ${tzShortName(selected.timezone)} · ${selected.timeboxMin} min`
+      : `${everyone.length} people · ${projects.length} project${projects.length === 1 ? "" : "s"}`,
+  ].join(" · ");
+  const title = selected ? `${selected.key} · ${selected.name}` : filter === NO_PROJECT ? "Not on a project" : "Team Board";
 
   const headerActions = (
     <>
       <form method="get" action="/board" aria-label="Board filters" className="flex flex-wrap items-center gap-2">
         {openItem ? <input type="hidden" name="item" value={openItem} /> : null}
         <label className="flex items-center gap-2 text-[13px] text-ink-3">
-          Team
-          <AutoSubmitSelect name="team" defaultValue={selected?.team.id ?? ""} className="h-9 w-52">
-            <option value="">
-              All teams · {new Set(perTeam.flatMap((t) => t.members.map((m) => m.userId))).size} members
-            </option>
-            {perTeam.map((t) => (
-              <option key={t.team.id} value={t.team.id}>
-                {t.team.name} · {t.members.length} member{t.members.length === 1 ? "" : "s"}
+          Project
+          <AutoSubmitSelect name="project" defaultValue={filter ?? ""} className="h-9 w-64">
+            <option value="">All people · {everyone.length}</option>
+            <option value={NO_PROJECT}>Not on a project · {onNoProject.length}</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.key} · {p.name} · {countIn(p.id)}
               </option>
             ))}
           </AutoSubmitSelect>
         </label>
         <label className="flex items-center gap-2 text-[13px] text-ink-3">
-          Lead
-          <AutoSubmitSelect name="lead" defaultValue={lead ?? ""} className="h-9 w-52">
-            <option value="">All leads · {countFor(null)} members</option>
-            {[...leadOptions.entries()]
-              .sort((a, b) => a[1].localeCompare(b[1]))
-              .map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name} · {countFor(id)} member{countFor(id) === 1 ? "" : "s"}
-                </option>
-              ))}
-          </AutoSubmitSelect>
-        </label>
-        <label className="flex items-center gap-2 text-[13px] text-ink-3">
           Week
           <AutoSubmitSelect name="week" defaultValue={week.from} className="h-9 w-44">
-            {weekOptionsFor(currentWeek.from, week.from).map((monday) => (
+            {weekOptions.map((monday) => (
               <option key={monday} value={monday}>
                 {weekText(monday)}
                 {monday === currentWeek.from ? " (this week)" : ""}
@@ -242,31 +236,86 @@ async function GlobalBoard({
           </Button>
         </noscript>
       </form>
-      {startControl ? (
-        <ActionForm action={startStandup} label={startControl.label} className="flex flex-col items-end gap-1">
-          <input type="hidden" name="teamId" value={startControl.teamId} />
-          <input type="hidden" name="leadId" value={startControl.teamId === "all" ? "" : (lead ?? "")} />
-          <SubmitButton size="lg">{startControl.label}</SubmitButton>
-          {startControl.hint ? <span className="text-xs text-ink-3">{startControl.hint}</span> : null}
+      {startTarget ? (
+        <ActionForm action={startStandup} label={startTarget.label} className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="projectId" value={startTarget.projectId} />
+          <SubmitButton size="lg">{startTarget.label}</SubmitButton>
         </ActionForm>
       ) : null}
     </>
   );
 
+  const board = await BoardView({
+    eyebrow,
+    title,
+    headerActions,
+    timezone,
+    today,
+    week,
+    members,
+    basePath: "/board",
+    linkParams,
+    sessions,
+    showProjects: !selected,
+    emptyLabel:
+      filter === NO_PROJECT
+        ? "Everyone you can see is on a project."
+        : selected
+          ? `No one is on ${selected.key} yet.`
+          : "No people to show yet.",
+  });
+
+  const invitations: Invitation[] = (invitesRes.data ?? []).map((i) => ({
+    id: i.id,
+    email: i.email,
+    name: i.name,
+    createdAt: i.created_at,
+    projectKeys: ((i.invitation_projects ?? []) as Array<{ projects: { key: string } | null }>)
+      .map((ip) => ip.projects?.key)
+      .filter((k): k is string => Boolean(k)),
+  }));
+  const shownInvitations = selected
+    ? invitations.filter((i) => i.projectKeys.includes(selected.key))
+    : filter === NO_PROJECT
+      ? invitations.filter((i) => i.projectKeys.length === 0)
+      : invitations;
+
   return (
-    <BoardView
-      eyebrow={eyebrow}
-      title={selected ? selected.team.name : "Team Board"}
-      headerActions={headerActions}
-      timezone={selected?.team.timezone ?? viewer.timezone}
-      today={boardToday}
-      week={week}
-      members={members}
-      basePath="/board"
-      linkParams={linkParams}
-      sessions={sessions}
-      showTeams={!selected}
-      emptyLabel={lead ? `No members for ${leadOptions.get(lead)}.` : "No members in these teams."}
-    />
+    <div className="flex flex-col gap-6">
+      {board}
+      {shownInvitations.length > 0 ? (
+        <Panel
+          title={`Invited – not signed in yet (${shownInvitations.length})`}
+          subtitle="They appear on the board once they sign in. Manage invitations in Admin."
+          padded={false}
+        >
+          <DataTable label="Pending invitations">
+            <DataTableHeader>
+              <DataTableRow>
+                <DataTableHead className="pl-6">Person</DataTableHead>
+                <DataTableHead>Projects</DataTableHead>
+                <DataTableHead className="pr-6">Invited</DataTableHead>
+              </DataTableRow>
+            </DataTableHeader>
+            <DataTableBody>
+              {shownInvitations.map((i) => (
+                <DataTableRow key={i.id}>
+                  <DataTableCell className="pl-6 whitespace-normal">
+                    <span className="block text-[13px] font-medium text-ink">{i.name ?? i.email}</span>
+                    {i.name ? <span className="block text-xs text-ink-3">{i.email}</span> : null}
+                  </DataTableCell>
+                  <DataTableCell className="text-ink-2">
+                    {i.projectKeys.length > 0 ? i.projectKeys.join(" · ") : "Not on a project"}
+                  </DataTableCell>
+                  <DataTableCell className="pr-6 text-ink-3">
+                    {format(new TZDate(i.createdAt, viewer.timezone), "d MMM yyyy")}
+                  </DataTableCell>
+                </DataTableRow>
+              ))}
+            </DataTableBody>
+          </DataTable>
+        </Panel>
+      ) : null}
+    </div>
   );
 }

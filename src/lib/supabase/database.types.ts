@@ -177,14 +177,14 @@ isOneToOne: false
                   ]
                 },"invitations": {
                   Row: {
-                    "accepted_at": string | null,"accepted_user_id": string | null,"created_at": string,"email": string,"expires_at": string,"global_role": Database["public"]['Enums']["global_role"],"id": string,"invited_by": string | null,"lead_id": string | null,"name": string | null,"revoked_at": string | null,"team_id": string | null
+                    "accepted_at": string | null,"accepted_user_id": string | null,"created_at": string,"email": string,"expires_at": string,"global_role": Database["public"]['Enums']["global_role"],"id": string,"invited_by": string | null,"name": string | null,"revoked_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepted_at"?: string | null,"accepted_user_id"?: string | null,"created_at"?: string,"email": string,"expires_at"?: string,"global_role"?: Database["public"]['Enums']["global_role"],"id"?: string,"invited_by"?: string | null,"lead_id"?: string | null,"name"?: string | null,"revoked_at"?: string | null,"team_id"?: string | null
+                    "accepted_at"?: string | null,"accepted_user_id"?: string | null,"created_at"?: string,"email": string,"expires_at"?: string,"global_role"?: Database["public"]['Enums']["global_role"],"id"?: string,"invited_by"?: string | null,"name"?: string | null,"revoked_at"?: string | null
                   }
                   Update: {
-                    "accepted_at"?: string | null,"accepted_user_id"?: string | null,"created_at"?: string,"email"?: string,"expires_at"?: string,"global_role"?: Database["public"]['Enums']["global_role"],"id"?: string,"invited_by"?: string | null,"lead_id"?: string | null,"name"?: string | null,"revoked_at"?: string | null,"team_id"?: string | null
+                    "accepted_at"?: string | null,"accepted_user_id"?: string | null,"created_at"?: string,"email"?: string,"expires_at"?: string,"global_role"?: Database["public"]['Enums']["global_role"],"id"?: string,"invited_by"?: string | null,"name"?: string | null,"revoked_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -198,18 +198,6 @@ isOneToOne: false
       columns: ["invited_by"]
 isOneToOne: false
       referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "invitations_lead_id_fkey"
-      columns: ["lead_id"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "invitations_team_id_fkey"
-      columns: ["team_id"]
-isOneToOne: false
-      referencedRelation: "teams"
       referencedColumns: ["id"]
     }
                   ]
@@ -321,14 +309,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "client_code": string,"created_at": string,"created_by": string | null,"default_estimate_h": number,"id": string,"item_seq": number,"key": string,"name": string,"rocketlane_project_id": string | null,"stale_days": number
+                    "client_code": string,"created_at": string,"created_by": string | null,"default_estimate_h": number,"id": string,"item_seq": number,"key": string,"name": string,"rocketlane_project_id": string | null,"stale_days": number,"standup_time": string,"timebox_min": number,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_code": string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key": string,"name": string,"rocketlane_project_id"?: string | null,"stale_days"?: number
+                    "client_code": string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key": string,"name": string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
                   }
                   Update: {
-                    "client_code"?: string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key"?: string,"name"?: string,"rocketlane_project_id"?: string | null,"stale_days"?: number
+                    "client_code"?: string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key"?: string,"name"?: string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
                   }
                   Relationships: [
                     {
@@ -355,107 +343,23 @@ isOneToOne: false
                   ]
                 },"standup_sessions": {
                   Row: {
-                    "attendance": NonNullable<Json>,"created_by": string | null,"date": string,"ended_at": string | null,"id": string,"lead_id": string | null,"parking_lot": NonNullable<Json>,"per_person_secs": NonNullable<Json>,"started_at": string,"summary": string | null,"team_id": string | null,"team_ids": string[]
+                    "attendance": NonNullable<Json>,"created_by": string | null,"date": string,"ended_at": string | null,"id": string,"parking_lot": NonNullable<Json>,"per_person_secs": NonNullable<Json>,"project_id": string | null,"started_at": string,"summary": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "attendance"?: NonNullable<Json>,"created_by"?: string | null,"date": string,"ended_at"?: string | null,"id"?: string,"lead_id"?: string | null,"parking_lot"?: NonNullable<Json>,"per_person_secs"?: NonNullable<Json>,"started_at"?: string,"summary"?: string | null,"team_id"?: string | null,"team_ids"?: string[]
+                    "attendance"?: NonNullable<Json>,"created_by"?: string | null,"date": string,"ended_at"?: string | null,"id"?: string,"parking_lot"?: NonNullable<Json>,"per_person_secs"?: NonNullable<Json>,"project_id"?: string | null,"started_at"?: string,"summary"?: string | null
                   }
                   Update: {
-                    "attendance"?: NonNullable<Json>,"created_by"?: string | null,"date"?: string,"ended_at"?: string | null,"id"?: string,"lead_id"?: string | null,"parking_lot"?: NonNullable<Json>,"per_person_secs"?: NonNullable<Json>,"started_at"?: string,"summary"?: string | null,"team_id"?: string | null,"team_ids"?: string[]
+                    "attendance"?: NonNullable<Json>,"created_by"?: string | null,"date"?: string,"ended_at"?: string | null,"id"?: string,"parking_lot"?: NonNullable<Json>,"per_person_secs"?: NonNullable<Json>,"project_id"?: string | null,"started_at"?: string,"summary"?: string | null
                   }
                   Relationships: [
                     {
-      foreignKeyName: "standup_sessions_lead_id_fkey"
-      columns: ["lead_id"]
+      foreignKeyName: "standup_sessions_project_id_fkey"
+      columns: ["project_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "standup_sessions_team_id_fkey"
-      columns: ["team_id"]
-isOneToOne: false
-      referencedRelation: "teams"
+      referencedRelation: "projects"
       referencedColumns: ["id"]
     }
-                  ]
-                },"team_leads": {
-                  Row: {
-                    "team_id": string,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "team_id": string,"user_id": string
-                  }
-                  Update: {
-                    "team_id"?: string,"user_id"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "team_leads_team_id_fkey"
-      columns: ["team_id"]
-isOneToOne: false
-      referencedRelation: "teams"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "team_leads_user_id_fkey"
-      columns: ["user_id"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"team_members": {
-                  Row: {
-                    "lead_id": string | null,"team_id": string,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "lead_id"?: string | null,"team_id": string,"user_id": string
-                  }
-                  Update: {
-                    "lead_id"?: string | null,"team_id"?: string,"user_id"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "team_members_lead_id_fkey"
-      columns: ["lead_id"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "team_members_lead_is_team_lead_fk"
-      columns: ["team_id","lead_id"]
-isOneToOne: false
-      referencedRelation: "team_leads"
-      referencedColumns: ["team_id","user_id"]
-    },{
-      foreignKeyName: "team_members_team_id_fkey"
-      columns: ["team_id"]
-isOneToOne: false
-      referencedRelation: "teams"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "team_members_user_id_fkey"
-      columns: ["user_id"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"teams": {
-                  Row: {
-                    "created_at": string,"id": string,"name": string,"standup_time": string,"timebox_min": number,"timezone": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "created_at"?: string,"id"?: string,"name": string,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
-                  }
-                  Update: {
-                    "created_at"?: string,"id"?: string,"name"?: string,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
-                  }
-                  Relationships: [
-                    
                   ]
                 },"work_items": {
                   Row: {
@@ -512,7 +416,7 @@ isOneToOne: false
             }[]
                            },
 "create_invitation":
-{ Args: { "p_email": string,"p_global_role": Database["public"]['Enums']["global_role"],"p_lead_id": string,"p_name": string,"p_projects": Json,"p_team_id": string }; Returns: string
+{ Args: { "p_email": string,"p_global_role": Database["public"]['Enums']["global_role"],"p_name": string,"p_projects": Json }; Returns: string
                            },
 "hook_before_user_created":
 { Args: { "event": Json }; Returns: Json

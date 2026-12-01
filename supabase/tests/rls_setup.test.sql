@@ -1,9 +1,10 @@
 -- pgTAP tests for Block 2: RLS, guards and audit on the setup tables
--- (teams, team_leads, team_members, allocations, leave, non_project_time, holidays, audit_log)
--- and the user_directory / allocation_intervals RPCs. Run with `supabase test db`.
+-- (allocations, leave, non_project_time, holidays, audit_log, project standup settings),
+-- "lead"/"teammate" semantics after migration 0011 (project admin / shares a project), and the
+-- user_directory / allocation_intervals RPCs. Run with `supabase test db`.
 
 begin;
-select plan(40);
+select plan(41);
 
 -- ---------------------------------------------------------------------------
 -- Test helper: act as a signed-in user. Call only while the role is postgres (after `reset role`).
@@ -28,11 +29,11 @@ $$;
 -- Fixtures (as postgres, which bypasses RLS)
 --   sys       system admin
 --   pm        admin of P1
---   lead      member of P1, lead of team T (leads dev)
---   lead2     member of P1, second lead of team T
---   dev       member of P1 and P2, member of team T
+--   lead      member of P1, admin of P3 (dev is in P3, so lead "leads" dev)
+--   lead2     member of P1
+--   dev       member of P1, P2 and P3
 --   outsider  admin of P2 only
---   stranger  no projects, no teams
+--   stranger  no projects
 -- ---------------------------------------------------------------------------
 insert into auth.users (id, email, aud, role, instance_id) values
   ('10000000-0000-0000-0000-000000000001', 'sys@standuphub.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000'),
@@ -48,7 +49,8 @@ update public.profiles set global_role = 'system_admin'
 
 insert into public.projects (id, key, name, client_code) values
   ('b0000000-0000-0000-0000-000000000001', 'PONE', 'Project one', 'C-001'),
-  ('b0000000-0000-0000-0000-000000000002', 'PTWO', 'Project two', 'C-002');
+  ('b0000000-0000-0000-0000-000000000002', 'PTWO', 'Project two', 'C-002'),
+  ('b0000000-0000-0000-0000-000000000003', 'PTHR', 'Project three', 'C-003');
 
 insert into public.project_members (project_id, user_id, project_role) values
   ('b0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', 'admin'),
@@ -56,14 +58,9 @@ insert into public.project_members (project_id, user_id, project_role) values
   ('b0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000004', 'member'),
   ('b0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000005', 'member'),
   ('b0000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000006', 'admin'),
-  ('b0000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000005', 'member');
-
-insert into public.teams (id, name) values ('c0000000-0000-0000-0000-000000000001', 'Team T');
-insert into public.team_leads (team_id, user_id) values
-  ('c0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000003'),
-  ('c0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000004');
-insert into public.team_members (team_id, user_id, lead_id) values
-  ('c0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000003');
+  ('b0000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000005', 'member'),
+  ('b0000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', 'admin'),
+  ('b0000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000005', 'member');
 
 -- dev is 50% on P2 (a project pm is not in).
 insert into public.allocations (id, user_id, project_id, percent, from_date) values
@@ -149,7 +146,7 @@ update public.allocations set percent = 50 where id = 'd0000000-0000-0000-0000-0
 select is(
   (select percent::int from public.allocations where id = 'd0000000-0000-0000-0000-000000000001'),
   50,
-  'a team lead can change the allocation percent of a member they lead'
+  'a lead (admin of another project the member is in) can change the member''s allocation percent'
 );
 
 select throws_ok(
@@ -157,7 +154,7 @@ select throws_ok(
     where id = 'd0000000-0000-0000-0000-000000000001'$$,
   '42501',
   'only project administrators can move an allocation to another person or project',
-  'a team lead cannot move an allocation to another person'
+  'a lead cannot move an allocation to another person'
 );
 
 delete from public.allocations where id = 'd0000000-0000-0000-0000-000000000001';
@@ -166,7 +163,7 @@ reset role;
 select is(
   (select count(*)::int from public.allocations where id = 'd0000000-0000-0000-0000-000000000001'),
   1,
-  'a team lead cannot delete an allocation (delete affects no rows)'
+  'a lead cannot delete an allocation (delete affects no rows)'
 );
 
 
@@ -200,7 +197,7 @@ do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000003'); 
 select lives_ok(
   $$insert into public.leave (user_id, date, portion)
     values ('10000000-0000-0000-0000-000000000005', '2026-12-02', 0.5)$$,
-  'a team lead can enter half-day leave for a member they lead'
+  'a lead can enter half-day leave for a member they lead'
 );
 
 reset role;
@@ -239,73 +236,80 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
--- teams, team_leads, team_members (FR-TEAM-01, FR-TEAM-05, FR-TEAM-06)
+-- Leads and teammates are project roles now (migration 0011, FR-TEAM-01/05/06)
 -- ---------------------------------------------------------------------------
-select is((select count(*)::int from public.teams), 0, 'an unrelated user sees no teams');
-
-select throws_ok(
-  $$insert into public.teams (name) values ('Rogue team')$$,
-  '42501',
-  null,
-  'a non-admin cannot create a team'
+select ok(
+  not private.is_teammate('10000000-0000-0000-0000-000000000005'),
+  'someone in no project is nobody''s teammate'
+);
+select ok(
+  not private.is_team_lead_of('10000000-0000-0000-0000-000000000005'),
+  'someone in no project leads nobody'
 );
 
 reset role;
 do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000005'); end $$;  -- dev
 
-select is((select count(*)::int from public.teams), 1, 'a team member sees their team');
-select is((select count(*)::int from public.team_leads), 2, 'a team member sees their team''s leads');
-
--- Leads live in team_leads, not team_members; they must still count as teammates (profile visibility).
 select ok(
   private.is_teammate('10000000-0000-0000-0000-000000000004'),
-  'a team member counts their team''s lead as a teammate'
+  'members of the same project are teammates'
+);
+select ok(
+  private.is_teammate('10000000-0000-0000-0000-000000000006'),
+  'teammates come from every project you are in'
+);
+select ok(
+  not private.is_team_lead_of('10000000-0000-0000-0000-000000000002'),
+  'a member who administers no project leads nobody'
 );
 
 reset role;
 do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000003'); end $$;  -- lead
 
-update public.teams set timebox_min = 20 where id = 'c0000000-0000-0000-0000-000000000001';
+select ok(
+  private.is_team_lead_of('10000000-0000-0000-0000-000000000005'),
+  'the admin of a project the person belongs to counts as their lead'
+);
+select ok(
+  not private.is_team_lead_of('10000000-0000-0000-0000-000000000004'),
+  'no shared project that you administer means you are not their lead'
+);
+
+-- lead is only a member of P1, so this update affects no rows.
+update public.projects set timebox_min = 25 where id = 'b0000000-0000-0000-0000-000000000001';
+
+reset role;
 select is(
-  (select timebox_min from public.teams where id = 'c0000000-0000-0000-0000-000000000001'),
+  (select timebox_min from public.projects where id = 'b0000000-0000-0000-0000-000000000001'),
+  15,
+  'a project member who is not its admin cannot change its standup settings'
+);
+
+do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000002'); end $$;  -- pm
+
+update public.projects set timebox_min = 20 where id = 'b0000000-0000-0000-0000-000000000001';
+select is(
+  (select timebox_min from public.projects where id = 'b0000000-0000-0000-0000-000000000001'),
   20,
-  'a lead can change their team''s timebox'
+  'a project admin can change the project''s standup timebox'
 );
 
 select throws_ok(
-  $$insert into public.team_leads (team_id, user_id)
-    values ('c0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000007')$$,
+  $$insert into public.project_members (project_id, user_id, project_role)
+    values ('b0000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000007', 'member')$$,
   '42501',
   null,
-  'a lead cannot add another lead'
-);
-
-select lives_ok(
-  $$update public.team_members set lead_id = '10000000-0000-0000-0000-000000000004'
-    where team_id = 'c0000000-0000-0000-0000-000000000001'
-      and user_id = '10000000-0000-0000-0000-000000000005'$$,
-  'a lead can reassign a member to another lead of the same team'
-);
-
-select throws_ok(
-  $$update public.team_members set user_id = '10000000-0000-0000-0000-000000000007'
-    where team_id = 'c0000000-0000-0000-0000-000000000001'
-      and user_id = '10000000-0000-0000-0000-000000000005'$$,
-  '42501',
-  'only system administrators can move a member to another team',
-  'a lead cannot swap a different person into the team'
+  'a project admin cannot add people to a project they do not administer'
 );
 
 reset role;
 do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000001'); end $$;  -- sys
 
 select throws_ok(
-  $$update public.team_members set lead_id = '10000000-0000-0000-0000-000000000007'
-    where team_id = 'c0000000-0000-0000-0000-000000000001'
-      and user_id = '10000000-0000-0000-0000-000000000005'$$,
-  '23503',
+  $$update public.projects set timebox_min = 1 where id = 'b0000000-0000-0000-0000-000000000001'$$,
+  '23514',
   null,
-  'a member''s lead must be a lead of the same team'
+  'a standup timebox must be between 5 and 120 minutes'
 );
 
 -- ---------------------------------------------------------------------------

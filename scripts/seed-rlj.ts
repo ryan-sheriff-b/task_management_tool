@@ -1,7 +1,8 @@
 // Demo seed: "RL x Jira Integration" (RLJ) – a fully populated project for trying every screen.
 // Run AFTER `pnpm seed` (which creates PAY/RTL/SEC and the sign-up domain): `pnpm seed:rlj`.
-// Re-runnable: each run deletes and rebuilds the RLJ project, the "Integrations team" and the
+// Re-runnable: each run deletes and rebuilds the RLJ project, its two demo invitations and the
 // RLJ people's allocations, leave, non-project time and daily updates. Other data is untouched.
+// People are organised by project (no teams): "lead" = project admin.
 // Uses the service-role key (bypasses RLS; migration 0009 lets it keep historical timestamps).
 // Local or staging only. Self-contained, erasable TypeScript only (Node strips the types).
 //
@@ -12,9 +13,10 @@
 //                  comments, today picks; time-in-stage strip with blocked days
 //   My Day         sign in as rlj-dev1 (Priya Raman): 60/40 split with RTL, non-project time,
 //                  today's update posted, standup countdown
-//   Team Board     "Integrations team": 4 of 5 updates (Farah pending, Rahul on leave), blockers
-//                  incl. one raised last Friday, two leads for the lead filter
-//   Standup        yesterday's finished session with summary; start a new one as rlj-lead
+//   Team Board     RLJ: 4 of 5 updates (Farah pending, Rahul on leave), blockers incl. one raised
+//                  last Friday; Kavya S (rlj-bench) under "Not on a project"; two pending
+//                  invitations (one on RLJ, one with no project yet)
+//   Standup        yesterday's finished RLJ session with summary; start a new one as rlj-lead
 //   Masking        Rahul is also 40% on SEC, which the RLJ PM sees only as client code C-099
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -22,7 +24,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 const DOMAIN = "standuphub.test";
 const TZ = "Asia/Kolkata";
 const PROJECT = { key: "RLJ", name: "RL x Jira Integration", clientCode: "C-031", staleDays: 3, defaultEstimateH: 4 };
-const TEAM_NAME = "Integrations team";
+const INVITES = [
+  { email: `rlj-invite1@${DOMAIN}`, name: "Vikas R", onProject: false },
+  { email: `rlj-invite2@${DOMAIN}`, name: "Lina D", onProject: true },
+];
 
 type Person = { local: string; name: string };
 const PEOPLE = {
@@ -35,6 +40,8 @@ const PEOPLE = {
   dev3: { local: "rlj-dev3", name: "Rahul V" },
   dev4: { local: "rlj-dev4", name: "Farah K" },
   dev5: { local: "rlj-dev5", name: "Arjun P" },
+  // Signed up but not on any project yet: listed under "Not on a project" on the Team Board.
+  bench: { local: "rlj-bench", name: "Kavya S" },
 } satisfies Record<string, Person>;
 type Who = keyof typeof PEOPLE;
 
@@ -196,9 +203,10 @@ async function main(): Promise<void> {
   const uid = (who: Who) => id.get(who)!;
   const allIds = [...id.values()];
 
-  // --- Reset: the RLJ project (cascades members, allocations, items, events, blockers) and team.
+  // --- Reset: the RLJ project (cascades members, allocations, items, events, blockers, standups)
+  // and the demo invitations.
   check("delete project", await admin.from("projects").delete().eq("key", PROJECT.key));
-  check("delete team", await admin.from("teams").delete().eq("name", TEAM_NAME));
+  check("delete invitations", await admin.from("invitations").delete().in("email", INVITES.map((i) => i.email)));
   check("delete allocations", await admin.from("allocations").delete().in("user_id", allIds));
   check("delete leave", await admin.from("leave").delete().in("user_id", allIds));
   check("delete non-project time", await admin.from("non_project_time").delete().in("user_id", allIds));
@@ -215,6 +223,9 @@ async function main(): Promise<void> {
         client_code: PROJECT.clientCode,
         stale_days: PROJECT.staleDays,
         default_estimate_h: PROJECT.defaultEstimateH,
+        standup_time: "10:00",
+        timebox_min: 15,
+        timezone: TZ,
       })
       .select("id")
       .single(),
@@ -222,7 +233,7 @@ async function main(): Promise<void> {
 
   const members: Array<{ who: Who; role: "admin" | "member" }> = [
     { who: "pm", role: "admin" },
-    { who: "lead", role: "member" },
+    { who: "lead", role: "admin" }, // Sanjay M leads the project (project admin)
     { who: "lead2", role: "member" },
     { who: "dev1", role: "member" },
     { who: "dev2", role: "member" },
@@ -279,32 +290,26 @@ async function main(): Promise<void> {
     .map(({ a, pid }) => ({ user_id: uid(a.who), project_id: pid!, percent: a.percent, from_date: allocFrom }));
   check("insert allocations", await admin.from("allocations").insert(allocRows));
 
-  // --- Team: two leads (lead filter); Sanjay leads five, Asha leads Arjun
-  const team = check(
-    "insert team",
-    await admin.from("teams").insert({ name: TEAM_NAME, standup_time: "10:00", timebox_min: 15, timezone: TZ }).select("id").single(),
-  ) as { id: string };
-  check(
-    "insert leads",
-    await admin.from("team_leads").insert([
-      { team_id: team.id, user_id: uid("lead") },
-      { team_id: team.id, user_id: uid("lead2") },
-    ]),
-  );
-  const teamMembers: Array<{ who: Who; lead: Who }> = [
-    { who: "dev1", lead: "lead" },
-    { who: "dev2", lead: "lead" },
-    { who: "qa", lead: "lead" },
-    { who: "dev3", lead: "lead" },
-    { who: "dev4", lead: "lead" },
-    { who: "dev5", lead: "lead2" },
-  ];
-  check(
-    "insert team members",
-    await admin
-      .from("team_members")
-      .insert(teamMembers.map((m) => ({ team_id: team.id, user_id: uid(m.who), lead_id: uid(m.lead) }))),
-  );
+  // --- Pending invitations (written directly with the service role; the RPC needs a signed-in
+  // caller). One has no project yet, one is for RLJ.
+  for (const invite of INVITES) {
+    const row = check(
+      "insert invitation",
+      await admin
+        .from("invitations")
+        .insert({ email: invite.email, name: invite.name, global_role: "user", invited_by: uid("pm") })
+        .select("id")
+        .single(),
+    ) as { id: string };
+    if (invite.onProject) {
+      check(
+        "insert invitation project",
+        await admin
+          .from("invitation_projects")
+          .insert({ invitation_id: row.id, project_id: project.id, project_role: "member" }),
+      );
+    }
+  }
 
   // --- Leave, non-project time, holiday
   check(
@@ -565,7 +570,7 @@ async function main(): Promise<void> {
   };
   const perPersonSecs = { [uid("dev1")]: 150, [uid("dev2")]: 210, [uid("qa")]: 170, [uid("dev3")]: 95, [uid("dev4")]: 0 };
   const summary = [
-    `Standup – ${TEAM_NAME} – ${PREV} (lead: Sanjay M)`,
+    `Standup – ${PROJECT.key} · ${PROJECT.name} – ${PREV} (lead: Sanjay M)`,
     "Duration 12:05 of 15:00",
     "Attendance: 4/5 (late: Karthik N; absent: Farah K)",
     "",
@@ -584,8 +589,7 @@ async function main(): Promise<void> {
   check(
     "insert past standup",
     await admin.from("standup_sessions").insert({
-      team_id: team.id,
-      lead_id: uid("lead"),
+      project_id: project.id,
       date: PREV,
       started_at: at(PREV, "10:00"),
       ended_at: at(PREV, "10:12"),
@@ -597,7 +601,7 @@ async function main(): Promise<void> {
     }),
   );
 
-  // --- Owners (SEED_OWNER_EMAILS): PM of RLJ and lead of the team, so you can try everything
+  // --- Owners (SEED_OWNER_EMAILS): PM of RLJ, so you can try everything
   const owners = (process.env.SEED_OWNER_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
   for (const email of owners) {
     const { data: owner } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
@@ -606,12 +610,11 @@ async function main(): Promise<void> {
       continue;
     }
     check("owner member", await admin.from("project_members").upsert({ project_id: project.id, user_id: owner.id, project_role: "admin" }, { onConflict: "project_id,user_id" }));
-    check("owner lead", await admin.from("team_leads").upsert({ team_id: team.id, user_id: owner.id }, { onConflict: "team_id,user_id" }));
-    console.log(`  owner: ${email} → PM of ${PROJECT.key} and lead of ${TEAM_NAME}`);
+    console.log(`  owner: ${email} → PM of ${PROJECT.key}`);
   }
 
   console.log("");
-  console.log(`Done: ${PROJECT.key} with ${ITEMS.length} items, ${events.length} history events, 3 blockers, ${updates.length} daily updates, 1 past standup.`);
+  console.log(`Done: ${PROJECT.key} with ${ITEMS.length} items, ${events.length} history events, 3 blockers, ${updates.length} daily updates, 1 past standup, ${INVITES.length} pending invitations.`);
   console.log(`Sign in (dev magic link) as ${PEOPLE.pm.local}@${DOMAIN} (PM), ${PEOPLE.lead.local}@${DOMAIN} (lead),`);
   console.log(`${PEOPLE.dev1.local}@${DOMAIN} (developer). Mail arrives in Mailpit: http://127.0.0.1:54324`);
 }

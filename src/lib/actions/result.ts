@@ -9,7 +9,6 @@ type DbError = { code?: string; message?: string } | null | undefined;
 const KNOWN_TRIGGER_MESSAGES = new Set([
   "the person must be a member of the project before they can be allocated",
   "only project administrators can move an allocation to another person or project",
-  "only system administrators can move a member to another team",
   "only system administrators can change a global role",
   "the assignee must be a member of the project",
   "an item cannot be moved to another project",

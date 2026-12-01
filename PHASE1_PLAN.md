@@ -300,3 +300,11 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - Seed: ~40 items across stages, dev1 = 8.2 load (PAY 22 h, RTL 8 h), one stale item, one overdue item without estimate, one blocker raised last Friday.
 - **Not done in the cloud session (no Docker/DB, no cloud credentials): `supabase db reset`, `supabase test db` (3 suites), `pnpm db:types` (types for the 3 RPCs were hand-added), `pnpm seed`, a manual click-through and mock standup, and the Vercel + Supabase Cloud staging deploy (needs company accounts and IT Security sign-off for D1).**
 - Not built (Should items / later): CSV import, time-in-stage strip, holiday loading, D5 audit of sysadmin reads, per-member lead filter for leave entry by leads in the UI.
+
+**Teams removed (1 Dec 2026), at the product owner's request.** Admins invite people and assign them to projects and tasks; the Team Board shows everyone (people on projects, and people not on a project yet). Migration `20261201000011_remove_teams.sql`:
+- Drops `teams`, `team_leads`, `team_members` and their helpers. `private.is_team_lead_of(uid)` now means "the caller is a project admin of a project uid is in"; `private.is_teammate(uid)` means "shares a project". Every existing policy (allocations, leave, non-project time, daily updates, item edits, profiles) therefore follows project membership without being rewritten.
+- Standup sessions: `project_id` (null = everyone, system admins only); existing team-based sessions are deleted. Projects gain `standup_time`, `timebox_min`, `timezone` (Settings tab).
+- Invitations: no team or lead; system admins may invite someone with no project yet (`create_invitation(p_email, p_name, p_global_role, p_projects)`).
+- App: Teams tab and pages removed; Team Board at `/board`; Blockers page groups by project; seeds organised by project (RLJ seed adds a person with no project and two pending invitations).
+- **Data loss on deploy:** teams, team memberships and past standup sessions are deleted in every database the migration runs on. Run `pnpm db:reset`, `supabase test db` and `pnpm seed` locally before `supabase db push --remote`.
+

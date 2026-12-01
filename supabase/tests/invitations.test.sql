@@ -28,7 +28,7 @@ $$;
 -- Fixtures (as postgres, which bypasses RLS)
 --   sys       system admin
 --   pm        admin of P1
---   lead      admin of P1 and lead of team T
+--   lead      second admin of P1
 --   dev       member of P1
 --   stranger  no projects
 -- Two projects: P1 (pm, lead admin) and P2 (nobody but sys administers it).
@@ -51,12 +51,8 @@ insert into public.project_members (project_id, user_id, project_role) values
   ('31000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000003', 'admin'),
   ('31000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000004', 'member');
 
-insert into public.teams (id, name) values ('32000000-0000-0000-0000-000000000001', 'Invite team');
-insert into public.team_leads (team_id, user_id) values
-  ('32000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000003');
-
 -- ---------------------------------------------------------------------------
--- System admin: create with a role, projects and a team
+-- System admin: create with a role and projects
 -- ---------------------------------------------------------------------------
 reset role;
 do $$ begin perform test_helpers.login('30000000-0000-0000-0000-000000000001'); end $$;
@@ -67,19 +63,16 @@ select isnt(
     'Nina Newcomer',
     'system_admin',
     '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "admin"},
-      {"project_id": "31000000-0000-0000-0000-000000000002", "project_role": "member"}]'::jsonb,
-    '32000000-0000-0000-0000-000000000001',
-    '30000000-0000-0000-0000-000000000003'
+      {"project_id": "31000000-0000-0000-0000-000000000002", "project_role": "member"}]'::jsonb
   ),
   null::uuid,
-  'a system admin can invite someone with a global role, projects and a team'
+  'a system admin can invite someone with a global role and projects'
 );
 
 select isnt(
   public.create_invitation(
     'contractor@freelance.example', 'Casey Contractor', 'user',
-    '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-    null, null
+    '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb
   ),
   null::uuid,
   'a system admin can invite an address outside the company domains'
@@ -116,11 +109,9 @@ select ok(
     select 1 from public.invitations
     where email = 'newcomer@example.com'
       and global_role = 'system_admin'
-      and team_id = '32000000-0000-0000-0000-000000000001'
-      and lead_id = '30000000-0000-0000-0000-000000000003'
       and invited_by = '30000000-0000-0000-0000-000000000001'
   ),
-  'the global role, team, lead and inviter are stored'
+  'the global role and inviter are stored'
 );
 select ok(
   exists (
@@ -142,8 +133,7 @@ do $$ begin perform test_helpers.login('30000000-0000-0000-0000-000000000002'); 
 select isnt(
   public.create_invitation(
     'pm-invitee@standuphub.test', null, 'user',
-    '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-    null, null
+    '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb
   ),
   null::uuid,
   'a project admin can invite someone to their own project with the user role'
@@ -152,8 +142,7 @@ select isnt(
 select throws_ok(
   $$select public.create_invitation(
       'p2-invitee@standuphub.test', null, 'user',
-      '[{"project_id": "31000000-0000-0000-0000-000000000002", "project_role": "member"}]'::jsonb,
-      null, null)$$,
+      '[{"project_id": "31000000-0000-0000-0000-000000000002", "project_role": "member"}]'::jsonb)$$,
   '42501',
   'You do not have permission to invite to one of these projects.',
   'a project admin cannot invite to a project they do not administer'
@@ -162,8 +151,7 @@ select throws_ok(
 select throws_ok(
   $$select public.create_invitation(
       'pm-invitee2@standuphub.test', null, 'system_admin',
-      '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-      null, null)$$,
+      '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb)$$,
   '42501',
   'Only system administrators can grant the system admin role.',
   'a project admin cannot make someone a system admin'
@@ -172,8 +160,7 @@ select throws_ok(
 select throws_ok(
   $$select public.create_invitation(
       'pm-invitee@standuphub.test', null, 'user',
-      '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-      null, null)$$,
+      '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb)$$,
   '23505',
   'An invitation for this email is already pending',
   'a second pending invitation for the same address is refused'
@@ -189,8 +176,7 @@ reset role;
 select throws_ok(
   $$select public.create_invitation(
       'outsider@gmail.com', null, 'user',
-      '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-      null, null)$$,
+      '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb)$$,
   '42501', null,
   'a PM cannot invite an address outside the company domain (only system admins can)'
 );
@@ -206,27 +192,24 @@ do $$ begin perform test_helpers.login('30000000-0000-0000-0000-000000000004'); 
 select throws_ok(
   $$select public.create_invitation(
       'dev-invitee@standuphub.test', null, 'user',
-      '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-      null, null)$$,
+      '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb)$$,
   '42501',
   'You do not have permission to invite to one of these projects.',
   'a developer cannot invite anyone'
 );
 
 -- ---------------------------------------------------------------------------
--- Teams: only system admins and leads of the team may add people to it
+-- Projects only (migration 0011): no teams; system admins may invite with no project yet
 -- ---------------------------------------------------------------------------
 reset role;
 do $$ begin perform test_helpers.login('30000000-0000-0000-0000-000000000002'); end $$;
 
 select throws_ok(
   $$select public.create_invitation(
-      'team-refused@standuphub.test', null, 'user',
-      '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-      '32000000-0000-0000-0000-000000000001', null)$$,
-  '42501',
-  'Only system administrators or leads of that team can add people to it.',
-  'a project admin who does not lead the team cannot add people to it'
+      'no-project-by-pm@standuphub.test', null, 'user', '[]'::jsonb)$$,
+  '22023',
+  'Choose at least one project.',
+  'a project admin must invite onto at least one project'
 );
 
 reset role;
@@ -234,22 +217,20 @@ do $$ begin perform test_helpers.login('30000000-0000-0000-0000-000000000003'); 
 
 select isnt(
   public.create_invitation(
-    'team-invitee@standuphub.test', null, 'user',
-    '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-    '32000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000003'
+    'second-admin-invitee@standuphub.test', null, 'user',
+    '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb
   ),
   null::uuid,
-  'a team lead who administers the project can add people to their team'
+  'any admin of the project can invite people to it'
 );
 
-select throws_ok(
-  $$select public.create_invitation(
-      'lead-mismatch@standuphub.test', null, 'user',
-      '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-      '32000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000004')$$,
-  '23514',
-  'That lead is not a lead of the selected team.',
-  'the lead must be a lead of the selected team'
+reset role;
+do $$ begin perform test_helpers.login('30000000-0000-0000-0000-000000000001'); end $$;
+
+select isnt(
+  public.create_invitation('no-project@standuphub.test', 'Pat Noproject', 'user', '[]'::jsonb),
+  null::uuid,
+  'a system admin can invite someone who is not on a project yet'
 );
 
 -- ---------------------------------------------------------------------------
@@ -335,16 +316,14 @@ begin
     'test.existing',
     public.create_invitation(
       'dev@standuphub.test', 'Dev Developer', 'user',
-      '[{"project_id": "31000000-0000-0000-0000-000000000002", "project_role": "admin"}]'::jsonb,
-      null, null
+      '[{"project_id": "31000000-0000-0000-0000-000000000002", "project_role": "admin"}]'::jsonb
     )::text,
     true
   );
 end $$;
 do $$ begin perform public.create_invitation(
   'pm@standuphub.test', null, 'user',
-  '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-  null, null
+  '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb
 ); end $$;
 
 reset role;
@@ -378,12 +357,13 @@ select ok(
 );
 
 -- ---------------------------------------------------------------------------
--- Sign-up: the pending invitation is applied (profile, memberships, team, role, accepted)
+-- Sign-up: the pending invitation is applied (profile, memberships, role, accepted)
 -- ---------------------------------------------------------------------------
 do $$ begin perform set_config('request.jwt.claims', '', true); end $$;
 
 insert into auth.users (id, email, aud, role, instance_id) values
-  ('30000000-0000-0000-0000-000000000006', 'newcomer@example.com', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');
+  ('30000000-0000-0000-0000-000000000006', 'newcomer@example.com', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000'),
+  ('30000000-0000-0000-0000-000000000008', 'no-project@standuphub.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');
 
 select is(
   (select name from public.profiles where id = '30000000-0000-0000-0000-000000000006'),
@@ -409,12 +389,13 @@ select is(
 );
 select ok(
   exists (
-    select 1 from public.team_members
-    where team_id = '32000000-0000-0000-0000-000000000001'
-      and user_id = '30000000-0000-0000-0000-000000000006'
-      and lead_id = '30000000-0000-0000-0000-000000000003'
+    select 1 from public.invitations
+    where email = 'no-project@standuphub.test' and accepted_at is not null
+  )
+  and not exists (
+    select 1 from public.project_members where user_id = '30000000-0000-0000-0000-000000000008'
   ),
-  'sign-up adds the invited team membership with its lead'
+  'an invitation with no project is accepted at sign-up and adds no membership'
 );
 select ok(
   exists (
@@ -444,8 +425,7 @@ do $$
 begin
   perform public.create_invitation(
     'late@example.com', null, 'user',
-    '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-    null, null
+    '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb
   );
 end $$;
 
@@ -474,8 +454,7 @@ do $$ begin perform test_helpers.login('30000000-0000-0000-0000-000000000001'); 
 select isnt(
   public.create_invitation(
     'late@example.com', null, 'user',
-    '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb,
-    null, null
+    '[{"project_id": "31000000-0000-0000-0000-000000000001", "project_role": "member"}]'::jsonb
   ),
   null::uuid,
   'an expired invitation does not block a new one for the same address'

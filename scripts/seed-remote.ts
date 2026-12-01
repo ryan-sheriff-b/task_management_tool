@@ -2,7 +2,7 @@
 // Usage:  cp .env.seed-prod.example .env.seed-prod   (fill it in; it is git-ignored)
 //         pnpm seed:remote
 // Steps: checks the settings, shows the target project, asks you to type its project ref to
-// confirm, then runs scripts/seed.ts (PAY/RTL/SEC, Delivery team) and scripts/seed-rlj.ts
+// confirm, then runs scripts/seed.ts (PAY/RTL/SEC) and scripts/seed-rlj.ts
 // (RL x Jira Integration). Both are re-runnable. Never prints secret values.
 // Self-contained, erasable TypeScript only (Node strips the types).
 
@@ -41,7 +41,7 @@ async function main(): Promise<void> {
   console.log(`  project ref:        ${ref}`);
   console.log(`  sign-up domains:    ${domains.join(", ")} (+ standuphub.test for demo accounts; existing ones kept)`);
   console.log(`  owners (full view): ${owners.join(", ")} – each must have signed in on the site once`);
-  console.log("  adds:               PAY, RTL, SEC, Delivery team, RL x Jira Integration (RLJ), Integrations team,");
+  console.log("  adds:               PAY, RTL, SEC and RL x Jira Integration (RLJ) with members, items and history,");
   console.log("                      demo @standuphub.test people (they cannot sign in with Google)");
   console.log("  re-run behaviour:   RLJ data and the demo people's leave/updates are rebuilt each run\n");
 

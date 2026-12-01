@@ -19,8 +19,6 @@ export type InvitationListRow = InvitationTimes & {
 
 export type InvitePickers = {
   projects: { id: string; key: string; name: string }[];
-  /** Option value "teamId|leadId" ("teamId|" for a team with no lead), for the team select. */
-  teamOptions: { value: string; label: string }[];
 };
 
 export type InvitePreview = {
@@ -60,40 +58,12 @@ export async function listInvitations(): Promise<InvitationListRow[]> {
   }));
 }
 
-/** Projects and team/lead options for the system admin's invite form. */
+/** Projects for the system admin's invite form. */
 export async function listInvitePickers(): Promise<InvitePickers> {
   const supabase = await createClient();
-  const [projectsResult, teamsResult, leadsResult] = await Promise.all([
-    supabase.from("projects").select("id, key, name").order("name"),
-    supabase.from("teams").select("id, name").order("name"),
-    supabase.from("team_leads").select("team_id, user_id, profiles(name)"),
-  ]);
-  if (projectsResult.error) fail("projects", projectsResult.error.code);
-  if (teamsResult.error) fail("teams", teamsResult.error.code);
-  if (leadsResult.error) fail("team leads", leadsResult.error.code);
-
-  const leadsByTeam = new Map<string, { id: string; name: string }[]>();
-  for (const row of leadsResult.data ?? []) {
-    const list = leadsByTeam.get(row.team_id) ?? [];
-    list.push({ id: row.user_id, name: row.profiles?.name ?? "Unknown" });
-    leadsByTeam.set(row.team_id, list);
-  }
-
-  const teamOptions: InvitePickers["teamOptions"] = [];
-  for (const team of teamsResult.data ?? []) {
-    const leads = (leadsByTeam.get(team.id) ?? []).sort((a, b) => a.name.localeCompare(b.name));
-    if (leads.length === 0) {
-      teamOptions.push({ value: `${team.id}|`, label: `${team.name} – no lead` });
-    }
-    for (const lead of leads) {
-      teamOptions.push({ value: `${team.id}|${lead.id}`, label: `${team.name} – ${lead.name}` });
-    }
-  }
-
-  return {
-    projects: (projectsResult.data ?? []).map((p) => ({ id: p.id, key: p.key, name: p.name })),
-    teamOptions,
-  };
+  const { data, error } = await supabase.from("projects").select("id, key, name").order("name");
+  if (error) fail("projects", error.code);
+  return { projects: (data ?? []).map((p) => ({ id: p.id, key: p.key, name: p.name })) };
 }
 
 /**

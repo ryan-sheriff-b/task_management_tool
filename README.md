@@ -1,6 +1,6 @@
 # StandupHub
 
-Daily standup and task management for project teams: each person's bucket of work across
+Daily standup and task management, organised by project: each person's bucket of work across
 projects, availability (capacity vs load), blockers with ageing, a timed Standup Mode with a
 copyable summary, and a full item history. Spec: *Daily Standup & Task Management Dashboard –
 Requirements Specification v0.4*. Plan and requirement IDs: [`PHASE1_PLAN.md`](PHASE1_PLAN.md).
@@ -30,7 +30,7 @@ pnpm install
 supabase start            # local Postgres, Auth, Mailpit (http://127.0.0.1:54324)
 cp .env.example .env.local   # then fill in the values printed by `supabase status`
 pnpm db:reset             # re-applies all migrations
-pnpm seed                 # demo users, projects, team, allocations, leave, ~40 items, a blocker
+pnpm seed                 # demo users, projects, allocations, leave, ~40 items, a blocker
 pnpm dev                  # http://localhost:3000
 ```
 
@@ -68,11 +68,13 @@ spec 8.2 example this week (capacity 32 h, load 30 h, 94% Optimal).
 ```
 supabase/migrations/   0001 core schema · 0002 helpers · 0003 RLS core · 0004 setup RLS + audit
                        0005 items, history, blockers, updates, standups · 0006 availability RPC
+                       0007 sysadmin profile updates · 0008 invitations · 0009 service-role timestamps
+                       0010 multi-team standups (superseded) · 0011 remove teams (people by project)
 supabase/tests/        pgTAP suites
 src/lib/domain/        pure business maths + vitest (no DB access)
 src/lib/data/          server-only reads (user JWT → RLS)
 src/lib/validation/    zod schemas for every Server Action
-src/app/(app)/         screens: my-day, people/[id], teams/[id](/board, /standup/[sid]),
+src/app/(app)/         screens: my-day, board (Team Board), standup/[sid], blockers, people/[id],
                        projects/[id], admin; */actions.ts are the Server Actions
 src/components/        bucket, item panel (?item=<id>), availability bar, standup, shared UI
 ```

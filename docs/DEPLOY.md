@@ -45,7 +45,7 @@ needs **IT Security sign-off** before production.
 - [ ] `supabase test db` passes against a fresh `supabase db reset` locally.
 - [ ] Staging Google SSO works for a company account; a non-company account is refused (403).
 - [ ] A member cannot open another project's page (403) and sees none of its items.
-- [ ] Teammate view is read-only; an edit attempt changes nothing.
+- [ ] Another person's bucket is read-only unless you administer their project; an edit attempt changes nothing.
 - [ ] Response headers on staging include CSP, HSTS, X-Frame-Options DENY, Referrer-Policy,
       Permissions-Policy (`curl -sI https://<staging-domain>/login`).
 - [ ] No secrets in the browser bundle:

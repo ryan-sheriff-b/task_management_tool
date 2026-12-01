@@ -25,7 +25,7 @@ import { canEditItem, getViewer } from "@/lib/data/viewer";
 import { addDaysIso, todayIn, type IsoDate } from "@/lib/domain/dates";
 import { stageName } from "@/lib/domain/stages";
 import { isWorkingDay, minutesUntilTimeToday, standupCountdownLabel, workWeekOf } from "@/lib/domain/working-days";
-import { getMyTeam } from "./my-team";
+import { getMyStandup } from "./my-standup";
 
 // S1 My Day (FR-UPD-01/02/03, FR-ITEM-02, FR-BKT-01..04, FR-AVL-01/02, FR-BLK-01).
 // Layout: daily update on the left; week availability and the bucket on the right.
@@ -75,12 +75,12 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
   const hour = new TZDate(new Date(), viewer.timezone).getHours();
   const dayPart = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
 
-  const [items, updates, availability, nonProject, team, moves] = await Promise.all([
+  const [items, updates, availability, nonProject, standup, moves] = await Promise.all([
     listOpenItemsFor(viewer.userId),
     listDailyUpdates([viewer.userId], today),
     getAvailability([viewer.userId], today),
     listNonProjectTime(viewer.userId, week.from),
-    getMyTeam(viewer.userId),
+    getMyStandup(viewer.userId),
     listMyStageMovesSince(viewer.userId, startOfDayIso(previousDay, viewer.timezone)),
   ]);
   const mine = availability.get(viewer.userId);
@@ -95,16 +95,16 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
     listProjectLabels(visibleProjectIds),
   ]);
 
-  // "Standup at 10:00 IST (in 25 min)" in the team's time zone; left out when there is no team.
-  const countdown = team ? standupCountdownLabel(minutesUntilTimeToday(team.standupTime, team.timezone)) : null;
-  const tzShort = team
-    ? (new Intl.DateTimeFormat("en-IN", { timeZone: team.timezone, timeZoneName: "short" })
+  // "Standup at 10:00 IST (in 25 min)" from your first project; left out when you are on no project.
+  const countdown = standup ? standupCountdownLabel(minutesUntilTimeToday(standup.standupTime, standup.timezone)) : null;
+  const tzShort = standup
+    ? (new Intl.DateTimeFormat("en-IN", { timeZone: standup.timezone, timeZoneName: "short" })
         .formatToParts(new Date())
-        .find((p) => p.type === "timeZoneName")?.value ?? team.timezone)
+        .find((p) => p.type === "timeZoneName")?.value ?? standup.timezone)
     : "";
   const eyebrow = [
     format(parseISO(today), "EEEE, d MMM yyyy"),
-    team ? `Standup at ${team.standupTime} ${tzShort}${countdown ? ` (${countdown})` : ""}` : null,
+    standup ? `Standup at ${standup.standupTime} ${tzShort}${countdown ? ` (${countdown})` : ""}` : null,
   ]
     .filter(Boolean)
     .join(" · ");

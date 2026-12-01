@@ -89,7 +89,7 @@ export function InvitationsTable({
               <DataTableCell>{row.invitedByName}</DataTableCell>
               <DataTableCell>
                 {row.projects.length === 0 ? (
-                  <span className="text-xs text-ink-3">None</span>
+                  <span className="text-xs text-ink-3">No project yet</span>
                 ) : (
                   <span className="flex flex-wrap gap-1.5">
                     {row.projects.map((project) => (
@@ -128,7 +128,7 @@ export function InvitationsTable({
                     </ActionForm>
                   </div>
                 ) : (
-                  <span className="text-xs text-ink-3">None</span>
+                  <span className="text-xs text-ink-3">No project yet</span>
                 )}
               </DataTableCell>
             </DataTableRow>

@@ -3,8 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { DataError } from "@/lib/data/projects";
 import { listProfileNames } from "@/lib/data/items";
 
-// Global blockers overview (FR-BLK-02): every blocker the caller may see, across all teams and
-// projects. RLS limits rows to items in projects the caller is a member of (system admins: all).
+// Global blockers overview (FR-BLK-02): every blocker the caller may see, across all projects. RLS limits rows to items in projects the caller is a member of (system admins: all).
 
 export type BlockerRow = {
   id: string;
@@ -17,8 +16,6 @@ export type BlockerRow = {
   projectName: string;
   assigneeId: string | null;
   assigneeName: string | null;
-  /** Teams the assignee belongs to (only teams visible to the caller). */
-  teams: { id: string; name: string }[];
   raisedBy: string | null;
   raisedByName: string | null;
   ownerId: string | null;
@@ -66,7 +63,7 @@ function fail(context: string, code: string | undefined): never {
 
 /**
  * Open blockers (oldest first), or blockers resolved since `resolvedSinceIso` (newest first).
- * Adds assignee names and the assignee's teams.
+ * Adds assignee names.
  */
 export async function listAllBlockers(options: { resolvedSinceIso?: string } = {}): Promise<BlockerRow[]> {
   const supabase = await createClient();
@@ -78,7 +75,7 @@ export async function listAllBlockers(options: { resolvedSinceIso?: string } = {
   const rows = (data ?? []) as unknown as Raw[];
 
   const assigneeIds = [...new Set(rows.map((r) => r.work_items?.assignee_id).filter((v): v is string => Boolean(v)))];
-  const [names, teamsByUser] = await Promise.all([listProfileNames(assigneeIds), teamsOf(assigneeIds)]);
+  const names = await listProfileNames(assigneeIds);
 
   return rows.map((r) => {
     const assigneeId = r.work_items?.assignee_id ?? null;
@@ -93,7 +90,6 @@ export async function listAllBlockers(options: { resolvedSinceIso?: string } = {
       projectName: r.work_items?.projects?.name ?? "",
       assigneeId,
       assigneeName: assigneeId ? (names.get(assigneeId) ?? null) : null,
-      teams: assigneeId ? (teamsByUser.get(assigneeId) ?? []) : [],
       raisedBy: r.raised_by,
       raisedByName: r.raiser?.name ?? null,
       ownerId: r.owner_id,
@@ -105,20 +101,4 @@ export async function listAllBlockers(options: { resolvedSinceIso?: string } = {
       note: r.note,
     };
   });
-}
-
-async function teamsOf(userIds: string[]): Promise<Map<string, { id: string; name: string }[]>> {
-  const result = new Map<string, { id: string; name: string }[]>();
-  if (userIds.length === 0) return result;
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("team_members").select("user_id, team_id, teams(name)").in("user_id", userIds);
-  if (error) fail("teams", error.code);
-  for (const row of data ?? []) {
-    const name = (row.teams as { name: string } | null)?.name;
-    if (!name) continue;
-    const list = result.get(row.user_id) ?? [];
-    list.push({ id: row.team_id, name });
-    result.set(row.user_id, list);
-  }
-  return result;
 }

@@ -1,8 +1,8 @@
 "use server";
 
-// Invite people by email (migration 20261130000008). The RPCs decide who may invite whom; this
+// Invite people by email (migrations 0008 and 0011). The RPCs decide who may invite whom; this
 // file validates the input, calls the RPC with the user's session and maps the outcome to text.
-// Used by the admin page (any project, team and role) and the project screen (one project, no team).
+// Used by the admin page (any projects or none, and role) and the project screen (one project).
 
 import { getShareableOrigin } from "@/lib/site-url";
 import { revalidatePath } from "next/cache";
@@ -10,7 +10,7 @@ import { getSessionUser } from "@/lib/auth/guards";
 import { dbFailure, type ActionResult } from "@/lib/actions/result";
 import { inviteUrl, type InviteOutcome } from "@/lib/domain/invitations";
 import { createClient } from "@/lib/supabase/server";
-import { createInvitationSchema, splitTeamLead } from "@/lib/validation/invitations";
+import { createInvitationSchema } from "@/lib/validation/invitations";
 import { firstIssue, formFields, idSchema } from "@/lib/validation/setup";
 
 export type InviteActionResult = { ok: true; invite: InviteOutcome } | { ok: false; error: string } | null;
@@ -27,8 +27,7 @@ const SAFE_DB_MESSAGES = new Set([
   "You do not have permission to invite to one of these projects.",
   "Only system administrators can grant the system admin role.",
   "Only system administrators can invite addresses outside the company domain.",
-  "Only system administrators or leads of that team can add people to it.",
-  "That lead is not a lead of the selected team.",
+  "Projects must be a list.",
   "One of the selected projects no longer exists.",
   "That invitation was not found, or you do not have permission to revoke it.",
   "Only pending invitations can be revoked.",
@@ -57,14 +56,11 @@ export async function createInvitation(
 
   const fields = formFields(formData);
   const projectIds = formData.getAll("projectId").filter((value): value is string => typeof value === "string");
-  const { teamId, leadId } = splitTeamLead(fields.teamLead);
 
   const parsed = createInvitationSchema.safeParse({
     email: fields.email,
     name: fields.name,
     globalRole: fields.globalRole,
-    teamId,
-    leadId,
     projects: projectIds.map((projectId) => ({
       projectId,
       role: fields[`projectRole-${projectId}`] ?? "member",
@@ -78,11 +74,8 @@ export async function createInvitation(
     p_email: input.email,
     p_name: input.name ?? "",
     p_global_role: input.globalRole,
+    // Empty for "no project yet" (system admins only; the RPC refuses it for project admins).
     p_projects: input.projects.map((p) => ({ project_id: p.projectId, project_role: p.role })),
-    // The generated RPC types show nullable arguments as plain strings. null is sent at runtime
-    // (PostgREST needs every argument present), and the SQL accepts it.
-    p_team_id: input.teamId as string,
-    p_lead_id: input.leadId as string,
   });
   if (error || !invitationId) return invitationFailure("createInvitation", error);
 

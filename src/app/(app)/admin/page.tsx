@@ -19,7 +19,8 @@ import { createClient } from "@/lib/supabase/server";
 import { setGlobalRole } from "./actions";
 import { SubmitButton } from "@/components/submit-button";
 
-// Admin (FR-TEAM-01 users and roles, NFR-06 audit log). Teams are managed under /teams.
+// Admin (FR-TEAM-01 users and roles, NFR-06 audit log). People are organised by project: invite
+// them here, then assign projects (Projects → Members) and tasks; the Team Board shows everyone.
 // RLS: system admins see every profile; audit_log is readable by system admins only.
 
 const AUDIT_LIMIT = 50;
@@ -65,13 +66,16 @@ export default async function AdminPage() {
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Panel title="Teams & leads" subtitle="Create teams, assign leads and members, and set standup times.">
+        <Panel
+          title="Projects & people"
+          subtitle="Assign people to projects (Members tab), set each project's standup time, and see everyone on the Team Board."
+        >
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/teams" className={buttonVariants({ variant: "outline" })}>
-              Open Teams
-            </Link>
             <Link href="/projects" className={buttonVariants({ variant: "outline" })}>
               Open Projects
+            </Link>
+            <Link href="/board" className={buttonVariants({ variant: "outline" })}>
+              Open Team Board
             </Link>
           </div>
         </Panel>
@@ -86,14 +90,13 @@ export default async function AdminPage() {
 
       <Panel
         title="Invite people"
-        subtitle="Invite someone by email before they have signed in. They sign in with Google, and their projects and team are ready."
+        subtitle="Invite someone by email before they have signed in. They sign in with Google, and their projects are ready. Leave projects empty to assign them later."
       >
         <InviteForm
           variant="admin"
           inviterName={profile.name}
           timeZone={profile.timezone}
           projects={pickers.projects}
-          teamOptions={pickers.teamOptions}
         />
       </Panel>
 

@@ -15,7 +15,6 @@ type InviteFormProps =
       inviterName: string;
       timeZone: string;
       projects: { id: string; key: string; name: string }[];
-      teamOptions: { value: string; label: string }[];
     }
   | {
       variant: "project";
@@ -32,8 +31,9 @@ const PROJECT_ROLE_OPTIONS = (
 );
 
 /**
- * Invite by email. The admin variant picks any number of projects (each with a role) and an
- * optional team and lead. The project variant invites to one project only, with the role set there.
+ * Invite by email. The admin variant picks any number of projects (each with a role), or none: the
+ * person then shows under "Not on a project" on the Team Board until assigned. The project variant
+ * invites to one project only, with the role set there.
  */
 export function InviteForm(props: InviteFormProps) {
   const [state, formAction, pending] = useActionState<InviteActionResult, FormData>(createInvitation, null);
@@ -86,7 +86,8 @@ export function InviteForm(props: InviteFormProps) {
               </div>
 
               <fieldset className="flex flex-col gap-2.5">
-                <legend className="label-caps mb-1.5">Projects</legend>
+                <legend className="label-caps mb-1.5">Projects (optional)</legend>
+                <p className="text-xs text-ink-3">Leave all unticked to invite without a project; assign one later.</p>
                 {props.projects.length === 0 ? (
                   <p className="text-xs text-ink-3">There are no projects yet. Create one first.</p>
                 ) : null}
@@ -114,17 +115,7 @@ export function InviteForm(props: InviteFormProps) {
                 ))}
               </fieldset>
 
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-                <Field label="Team and lead (optional)">
-                  <NativeSelect name="teamLead" defaultValue="">
-                    <option value="">No team</option>
-                    {props.teamOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
+              <div className="flex justify-end">
                 <SubmitButton className="w-full sm:w-auto">
                   {pending ? "Sending…" : "Send invitation"}
                 </SubmitButton>
