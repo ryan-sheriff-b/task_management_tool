@@ -59,13 +59,6 @@ export function resolveWeek(weekRaw: string | undefined, today: IsoDate) {
   return { week, currentWeek, isCurrentWeek: week.from === currentWeek.from };
 }
 
-/** Four past weeks, this week and two next weeks (plus the selected one if outside). */
-export function weekOptionsFor(currentMonday: IsoDate, selectedMonday: IsoDate): IsoDate[] {
-  const options = Array.from({ length: 7 }, (_, k) => addDaysIso(currentMonday, (k - 4) * 7));
-  if (!options.includes(selectedMonday)) options.push(selectedMonday);
-  return options.sort();
-}
-
 export function weekText(monday: IsoDate): string {
   const friday = workWeekOf(monday).to;
   return `${format(parseISO(monday), "d MMM")} – ${format(parseISO(friday), "d MMM")}`;
@@ -119,6 +112,7 @@ export async function BoardView({
   emptyLabel,
 }: BoardViewProps) {
   const memberIds = members.map((m) => m.userId);
+  const weekWord = workWeekOf(today).from === week.from ? "this week" : `in ${weekText(week.from)}`;
   const [updates, availability, items, capPct, viewer] = await Promise.all([
     listDailyUpdates(memberIds, today),
     getAvailability(memberIds, today, week),
@@ -235,7 +229,7 @@ export async function BoardView({
                 {BAND_LABEL[teamBand]} · {formatHours(teamLoad)} of {formatHours(teamCapacity)} h
               </span>
             ) : (
-              "No capacity this week"
+              `No capacity ${weekWord}`
             )
           }
         />
@@ -270,7 +264,7 @@ export async function BoardView({
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="flex min-w-0 flex-col gap-6">
           <Panel
-            title="Members · sorted by free hours this week"
+            title={`Members · sorted by free hours ${weekWord}`}
             actions={<span className="text-xs text-ink-3">{`Full bar = capacity · line = ${roundPct(capPct)}% planned limit`}</span>}
             padded={false}
           >
@@ -339,7 +333,7 @@ export async function BoardView({
                                 <span className="text-xs text-ink-2">{m.projects.map((pr) => pr.key).join(" · ")}</span>
                               ) : null}
                               <span className="text-xs text-ink-3">
-                                {m.projects.length === 0 ? "Not on a project" : allocation || "Nothing planned this week"}
+                                {m.projects.length === 0 ? "Not on a project" : allocation || `Nothing planned ${weekWord}`}
                               </span>
                             </span>
                           </span>

@@ -22,12 +22,11 @@ import { getViewer, type Viewer } from "@/lib/data/viewer";
 import { todayIn } from "@/lib/domain/dates";
 import { createClient } from "@/lib/supabase/server";
 import { startStandup } from "../standup/actions";
+import { WeekNavigator } from "./week-navigator";
 import {
   BoardView,
   resolveWeek,
   tzShortName,
-  weekOptionsFor,
-  weekText,
   type BoardMember,
   type BoardSession,
 } from "./board-view";
@@ -167,7 +166,6 @@ async function Board({
   const timezone = selected?.timezone ?? viewer.timezone;
   const today = todayIn(timezone);
   const { week, currentWeek, isCurrentWeek } = resolveWeek(weekRaw, today);
-  const weekOptions = weekOptionsFor(currentWeek.from, week.from);
 
   const linkParams: Record<string, string> = {};
   if (filter) linkParams.project = filter;
@@ -219,23 +217,20 @@ async function Board({
             ))}
           </AutoSubmitSelect>
         </label>
-        <label className="flex w-full items-center gap-2 text-[13px] text-ink-3 sm:w-auto">
-          Week
-          <AutoSubmitSelect name="week" defaultValue={week.from} className="h-9 min-w-0 flex-1 sm:w-44 sm:flex-none">
-            {weekOptions.map((monday) => (
-              <option key={monday} value={monday}>
-                {weekText(monday)}
-                {monday === currentWeek.from ? " (this week)" : ""}
-              </option>
-            ))}
-          </AutoSubmitSelect>
-        </label>
+        {isCurrentWeek ? null : <input type="hidden" name="week" value={week.from} />}
         <noscript>
           <Button type="submit" variant="outline" size="sm">
             Apply
           </Button>
         </noscript>
       </form>
+      <WeekNavigator
+        basePath="/board"
+        params={filter ? { project: filter } : {}}
+        weekFrom={week.from}
+        weekTo={week.to}
+        currentMonday={currentWeek.from}
+      />
       {startTarget ? (
         <ActionForm action={startStandup} label={startTarget.label} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="projectId" value={startTarget.projectId} />
