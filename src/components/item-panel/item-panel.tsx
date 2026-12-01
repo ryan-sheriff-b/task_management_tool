@@ -37,6 +37,7 @@ import {
   resolveBlocker,
 } from "@/app/(app)/items/actions";
 import { ItemSheet, ItemSheetSkeleton } from "./item-sheet";
+import { cn } from "@/lib/utils";
 import { SubmitButton } from "@/components/submit-button";
 
 // Item panel (FR-HIST-01/02/04, FR-BLK-01/02): opened with `?item=<id>` on any page.
@@ -359,7 +360,7 @@ function StageStrip({ segments }: { segments: StageSegment[] }) {
                     <StageBadge stage={segment.stage} />
                   )}
                   {segment.current ? (
-                    <span className="rounded-full bg-focus/12 px-2 py-0.5 text-[11px] font-medium text-focus">Current</span>
+                    <Tag tone="info" dot>Current</Tag>
                   ) : null}
                 </span>
                 <span className="num text-xs text-ink-2">
@@ -369,9 +370,9 @@ function StageStrip({ segments }: { segments: StageSegment[] }) {
                   ) : null}
                 </span>
               </div>
-              <div aria-hidden="true" className="h-1 w-full overflow-hidden rounded-full bg-track">
+              <div aria-hidden="true" className={cn("h-1 w-full overflow-hidden rounded-full bg-track", `tone-phase-${Math.min(Math.max(segment.stage, 1), 7)}`)}>
                 <div
-                  className={segment.current ? "h-full rounded-full bg-focus" : "h-full rounded-full bg-ink-3/60"}
+                  className={segment.current ? "h-full rounded-full bg-(--tone)" : "h-full rounded-full bg-(--tone) opacity-55"}
                   style={{ width: `${segment.workingDays === 0 ? 2 : (segment.workingDays / longest) * 100}%` }}
                 />
               </div>

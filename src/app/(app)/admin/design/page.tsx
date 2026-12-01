@@ -79,7 +79,7 @@ export default async function DesignSystemPage() {
         />
       </section>
 
-      <Panel title="Pills" subtitle="Tinted status pills. The tone tints the icon and background; the text stays ink.">
+      <Panel title="Pills" subtitle="24px status pills: soft tinted surface, hairline tone border, a leading dot (or icon) and tone-tinted text mixed toward ink so it stays readable.">
         <div className="flex flex-wrap items-center gap-2.5">
           {TONES.map(({ tone, name }) => (
             <Pill key={tone} tone={tone}>
@@ -97,7 +97,7 @@ export default async function DesignSystemPage() {
       </Panel>
 
       <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Panel title="Tags" subtitle="Smaller tinted labels for flags, phases and statuses.">
+        <Panel title="Tags" subtitle="20px labels with a 6px radius for flags and inline metadata. Same surface as pills; add a dot or icon when it helps scanning.">
           <div className="flex flex-wrap items-center gap-2">
             {TONES.map(({ tone, name }) => (
               <Tag key={tone} tone={tone}>
@@ -109,10 +109,13 @@ export default async function DesignSystemPage() {
             </Tag>
             <Tag tone="warning">Stale</Tag>
             <Tag tone="muted">No estimate</Tag>
+            <Tag tone="info" dot>
+              Current
+            </Tag>
           </div>
         </Panel>
 
-        <Panel title="Chips and dots" subtitle="Chips are neutral identifiers; dots are decorative and always paired with text.">
+        <Panel title="Chips and dots" subtitle="Chips are neutral identifiers (keys, projects) with a crisp card surface; dots carry a soft halo and are always paired with text.">
           <div className="flex flex-wrap items-center gap-2">
             <Chip className="font-mono">PAY</Chip>
             <Chip className="font-mono">RTL</Chip>
@@ -192,7 +195,7 @@ export default async function DesignSystemPage() {
       </Panel>
 
       <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Panel title="Phase and status badges" subtitle="The seven phases, then the status inside a phase. Tone follows the value; the text carries the meaning.">
+        <Panel title="Phase and status badges" subtitle="Each phase has its own hue and a numbered token; statuses use a glyph: dashed ring = To do, half ring = In progress, check = Done. The text always carries the meaning.">
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               {STAGES.map((s) => (
@@ -203,6 +206,13 @@ export default async function DesignSystemPage() {
               {(Object.keys(STATUS_META) as (keyof typeof STATUS_META)[]).map((status) => (
                 <StatusBadge key={status} status={status} />
               ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
+              <Chip className="font-mono text-[11px]">PAY-42</Chip>
+              Checkout retries
+              <StageBadge stage={4} />
+              <StatusBadge status="in_progress" />
+              <Tag tone="warning">Stale</Tag>
             </div>
           </div>
         </Panel>

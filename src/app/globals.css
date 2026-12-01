@@ -109,6 +109,14 @@
   --cat-6: #008300;
   --cat-7: #6250d6;
   --cat-8: #e34948;
+  /* Phase hues (1 Backlog … 7 UAT): distinct, always shown with the phase name. */
+  --phase-1: #6b6b73;
+  --phase-2: #7b5cd6;
+  --phase-3: #cc4a86;
+  --phase-4: #2a78d6;
+  --phase-5: #0b8a9a;
+  --phase-6: #c27a00;
+  --phase-7: #158a3c;
 
   /* shadcn semantic mapping */
   --background: var(--page);
@@ -176,6 +184,13 @@
   --cat-6: #008300;
   --cat-7: #9085e9;
   --cat-8: #e66767;
+  --phase-1: #a1a1aa;
+  --phase-2: #a08cf2;
+  --phase-3: #ea7fb0;
+  --phase-4: #5a9ff0;
+  --phase-5: #34c0cf;
+  --phase-6: #f3b740;
+  --phase-7: #3fcb6e;
 
   --card: #141416;
   --popover: #18181b;
@@ -263,8 +278,40 @@
 @utility tone-info { --tone: var(--focus); }
 @utility tone-muted { --tone: var(--ink-3); }
 @utility tone-neutral { --tone: var(--ink-2); }
+@utility tone-phase-1 { --tone: var(--phase-1); }
+@utility tone-phase-2 { --tone: var(--phase-2); }
+@utility tone-phase-3 { --tone: var(--phase-3); }
+@utility tone-phase-4 { --tone: var(--phase-4); }
+@utility tone-phase-5 { --tone: var(--phase-5); }
+@utility tone-phase-6 { --tone: var(--phase-6); }
+@utility tone-phase-7 { --tone: var(--phase-7); }
 @utility tint {
   background: color-mix(in srgb, var(--tone, var(--ink-3)) 12%, transparent);
+}
+/* Premium badge surface: soft vertical tint, hairline tone border, top highlight. */
+@utility badge-surface {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--tone, var(--ink-3)) 14%, transparent),
+    color-mix(in srgb, var(--tone, var(--ink-3)) 8%, transparent)
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tone, var(--ink-3)) 26%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 35%, transparent);
+}
+.dark .badge-surface {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--tone, var(--ink-3)) 20%, transparent),
+    color-mix(in srgb, var(--tone, var(--ink-3)) 11%, transparent)
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tone, var(--ink-3)) 34%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
+}
+/* Tone-tinted text that stays readable: the tone mixed toward ink (AA on the badge surface). */
+@utility tone-text {
+  color: color-mix(in oklab, var(--tone, var(--ink-3)) 58%, var(--ink));
 }
 
 /* Top navigation progress bar: grows towards 90% while the next page loads (reduced motion: shown static). */
