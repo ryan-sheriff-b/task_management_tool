@@ -275,7 +275,7 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
                         </span>
                       </DataTableCell>
                       <DataTableCell className="max-w-[260px] whitespace-normal align-top">
-                        <Link href={itemHref(b.workItemId)} scroll={false} className="font-medium text-accent underline-offset-4 hover:underline">
+                        <Link href={itemHref(b.workItemId)} scroll={false} className="font-medium text-focus underline-offset-4 hover:underline">
                           {b.itemKey}
                         </Link>{" "}
                         <span className="text-ink">{b.itemTitle}</span>
@@ -307,7 +307,7 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
                   .sort((a, b) => b[1].oldest - a[1].oldest || b[1].count - a[1].count)
                   .map(([id, t]) => (
                     <li key={id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                      <Link href={projectHref(id)} className="text-accent underline-offset-4 hover:underline">
+                      <Link href={projectHref(id)} className="text-focus underline-offset-4 hover:underline">
                         {t.name}
                       </Link>
                       <span className="text-right text-xs">
