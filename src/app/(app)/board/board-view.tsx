@@ -207,8 +207,9 @@ export async function BoardView({
     <div className="flex flex-col gap-6">
       <PageHeader eyebrow={eyebrow} title={title} actions={headerActions} />
 
-      <section aria-label="Key metrics" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-5">
+      <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <StatTile
+          compact
           label="Updates submitted"
           value={posted.length}
           unit={`of ${expected.length}`}
@@ -222,6 +223,7 @@ export async function BoardView({
           }
         />
         <StatTile
+          compact
           label="Team utilisation"
           value={teamPct === null ? "–" : `${roundPct(teamPct)}%`}
           meta={
@@ -235,6 +237,7 @@ export async function BoardView({
           }
         />
         <StatTile
+          compact
           label="Open blockers"
           value={blockers.length}
           meta={
@@ -245,8 +248,9 @@ export async function BoardView({
             )
           }
         />
-        <StatTile label="Stale items" value={staleItems.length} meta={`Same phase > ${staleLimit} working days`} />
+        <StatTile compact label="Stale items" value={staleItems.length} meta={`Same phase > ${staleLimit} working days`} />
         <StatTile
+          compact
           label="Overdue items"
           value={overdueItems.length}
           meta={
@@ -264,7 +268,7 @@ export async function BoardView({
         <div className="flex min-w-0 flex-col gap-6">
           <Panel
             title="Members · sorted by free hours this week"
-            actions={<span className="text-xs text-ink-3">Bar = load vs capacity · line = 100%</span>}
+            actions={<span className="text-xs text-ink-3">Full bar = capacity · line = 80% planned limit</span>}
             padded={false}
           >
             {sorted.length === 0 ? (

@@ -13,11 +13,34 @@ type StatTileProps = {
   /** Tinted note. The tone colours the icon only; the text stays ink. */
   note?: { tone: Tone; icon?: ReactNode; text: ReactNode }
   meter?: { value: number; tone?: Tone }
+  /** Dense variant for a row of count tiles: smaller padding and value, one-line meta. */
+  compact?: boolean
   className?: string
 }
 
 /** KPI tile: label-caps header, 34px tabular value, optional meter, and a foot pinned to the bottom. */
-export function StatTile({ label, icon, value, unit, meta, note, meter, className }: StatTileProps) {
+export function StatTile({ label, icon, value, unit, meta, note, meter, compact = false, className }: StatTileProps) {
+  if (compact) {
+    return (
+      <article aria-label={label} className={cn("surface surface-hover flex min-w-0 flex-col gap-1 px-4 py-3.5", className)}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="label-caps truncate text-[11px]">{label}</span>
+          {icon ? (
+            <span aria-hidden="true" className="inline-flex text-ink-3 [&>svg]:size-3.5">
+              {icon}
+            </span>
+          ) : null}
+        </div>
+        <p className="num flex items-baseline gap-1 text-2xl leading-tight font-semibold tracking-[-0.02em] text-ink">
+          <span>{value}</span>
+          {unit ? <span className="text-xs font-medium tracking-normal text-ink-3">{unit}</span> : null}
+        </p>
+        {meter ? <Meter value={meter.value} tone={meter.tone} label={label} /> : null}
+        {meta ? <p className="truncate text-xs text-ink-3">{meta}</p> : null}
+      </article>
+    )
+  }
+
   return (
     <article
       aria-label={label}
