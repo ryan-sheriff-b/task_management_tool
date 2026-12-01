@@ -7,16 +7,15 @@ import { ActionForm } from "@/components/action-form";
 import { formatDue } from "@/components/bucket/bucket-list";
 import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
 import { STATUS_LABEL, STATUS_TONE } from "@/components/my-day/update-form";
-import { AvailabilityBar, formatHours, toneForBand } from "@/components/dash/availability-bar";
+import { formatHours } from "@/components/dash/availability-bar";
 import { Avatar } from "@/components/dash/avatar";
 import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
 import { Pill, Tag } from "@/components/dash/pill";
-import { Segmented, type SegmentedItem } from "@/components/dash/segmented";
 import { StatTile } from "@/components/dash/stat-tile";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { getAvailability } from "@/lib/data/availability";
 import { listDailyUpdates, listOpenBlockersForItems, listOpenItemsForUsers } from "@/lib/data/items";
 import { DataError } from "@/lib/data/projects";
@@ -29,6 +28,8 @@ import { blockerAgeDays, daysInStage, flagsFor } from "@/lib/domain/flags";
 import { stageName } from "@/lib/domain/stages";
 import { workWeekOf } from "@/lib/domain/working-days";
 import { NativeSelect } from "@/components/native-select";
+import { AutoSubmitSelect } from "@/components/auto-submit-select";
+import { BAND_TEXT, HeaderPopover, MemberBar } from "./board-parts";
 import { startStandup } from "../standup/actions";
 import { SubmitButton } from "@/components/submit-button";
 
@@ -60,12 +61,14 @@ export default async function TeamBoardPage({
   const weekRaw = first(sp.week);
   // Any valid date snaps to the Monday of its week; anything else means "this week".
   const weekStart = weekRaw && isIsoDate(weekRaw) ? workWeekOf(weekRaw).from : null;
+  const itemParsed = z.uuid().safeParse(first(sp.item));
+  const openItem = itemParsed.success ? itemParsed.data : null;
 
   // Load inside try (DataError → friendly message); build JSX outside it.
   let board: React.ReactNode;
   let failure: string | null = null;
   try {
-    board = await Board({ teamId: parsedId.data, leadFilter, weekStart });
+    board = await Board({ teamId: parsedId.data, leadFilter, weekStart, openItem });
   } catch (error) {
     if (!(error instanceof DataError)) throw error;
     failure = error.message;
@@ -88,10 +91,12 @@ async function Board({
   teamId,
   leadFilter,
   weekStart,
+  openItem,
 }: {
   teamId: string;
   leadFilter: string | null;
   weekStart: IsoDate | null;
+  openItem: string | null;
 }) {
   const [viewer, team] = await Promise.all([getViewer(), getTeam(teamId)]);
   if (!team) forbidden();
@@ -184,42 +189,82 @@ async function Board({
   const teamBand = teamPct === null ? null : bandOf(teamPct);
   const blockersOverDay = blockers.filter((b) => blockerAgeDays(b.raisedAt, today, team.timezone) >= 1).length;
 
-  const leadItems: SegmentedItem[] = [
-    { key: "all", label: "All leads", href: `${boardPath}${query({ lead: null })}`, active: !leadFilter },
-    ...leads.map((l) => ({
-      key: l.userId,
-      label: l.name,
-      href: `${boardPath}${query({ lead: l.userId })}`,
-      active: leadFilter === l.userId,
-    })),
-  ];
-  const weekItems: SegmentedItem[] = [
-    { key: "prev", label: "← Previous", href: `${boardPath}${query({ week: addDaysIso(week.from, -7) })}`, active: false },
-    { key: "this", label: "This week", href: `${boardPath}${query({ week: null })}`, active: isCurrentWeek },
-    { key: "next", label: "Next →", href: `${boardPath}${query({ week: addDaysIso(week.from, 7) })}`, active: false },
-  ];
-  const weekLabel = `${format(parseISO(week.from), "d MMM")} – ${format(parseISO(week.to), "d MMM")}`;
+  // Header filters: one GET form, applied on change (AutoSubmitSelect) or with Apply without JS.
+  const memberCount = (leadId: string | null) =>
+    leadId ? allMembers.filter((m) => m.leadId === leadId).length : allMembers.length;
+  const weekOptions = Array.from({ length: 7 }, (_, k) => addDaysIso(currentWeek.from, (k - 4) * 7));
+  if (!weekOptions.includes(week.from)) weekOptions.push(week.from);
+  weekOptions.sort();
+  const weekText = (monday: IsoDate) => {
+    const friday = workWeekOf(monday).to;
+    return `${format(parseISO(monday), "d MMM")} – ${format(parseISO(friday), "d MMM")}`;
+  };
+  const tzShort =
+    new Intl.DateTimeFormat("en-IN", { timeZone: team.timezone, timeZoneName: "short" })
+      .formatToParts(new Date())
+      .find((p) => p.type === "timeZoneName")?.value ?? team.timezone;
+
+  // Stale threshold for the tile text (projects can differ; show the smallest).
+  const staleLimit = items.length > 0 ? Math.min(...items.map((i) => i.staleDays)) : 3;
+  const firstName = (name: string | null | undefined) => (name ?? "").split(" ")[0] || "Unassigned";
+
+  // "On leave until 2 Dec": last day of the full-day leave run that includes today.
+  const leaveUntil = (userId: string): IsoDate | null => {
+    const days = new Set(
+      (availability.get(userId)?.input.leave ?? []).filter((l) => l.portion >= 1).map((l) => l.date),
+    );
+    if (!days.has(today)) return null;
+    let last = today;
+    for (let d = addDaysIso(today, 1); d <= addDaysIso(today, 21); d = addDaysIso(d, 1)) {
+      const weekend = [0, 6].includes(parseISO(d).getDay());
+      if (days.has(d)) last = d;
+      else if (!weekend) break;
+    }
+    return last;
+  };
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        eyebrow={`${format(parseISO(today), "EEEE d MMMM yyyy")} · Standup ${team.standupTime} (${team.timezone}) · ${team.timeboxMin} min`}
-        title={`${team.name} – Team Board`}
-        subtitle={`Week of ${weekLabel}${isCurrentWeek ? "" : " (not the current week)"}`}
+        eyebrow={`${format(parseISO(today), "EEEE, d MMM yyyy")} · Standup ${team.standupTime} ${tzShort} · ${team.timeboxMin} min`}
+        title={team.name}
         actions={
           <>
-            <Segmented label="Lead filter" items={leadItems} />
-            <Segmented label={`Week: ${weekLabel}`} items={weekItems} />
-            <Link href={`/teams/${teamId}`} className={buttonVariants({ variant: "ghost" })}>
-              Team settings
-            </Link>
+            <form method="get" action={boardPath} aria-label="Board filters" className="flex flex-wrap items-center gap-2">
+              {openItem ? <input type="hidden" name="item" value={openItem} /> : null}
+              <label className="flex items-center gap-2 text-[13px] text-ink-3">
+                Lead
+                <AutoSubmitSelect name="lead" defaultValue={leadFilter ?? ""} className="h-9 w-56">
+                  <option value="">All leads · {memberCount(null)} members</option>
+                  {leads.map((l) => (
+                    <option key={l.userId} value={l.userId}>
+                      {l.name} · {memberCount(l.userId)} member{memberCount(l.userId) === 1 ? "" : "s"}
+                    </option>
+                  ))}
+                </AutoSubmitSelect>
+              </label>
+              <label className="flex items-center gap-2 text-[13px] text-ink-3">
+                Week
+                <AutoSubmitSelect name="week" defaultValue={week.from} className="h-9 w-44">
+                  {weekOptions.map((monday) => (
+                    <option key={monday} value={monday}>
+                      {weekText(monday)}
+                      {monday === currentWeek.from ? " (this week)" : ""}
+                    </option>
+                  ))}
+                </AutoSubmitSelect>
+              </label>
+              <noscript>
+                <Button type="submit" variant="outline" size="sm">
+                  Apply
+                </Button>
+              </noscript>
+            </form>
             {canStart ? (
               <ActionForm action={startStandup} label="Start standup" className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="teamId" value={teamId} />
                 <input type="hidden" name="leadId" value={leadFilter ?? ""} />
-                <SubmitButton size="lg">
-                  Start standup{leadName ? ` (${leadName}'s members)` : ""}
-                </SubmitButton>
+                <SubmitButton size="lg">Start standup</SubmitButton>
               </ActionForm>
             ) : null}
           </>
@@ -231,14 +276,10 @@ async function Board({
           label="Updates submitted"
           value={posted.length}
           unit={`of ${expected.length}`}
-          meter={{
-            value: expected.length > 0 ? (posted.length / expected.length) * 100 : 0,
-            tone: pending.length === 0 ? "good" : undefined,
-          }}
           meta={
             [
-              pending.length === 0 ? "Everyone has posted today" : `${pending.map((m) => m.name.split(" ")[0]).join(", ")} pending`,
-              onLeave.size > 0 ? `${[...onLeave].map((id) => (nameOf.get(id) ?? "").split(" ")[0]).join(", ")} on leave` : "",
+              pending.length === 0 ? "Everyone has posted" : `${pending.map((m) => firstName(m.name)).join(", ")} pending`,
+              onLeave.size > 0 ? `${[...onLeave].map((id) => firstName(nameOf.get(id))).join(", ")} on leave` : "",
             ]
               .filter(Boolean)
               .join(" · ")
@@ -247,21 +288,28 @@ async function Board({
         <StatTile
           label="Team utilisation"
           value={teamPct === null ? "–" : `${roundPct(teamPct)}%`}
-          meta={`${formatHours(teamLoad)} of ${formatHours(teamCapacity)} h this week`}
-          note={teamBand ? { tone: toneForBand(teamBand), text: BAND_LABEL[teamBand] } : undefined}
+          meta={
+            teamBand ? (
+              <span className={`font-medium ${BAND_TEXT[teamBand]}`}>
+                {BAND_LABEL[teamBand]} · {formatHours(teamLoad)} of {formatHours(teamCapacity)} h
+              </span>
+            ) : (
+              "No capacity this week"
+            )
+          }
         />
         <StatTile
           label="Open blockers"
           value={blockers.length}
-          meta="On items you can see"
-          note={blockersOverDay > 0 ? { tone: "critical", text: `${blockersOverDay} older than 1 day` } : undefined}
+          meta={
+            blockersOverDay > 0 ? (
+              <span className="font-medium text-critical">{blockersOverDay} older than 1 day</span>
+            ) : (
+              "None older than 1 day"
+            )
+          }
         />
-        <StatTile
-          label="Stale items"
-          value={staleItems.length}
-          meta="Same stage longer than the project's limit"
-          note={staleItems.length > 0 ? { tone: "warning", text: "Need a nudge" } : undefined}
-        />
+        <StatTile label="Stale items" value={staleItems.length} meta={`Same stage > ${staleLimit} working days`} />
         <StatTile
           label="Overdue items"
           value={overdueItems.length}
@@ -273,137 +321,175 @@ async function Board({
                   .join(" · ")
               : "Nothing past its due date"
           }
-          note={overdueItems.length > 0 ? { tone: "critical", text: "Past due date" } : undefined}
         />
       </section>
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
-        <Panel
-          title="Members · sorted by free hours this week"
-          subtitle="Bar = load against capacity for the selected week. People on leave are skipped in the standup."
-          padded={false}
-        >
-          {sorted.length === 0 ? (
-            <div className="px-6 pb-6">
-              <EmptyState title={`No members${leadName ? ` for ${leadName}` : ""}.`} />
-            </div>
-          ) : (
-            <DataTable label="Team members">
-              <DataTableHeader>
-                <DataTableRow>
-                  <DataTableHead className="pl-6">Member</DataTableHead>
-                  <DataTableHead>Update</DataTableHead>
-                  <DataTableHead>Availability (h)</DataTableHead>
-                  <DataTableHead>Items by stage</DataTableHead>
-                  <DataTableHead className="pr-6">Flags</DataTableHead>
-                </DataTableRow>
-              </DataTableHeader>
-              <DataTableBody>
-                {sorted.map((m) => {
-                  const a = availability.get(m.userId);
-                  const update = updateBy.get(m.userId);
-                  const leave = onLeave.has(m.userId);
-                  const mine = itemsByUser.get(m.userId) ?? [];
-                  const allocation = (a?.input.allocations ?? [])
-                    .filter((al) => al.fromDate <= week.to && (al.toDate === null || al.toDate >= week.from))
-                    .map((al) => `${al.label} ${roundPct(al.percent)}%`)
-                    .join(" · ");
-                  const stageCounts = new Map<number, number>();
-                  for (const i of mine) stageCounts.set(i.stage, (stageCounts.get(i.stage) ?? 0) + 1);
-                  const byStage = [...stageCounts.entries()]
-                    .sort(([x], [y]) => x - y)
-                    .map(([stage, n]) => `${SHORT_STAGE[stage] ?? stageName(stage)} ${n}`)
-                    .join(" · ");
-                  const stale = mine.filter((i) => flagsByItem.get(i.id)?.includes("stale")).length;
-                  const overdue = mine.filter((i) => flagsByItem.get(i.id)?.includes("overdue")).length;
-                  const blocked = blockersByUser.get(m.userId) ?? 0;
-                  const projectOver = (a?.week.byProject ?? []).filter((p) => p.band === "over");
-                  return (
-                    <DataTableRow key={m.userId} className={leave ? "opacity-60" : undefined}>
-                      <DataTableCell className="pl-6 whitespace-normal">
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          <Avatar name={m.name} size="sm" />
-                          <span className="flex min-w-0 flex-col">
-                            <Link
-                              href={`/people/${m.userId}`}
-                              className="truncate text-[13px] font-medium text-ink underline-offset-4 hover:underline"
-                            >
-                              {m.name}
-                            </Link>
-                            <span className="text-xs text-ink-3">{allocation || "No allocation this week"}</span>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Panel
+            title="Members · sorted by free hours this week"
+            actions={<span className="text-xs text-ink-3">Bar = load vs capacity · line = 100%</span>}
+            padded={false}
+          >
+            {sorted.length === 0 ? (
+              <div className="px-6 pb-6">
+                <EmptyState title={`No members${leadName ? ` for ${leadName}` : ""}.`} />
+              </div>
+            ) : (
+              <DataTable label="Team members">
+                <DataTableHeader>
+                  <DataTableRow>
+                    <DataTableHead className="pl-6">Member</DataTableHead>
+                    <DataTableHead>Update</DataTableHead>
+                    <DataTableHead>Availability (h)</DataTableHead>
+                    <DataTableHead>Items by stage</DataTableHead>
+                    <DataTableHead className="pr-6">Flags</DataTableHead>
+                  </DataTableRow>
+                </DataTableHeader>
+                <DataTableBody>
+                  {sorted.map((m) => {
+                    const a = availability.get(m.userId);
+                    const update = updateBy.get(m.userId);
+                    const leave = onLeave.has(m.userId);
+                    const mine = itemsByUser.get(m.userId) ?? [];
+                    const allocation = (a?.input.allocations ?? [])
+                      .filter((al) => al.fromDate <= week.to && (al.toDate === null || al.toDate >= week.from))
+                      .map((al) => `${al.label} ${roundPct(al.percent)}%`)
+                      .join(" · ");
+                    const stageCounts = new Map<number, number>();
+                    for (const i of mine) stageCounts.set(i.stage, (stageCounts.get(i.stage) ?? 0) + 1);
+                    const byStage = [...stageCounts.entries()]
+                      .sort(([x], [y]) => x - y)
+                      .map(([stage, n]) => `${SHORT_STAGE[stage] ?? stageName(stage)} ${n}`)
+                      .join(" · ");
+                    const stale = mine.filter((i) => flagsByItem.get(i.id)?.includes("stale")).length;
+                    const overdue = mine.filter((i) => flagsByItem.get(i.id)?.includes("overdue")).length;
+                    const blocked = blockersByUser.get(m.userId) ?? 0;
+                    const projectOver = (a?.week.byProject ?? []).filter((p) => p.band === "over");
+                    const flags: Array<{ text: string; tone: "critical" | "warning" }> = [
+                      ...projectOver.map((p) => ({
+                        text: `${p.label} share ${Number.isFinite(p.utilisationPct) ? `${roundPct(p.utilisationPct)}%` : "over"}`,
+                        tone: "warning" as const,
+                      })),
+                      ...(overdue > 0 ? [{ text: `${overdue} overdue`, tone: "critical" as const }] : []),
+                      ...(stale > 0 ? [{ text: `${stale} stale`, tone: "warning" as const }] : []),
+                      ...(blocked > 0 ? [{ text: `${blocked} blocker${blocked === 1 ? "" : "s"}`, tone: "warning" as const }] : []),
+                    ];
+                    const until = leave ? leaveUntil(m.userId) : null;
+                    return (
+                      <DataTableRow key={m.userId}>
+                        <DataTableCell className="pl-6 whitespace-normal">
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <Avatar name={m.name} size="sm" />
+                            <span className="flex min-w-0 flex-col">
+                              <Link
+                                href={`/people/${m.userId}`}
+                                className={`truncate text-[13px] font-medium underline-offset-4 hover:underline ${leave ? "text-ink-3" : "text-focus"}`}
+                              >
+                                {m.name}
+                              </Link>
+                              <span className="text-xs text-ink-3">{allocation || "No allocation this week"}</span>
+                            </span>
                           </span>
-                        </span>
-                      </DataTableCell>
-                      <DataTableCell>
-                        {leave ? (
-                          <Pill tone="muted">On leave</Pill>
-                        ) : update ? (
-                          <Pill tone={STATUS_TONE[update.status]}>{STATUS_LABEL[update.status]}</Pill>
-                        ) : (
-                          <Pill tone="warning">Not submitted</Pill>
-                        )}
-                      </DataTableCell>
-                      <DataTableCell className="min-w-[220px] whitespace-normal">
-                        {a ? (
-                          <AvailabilityBar capacityH={a.week.capacity} loadH={a.week.load} size="sm" />
-                        ) : (
-                          <span className="text-xs text-ink-3">Not available</span>
-                        )}
-                      </DataTableCell>
-                      <DataTableCell className="whitespace-normal text-ink-2">{byStage || "—"}</DataTableCell>
-                      <DataTableCell className="pr-6 whitespace-normal">
-                        {leave ? (
-                          <span className="text-xs text-ink-3">Skipped in standup</span>
-                        ) : stale + overdue + blocked + projectOver.length === 0 ? (
-                          <span className="text-ink-3">—</span>
-                        ) : (
-                          <span className="flex flex-wrap gap-1.5">
-                            {projectOver.map((p) => (
-                              <Tag key={p.key} tone="critical">
-                                {p.label} share {Number.isFinite(p.utilisationPct) ? `${roundPct(p.utilisationPct)}%` : "over"}
-                              </Tag>
-                            ))}
-                            {overdue > 0 ? <Tag tone="critical">{overdue} overdue</Tag> : null}
-                            {blocked > 0 ? (
-                              <Tag tone="critical">
-                                {blocked} blocker{blocked === 1 ? "" : "s"}
-                              </Tag>
-                            ) : null}
-                            {stale > 0 ? <Tag tone="warning">{stale} stale</Tag> : null}
-                          </span>
-                        )}
-                      </DataTableCell>
-                    </DataTableRow>
-                  );
-                })}
-              </DataTableBody>
-            </DataTable>
-          )}
-        </Panel>
+                        </DataTableCell>
+                        <DataTableCell>
+                          {leave ? (
+                            <Pill tone="muted">On leave</Pill>
+                          ) : update ? (
+                            <Pill tone={STATUS_TONE[update.status]}>{STATUS_LABEL[update.status]}</Pill>
+                          ) : (
+                            <Pill tone="warning">Not submitted</Pill>
+                          )}
+                        </DataTableCell>
+                        <DataTableCell className="whitespace-normal">
+                          {leave ? (
+                            <span className="num text-xs text-ink-3">
+                              {until ? `On leave until ${format(parseISO(until), "d MMM")}` : "On leave today"}
+                              {a ? ` · ${formatHours(a.week.load)} / ${formatHours(a.week.capacity)} h` : ""}
+                            </span>
+                          ) : a ? (
+                            <MemberBar loadH={a.week.load} capacityH={a.week.capacity} />
+                          ) : (
+                            <span className="text-xs text-ink-3">Not available</span>
+                          )}
+                        </DataTableCell>
+                        <DataTableCell className="whitespace-normal text-ink-2">{byStage || "—"}</DataTableCell>
+                        <DataTableCell className="pr-6 whitespace-normal text-xs">
+                          {leave ? (
+                            <span className="text-ink-3">Skipped in standup</span>
+                          ) : flags.length === 0 ? (
+                            <span className="text-ink-3">—</span>
+                          ) : (
+                            <span>
+                              {flags.map((f, k) => (
+                                <span key={f.text}>
+                                  {k > 0 ? <span className="text-ink-3"> · </span> : null}
+                                  <span className={`font-medium ${f.tone === "critical" ? "text-critical" : "text-warning"}`}>
+                                    {f.text}
+                                  </span>
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                        </DataTableCell>
+                      </DataTableRow>
+                    );
+                  })}
+                </DataTableBody>
+              </DataTable>
+            )}
+          </Panel>
+
+          <Panel title="Recent standups">
+            {sessions.length === 0 ? (
+              <EmptyState title="No standups yet." />
+            ) : (
+              <ul className="flex flex-col divide-y divide-border">
+                {sessions.map((s) => (
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <Link
+                      href={`/teams/${teamId}/standup/${s.id}`}
+                      className="num text-[13px] font-medium text-ink underline-offset-4 hover:underline"
+                    >
+                      {format(parseISO(s.date), "EEE d MMM")}
+                      <span className="font-normal text-ink-2">
+                        {" "}
+                        · {s.leadId ? `Lead: ${leads.find((l) => l.userId === s.leadId)?.name ?? "Unknown"}` : "All leads"}
+                      </span>
+                    </Link>
+                    <Tag tone={s.endedAt ? "muted" : "info"}>{s.endedAt ? "Ended · summary" : "In progress"}</Tag>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
 
         <div className="flex flex-col gap-6">
           <Panel
-            title={`Open blockers (${blockers.length})`}
-            subtitle="Age counts working days since the blocker was raised."
+            title="Open blockers"
             actions={
               items.length > 0 ? (
-                <form method="get" action={boardPath} aria-label="Add a blocker" className="flex items-center gap-1.5">
-                  {leadFilter ? <input type="hidden" name="lead" value={leadFilter} /> : null}
-                  {!isCurrentWeek ? <input type="hidden" name="week" value={week.from} /> : null}
-                  <NativeSelect name="item" required defaultValue="" aria-label="Item to raise a blocker on" className="h-8 w-40 text-xs">
-                    <option value="" disabled>
-                      Choose an item
-                    </option>
-                    {items.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.key} {i.title}
+                <HeaderPopover label="+ Add">
+                  <form method="get" action={boardPath} aria-label="Raise a blocker on an item" className="flex flex-col gap-2">
+                    {leadFilter ? <input type="hidden" name="lead" value={leadFilter} /> : null}
+                    {!isCurrentWeek ? <input type="hidden" name="week" value={week.from} /> : null}
+                    <span className="text-xs text-ink-3">Pick the blocked item; its panel has the blocker form.</span>
+                    <NativeSelect name="item" required defaultValue="" aria-label="Item to raise a blocker on">
+                      <option value="" disabled>
+                        Choose an item
                       </option>
-                    ))}
-                  </NativeSelect>
-                  <Button type="submit" variant="outline" size="sm">
-                    + Add
-                  </Button>
-                </form>
+                      {items.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {i.key} {i.title}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                    <Button type="submit" size="sm" className="self-end">
+                      Open item
+                    </Button>
+                  </form>
+                </HeaderPopover>
               ) : null
             }
           >
@@ -413,31 +499,27 @@ async function Board({
               <ul className="flex flex-col gap-2.5">
                 {blockers.map((b) => {
                   const age = blockerAgeDays(b.raisedAt, today, team.timezone);
+                  const old = age >= 1;
                   return (
                     <li
                       key={b.id}
-                      className={`flex flex-col gap-1.5 rounded-[10px] border p-3.5 ${age >= 1 ? "border-critical/40 bg-critical/5" : "border-border bg-card"}`}
+                      className={`flex flex-col gap-1.5 rounded-[10px] border p-3.5 ${old ? "border-critical/40 bg-critical/5" : "border-border bg-card"}`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <Link
                           href={itemHref(b.workItemId)}
                           scroll={false}
-                          className="min-w-0 text-[13px] font-medium text-ink underline-offset-4 hover:underline"
+                          className="min-w-0 text-[13px] font-semibold text-ink underline-offset-4 hover:underline"
                         >
-                          <span className="font-mono text-[11px]">{b.itemKey}</span> · {b.description}
+                          {b.itemKey} · {b.description}
                         </Link>
-                        {age >= 1 ? (
-                          <Tag tone="critical">
-                            {age} day{age === 1 ? "" : "s"} · overdue blocker
-                          </Tag>
-                        ) : (
-                          <Tag tone="muted">Today</Tag>
-                        )}
+                        <span className={`shrink-0 text-xs font-medium ${old ? "text-critical" : "text-ink-3"}`}>
+                          {old ? `${age} day${age === 1 ? "" : "s"}` : "Today"}
+                        </span>
                       </div>
                       <p className="text-xs text-ink-3">
                         <span className="capitalize">{b.category}</span>
-                        {b.ownerName ? ` · Owner: ${b.ownerName}` : ""} · Raised by {b.raisedByName ?? "unknown"} ·{" "}
-                        {b.assigneeId ? (nameOf.get(b.assigneeId) ?? "Unknown") : "Unassigned"}
+                        {b.ownerName ? ` · Owner: ${b.ownerName}` : ""} · Raised by {b.raisedByName ?? "unknown"}
                       </p>
                     </li>
                   );
@@ -446,7 +528,7 @@ async function Board({
             )}
           </Panel>
 
-          <Panel title="Needs attention" subtitle="Stale (same stage too long) or overdue items.">
+          <Panel title="Needs attention">
             {attention.length === 0 ? (
               <EmptyState title="Nothing stale or overdue." />
             ) : (
@@ -460,45 +542,19 @@ async function Board({
                       <Link
                         href={itemHref(item.id)}
                         scroll={false}
-                        className="min-w-0 text-[13px] text-ink underline-offset-4 hover:underline"
+                        className="min-w-0 text-[13px] text-focus underline-offset-4 hover:underline"
                       >
-                        <span className="font-mono text-[11px] font-medium">{item.key}</span>{" "}
-                        {isOverdue ? "Overdue" : stageName(item.stage)} · {item.assigneeName ?? "Unassigned"}
+                        <span className="font-semibold">{item.key}</span>{" "}
+                        {isOverdue ? "Overdue" : stageName(item.stage)} · {firstName(item.assigneeName)}
                       </Link>
                       {isOverdue ? (
-                        <Tag tone="critical">due {formatDue(item.dueDate)}</Tag>
+                        <span className="shrink-0 text-xs font-medium text-critical">due {formatDue(item.dueDate)}</span>
                       ) : (
-                        <Tag tone="warning">
-                          {days} d in stage
-                        </Tag>
+                        <span className="shrink-0 text-xs font-medium text-warning">{days} d in stage</span>
                       )}
                     </li>
                   );
                 })}
-              </ul>
-            )}
-          </Panel>
-
-          <Panel title="Recent standups" subtitle="Open one to see its summary, or continue a session in progress.">
-            {sessions.length === 0 ? (
-              <EmptyState title="No standups yet." />
-            ) : (
-              <ul className="flex flex-col divide-y divide-border">
-                {sessions.map((s) => (
-                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                    <Link
-                      href={`/teams/${teamId}/standup/${s.id}`}
-                      className="num text-[13px] font-medium text-ink underline-offset-4 hover:underline"
-                    >
-                      {s.date}
-                      <span className="font-normal text-ink-2">
-                        {" "}
-                        · {s.leadId ? `Lead: ${leads.find((l) => l.userId === s.leadId)?.name ?? "Unknown"}` : "All leads"}
-                      </span>
-                    </Link>
-                    <Tag tone={s.endedAt ? "muted" : "info"}>{s.endedAt ? "Ended" : "In progress"}</Tag>
-                  </li>
-                ))}
               </ul>
             )}
           </Panel>
