@@ -268,7 +268,7 @@ export async function BoardView({
         <div className="flex min-w-0 flex-col gap-6">
           <Panel
             title="Members · sorted by free hours this week"
-            actions={<span className="text-xs text-ink-3">Full bar = capacity · line = 80% planned limit</span>}
+            actions={<span className="text-xs text-ink-3">{`Full bar = capacity · line = ${roundPct(capPct)}% planned limit`}</span>}
             padded={false}
           >
             {sorted.length === 0 ? (
@@ -359,7 +359,7 @@ export async function BoardView({
                           ) : m.projects.length === 0 ? (
                             <span className="text-xs text-ink-3">—</span>
                           ) : a ? (
-                            <MemberBar loadH={a.week.load} capacityH={a.week.capacity} />
+                            <MemberBar loadH={a.week.load} capacityH={a.week.capacity} limitPct={capPct} />
                           ) : (
                             <span className="text-xs text-ink-3">Not available</span>
                           )}

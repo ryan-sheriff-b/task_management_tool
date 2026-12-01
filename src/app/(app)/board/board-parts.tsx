@@ -20,32 +20,28 @@ const BAND_FILL: Record<Band, string> = {
   over: "bg-critical",
 };
 
-/** The track shows up to 125%; the 100% line sits at 80% of its width. */
-const TRACK_MAX = 125;
-
 /**
- * Compact load-vs-capacity bar with a 100% line, then "17 / 32 h · 53% Free · 15 h free".
- * Used in the members table.
+ * Compact load-vs-capacity bar: the full track is 100% of capacity (45 h standard week) and the
+ * tick is the planned limit (default 80%). Then "17 / 45 h · 38% Free · 28 h free".
+ * Used in the members table. Over capacity, the bar stays full in the "Over" colour.
  */
-export function MemberBar({ loadH, capacityH }: { loadH: number; capacityH: number }) {
+export function MemberBar({ loadH, capacityH, limitPct = 80 }: { loadH: number; capacityH: number; limitPct?: number }) {
   if (!(capacityH > 0)) {
     return <span className="text-xs text-ink-3">{formatHours(loadH)} h load · no capacity</span>;
   }
   const pct = (loadH / capacityH) * 100;
   const band = bandOf(pct);
   const free = capacityH - loadH;
+  const limit = Math.min(Math.max(limitPct, 0), 100);
   return (
     <div className="flex min-w-[200px] flex-col gap-1.5">
       <div
         role="img"
-        aria-label={`${roundPct(pct)} percent used, ${BAND_LABEL[band]}`}
+        aria-label={`${roundPct(pct)} percent of capacity used, ${BAND_LABEL[band]}; planned limit ${roundPct(limit)} percent`}
         className="relative h-2 w-full max-w-[200px] overflow-hidden rounded-full bg-control"
       >
-        <div
-          className={cn("h-full rounded-full", BAND_FILL[band])}
-          style={{ width: `${(Math.min(pct, TRACK_MAX) / TRACK_MAX) * 100}%` }}
-        />
-        <div aria-hidden="true" className="absolute inset-y-[-2px] w-0.5 bg-ink" style={{ left: `${(100 / TRACK_MAX) * 100}%` }} />
+        <div className={cn("h-full rounded-full", BAND_FILL[band])} style={{ width: `${Math.min(pct, 100)}%` }} />
+        <div aria-hidden="true" className="absolute inset-y-[-2px] w-0.5 bg-ink" style={{ left: `${limit}%` }} />
       </div>
       <span className="num text-xs text-ink-2">
         <span className="font-semibold text-ink">
