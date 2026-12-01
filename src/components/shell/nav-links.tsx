@@ -5,6 +5,7 @@ import {
   OctagonAlert,
   FolderKanban,
   LayoutDashboard,
+  LayoutGrid,
   ShieldCheck,
   UsersRound,
 } from "lucide-react";
@@ -19,6 +20,7 @@ const LINKS = [
     href: "/my-day",
     icon: <LayoutDashboard />,
   },
+  { key: "board", label: "Team Board", href: "/board", icon: <LayoutGrid /> },
   { key: "teams", label: "Teams", href: "/teams", icon: <UsersRound /> },
   {
     key: "blockers",
