@@ -25,7 +25,7 @@ const STATUS: Record<InvitationStatus, { label: string; tone: Tone }> = {
   revoked: { label: "Revoked", tone: "muted" },
 };
 
-const ROLE_LABEL = { admin: "PM", member: "Member" } as const;
+const ROLE_LABEL = { admin: "Lead", member: "Member" } as const;
 
 /** Invitations the caller can see. Pending rows offer Copy link, Email and Revoke. */
 export function InvitationsTable({

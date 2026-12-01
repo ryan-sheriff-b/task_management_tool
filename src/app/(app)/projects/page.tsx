@@ -57,7 +57,7 @@ async function ProjectList({ params }: { params: Record<string, string> }) {
       <Panel title="All projects">
         <EmptyState
           title="No projects yet"
-          body="You are not a member of any project. Ask a project manager to add you."
+          body="You are not a member of any project. Ask a project lead to add you."
         />
       </Panel>
     );
@@ -115,4 +115,4 @@ async function ProjectList({ params }: { params: Record<string, string> }) {
   );
 }
 
-/** System admins create projects (RLS: projects_insert_sysadmin). Then they add a PM as admin. */
+/** System admins create projects (RLS: projects_insert_sysadmin). Then they add a project lead. */

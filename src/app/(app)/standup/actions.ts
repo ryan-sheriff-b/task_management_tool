@@ -32,7 +32,7 @@ export async function startStandup(_prev: ActionResult, formData: FormData): Pro
     insert = { project_id: null, date: todayIn(viewer.timezone), created_by: user.id };
   } else {
     if (!viewer.isSysadmin && !viewer.adminProjectIds.has(projectId)) {
-      return { ok: false, error: "Only this project's admins can start its standup." };
+      return { ok: false, error: "Only this project's leads can start its standup." };
     }
     const { data: project, error: projectError } = await supabase
       .from("projects")

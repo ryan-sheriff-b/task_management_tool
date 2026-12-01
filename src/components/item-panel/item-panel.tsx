@@ -173,7 +173,7 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
             <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-3" />
             <span>
               <strong className="font-medium text-ink">View only</strong> · this item belongs to a teammate. Only the
-              assignee, team lead or project admin can change it.
+              assignee or a project lead can change it.
             </span>
           </p>
         ) : null}
@@ -314,7 +314,7 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
           ) : null}
           <Timeline events={shown} context={context} />
           <p className="border-t border-border pt-3 text-xs text-ink-3">
-            Comments can be added by the assignee, team lead or project admin. Events are permanent and cannot be
+            Comments can be added by the assignee or a project lead. Events are permanent and cannot be
             edited or deleted.
           </p>
         </section>

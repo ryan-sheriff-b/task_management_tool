@@ -30,7 +30,7 @@ export function NewProjectDrawer() {
           <SheetHeader className="gap-1.5 border-b border-border p-6 pr-14">
             <SheetTitle className="text-lg leading-snug font-semibold tracking-[-0.01em] text-ink">New project</SheetTitle>
             <SheetDescription className="text-[13px] text-ink-3">
-              Create the project, then add a project manager as admin on its Members tab.
+              Create the project, then add a project lead on its Members tab.
             </SheetDescription>
           </SheetHeader>
           <NewProjectForm onCancel={() => setOpen(false)} />

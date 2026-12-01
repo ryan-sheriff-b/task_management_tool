@@ -26,7 +26,7 @@ type InviteFormProps =
 const PROJECT_ROLE_OPTIONS = (
   <>
     <option value="member">Member</option>
-    <option value="admin">PM (admin)</option>
+    <option value="admin">Lead</option>
   </>
 );
 

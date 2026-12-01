@@ -110,7 +110,7 @@ export function MembersSection({
   return (
     <Panel
       title="Members"
-      subtitle="People who can see this project. Admins manage settings and members. Planned work comes from the tasks assigned to each person."
+      subtitle="People who can see this project. Leads manage settings and members. Planned work comes from the tasks assigned to each person."
       padded={false}
     >
       {members.length === 0 ? (
@@ -150,14 +150,14 @@ export function MembersSection({
                         <input type="hidden" name="userId" value={member.userId} />
                         <NativeSelect name="role" defaultValue={member.role} aria-label={`Role for ${member.name}`} className="w-32">
                           <option value="member">Member</option>
-                          <option value="admin">Admin</option>
+                          <option value="admin">Lead</option>
                         </NativeSelect>
                         <SubmitButton variant="outline" size="sm">
                           Save
                         </SubmitButton>
                       </ActionForm>
                     ) : (
-                      <Pill tone={member.role === "admin" ? "info" : "neutral"}>{member.role === "admin" ? "Admin" : "Member"}</Pill>
+                      <Pill tone={member.role === "admin" ? "info" : "neutral"}>{member.role === "admin" ? "Lead" : "Member"}</Pill>
                     )}
                   </DataTableCell>
                   {canEdit ? (
@@ -201,7 +201,7 @@ export function MembersSection({
               <Field label="Role">
                 <NativeSelect name="role" defaultValue="member">
                   <option value="member">Member</option>
-                  <option value="admin">Admin</option>
+                  <option value="admin">Lead</option>
                 </NativeSelect>
               </Field>
               <SubmitButton>Add member</SubmitButton>

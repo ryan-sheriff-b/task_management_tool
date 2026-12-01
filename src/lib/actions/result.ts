@@ -14,6 +14,11 @@ const KNOWN_TRIGGER_MESSAGES = new Set([
   "a resolved blocker cannot be reopened; raise a new one",
 ]);
 
+// Wording shown instead of the trigger text (the project role is called "Lead" in the app).
+const DISPLAY_MESSAGE: Record<string, string> = {
+  "only a lead or project admin can reassign or rename an item": "Only a project lead can reassign or rename an item.",
+};
+
 /**
  * Logs a database error server-side (code and context only) and returns a safe message.
  * Never forwards raw database text to the browser, except for our own trigger messages.
@@ -23,6 +28,7 @@ export function dbFailure(context: string, error: DbError): ActionResult {
 
   const message = error?.message ?? "";
   if (KNOWN_TRIGGER_MESSAGES.has(message)) {
+    if (DISPLAY_MESSAGE[message]) return { ok: false, error: DISPLAY_MESSAGE[message] };
     const text = message.charAt(0).toUpperCase() + message.slice(1);
     return { ok: false, error: text.endsWith(".") ? text : `${text}.` };
   }

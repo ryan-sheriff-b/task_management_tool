@@ -87,7 +87,7 @@ async function Person({ userId, searchParams }: { userId: string; searchParams: 
 
       {!canEditAny ? (
         <p className="-mt-3 text-[13px] text-ink-3">
-          Only the assignee, their lead or a project admin can change these items.
+          Only the assignee or a project lead can change these items.
         </p>
       ) : null}
 
