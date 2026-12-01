@@ -1,21 +1,17 @@
 import Link from "next/link";
 import { PagedDataTable } from "@/components/dash/paged-data-table";
 import { ChevronRightIcon, FolderIcon } from "lucide-react";
-import { ActionForm } from "@/components/action-form";
-import { Field } from "@/components/field";
-import { Input } from "@/components/ui/input";
 import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { Chip } from "@/components/dash/pill";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
 import { createClient } from "@/lib/supabase/server";
+import { NewProjectDrawer } from "./new-project-drawer";
 import { flatParams } from "@/components/dash/pager";
 import { fetchPage } from "@/lib/data/paging";
 import { parsePageRequest } from "@/lib/domain/paging";
 import { getProfile } from "@/lib/auth/guards";
-import { createProject } from "./actions";
-import { SubmitButton } from "@/components/submit-button";
 
 type ProjectRow = { id: string; key: string; name: string; client_code: string };
 
@@ -30,9 +26,8 @@ export default async function ProjectsPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Projects" subtitle="Projects you can see." />
+      <PageHeader title="Projects" subtitle="Projects you can see." actions={isSysadmin ? <NewProjectDrawer /> : undefined} />
       <ProjectList params={params} />
-      {isSysadmin ? <NewProjectForm /> : null}
     </div>
   );
 }
@@ -121,30 +116,3 @@ async function ProjectList({ params }: { params: Record<string, string> }) {
 }
 
 /** System admins create projects (RLS: projects_insert_sysadmin). Then they add a PM as admin. */
-function NewProjectForm() {
-  return (
-    <Panel title="New project" subtitle="Create the project, then add a project manager as admin.">
-      <ActionForm action={createProject} label="New project" className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[8rem_minmax(12rem,1fr)_minmax(10rem,14rem)_auto]">
-        <Field label="Key">
-          <Input
-            name="key"
-            required
-            pattern="[A-Za-z][A-Za-z0-9]{1,9}"
-            title="2–10 letters or digits, starting with a letter"
-            maxLength={10}
-            className="font-mono uppercase"
-          />
-        </Field>
-        <Field label="Name">
-          <Input name="name" required maxLength={120} />
-        </Field>
-        <Field label="Client code">
-          <Input name="clientCode" required maxLength={40} />
-        </Field>
-        <SubmitButton className="w-full sm:w-auto">
-          Create project
-        </SubmitButton>
-      </ActionForm>
-    </Panel>
-  );
-}

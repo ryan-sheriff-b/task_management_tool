@@ -29,7 +29,7 @@ export function Pager({
   size: number;
   total: number;
 }) {
-  if (total <= PAGE_SIZES[0]) return null;
+  if (total === 0) return null;
   const pageKey = prefix ? `${prefix}Page` : "page";
   const sizeKey = prefix ? `${prefix}Size` : "size";
   const { pages, current, start, end } = pageWindow(total, page, size);
