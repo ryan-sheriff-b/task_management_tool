@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { ActionForm } from "@/components/action-form";
-import { Field } from "@/components/field";
-import { NativeSelect } from "@/components/native-select";
+import { ListFilter, X } from "lucide-react";
+import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { FlagBadges, formatDue } from "@/components/bucket/bucket-list";
 import { Avatar } from "@/components/dash/avatar";
 import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
@@ -11,7 +10,6 @@ import { Panel } from "@/components/dash/panel";
 import { STAGES as STAGE_TONES, StageBadge, StatusBadge } from "@/components/dash/stage-badge";
 import { Chip } from "@/components/dash/pill";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import type { WorkItem } from "@/lib/data/items";
 import type { ProjectDetail, ProjectMember } from "@/lib/data/projects";
 import { effectiveRemaining, roundHours } from "@/lib/domain/availability";
@@ -20,8 +18,7 @@ import { STAGES, countsInLoad, isOpen, type ItemStatus, type StageId } from "@/l
 import { addDaysIso } from "@/lib/domain/dates";
 import { cn } from "@/lib/utils";
 import { z } from "zod";
-import { createItem } from "@/app/(app)/items/actions";
-import { SubmitButton } from "@/components/submit-button";
+import { AddItemDrawer } from "./add-item-drawer";
 
 // Project items (FR-ITEM-01) and the phase pipeline with status counts and open hours per phase
 // (FR-SDLC-05). Items are edited in the item panel (`?item=<id>`), which applies the same RLS rules.
@@ -184,63 +181,15 @@ export function ItemsSection({
       title="Work items"
       subtitle="Open a task to change its phase, status or hours and to see its history. Mark a task Done to complete it in its phase; tasks are never deleted."
       padded={false}
-      actions={<FilterForm filters={filters} members={members} />}
+      actions={canCreate ? <AddItemDrawer projectId={project.id} members={members} /> : undefined}
     >
-      {canCreate ? (
-        <div className="mx-6 mb-5 rounded-[10px] border border-border bg-control p-4">
-          <ActionForm action={createItem} label="Add item" className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4">
-            <input type="hidden" name="projectId" value={project.id} />
-            <Field label="Title" className="col-span-full">
-              <Input name="title" required maxLength={300} />
-            </Field>
-            <Field label="Type">
-              <NativeSelect name="type" defaultValue="task">
-                <option value="story">Story</option>
-                <option value="bug">Bug</option>
-                <option value="task">Task</option>
-                <option value="support">Support</option>
-              </NativeSelect>
-            </Field>
-            <Field label="Assignee">
-              <NativeSelect name="assigneeId" defaultValue="">
-                <option value="">Unassigned</option>
-                {members.map((m) => (
-                  <option key={m.userId} value={m.userId}>
-                    {m.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field label="Phase">
-              <NativeSelect name="stage" defaultValue="1">
-                {STAGES.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.id} · {s.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field label="Status">
-              <NativeSelect name="status" defaultValue="todo">
-                <option value="todo">To do</option>
-                <option value="in_progress">In progress</option>
-              </NativeSelect>
-            </Field>
-            <Field label="Estimate (h)">
-              <Input name="estimateH" type="number" min="0" step="0.25" />
-            </Field>
-            <Field label="Due date">
-              <Input name="dueDate" type="date" />
-            </Field>
-            <Field label="External ref">
-              <Input name="externalRef" maxLength={100} />
-            </Field>
-            <SubmitButton className="col-span-2 xl:col-span-1">
-              Add item
-            </SubmitButton>
-          </ActionForm>
-        </div>
-      ) : null}
+      <FilterToolbar
+        projectId={project.id}
+        filters={filters}
+        members={members}
+        count={onlyDone ? closed.length : open.length}
+        filtered={filtered}
+      />
 
       {onlyDone ? null : open.length === 0 ? (
         <div className="px-6 pb-6">
@@ -341,31 +290,53 @@ function ItemTable({
   );
 }
 
-/** GET form: works without JS, keeps the URL shareable. `tab` is the default, so it is omitted. */
-function FilterForm({ filters, members }: { filters: ItemFilters; members: ProjectMember[] }) {
+const TOOLBAR_SELECT = "h-8 w-auto rounded-[8px] pr-7 text-xs";
+
+/**
+ * Compact filter bar above the table. A plain GET form (works without JS, URL stays shareable);
+ * each select applies as soon as it changes. `tab` is the default, so it is omitted.
+ */
+function FilterToolbar({
+  projectId,
+  filters,
+  members,
+  count,
+  filtered,
+}: {
+  projectId: string;
+  filters: ItemFilters;
+  members: ProjectMember[];
+  count: number;
+  filtered: boolean;
+}) {
   return (
-    <form method="get" role="search" aria-label="Filter work items" className="flex flex-wrap items-end gap-2">
-      <Field label="Phase">
-        <NativeSelect name="phase" defaultValue={filters.phase === null ? "" : String(filters.phase)} className="w-40">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border bg-control/50 px-6 py-3">
+      <form method="get" role="search" aria-label="Filter work items" className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1.5 pr-1 text-xs font-medium text-ink-3">
+          <ListFilter aria-hidden="true" className="size-3.5" />
+          Filter
+        </span>
+        <AutoSubmitSelect
+          name="phase"
+          aria-label="Phase"
+          defaultValue={filters.phase === null ? "" : String(filters.phase)}
+          className={TOOLBAR_SELECT}
+        >
           <option value="">All phases</option>
           {STAGES.map((s) => (
             <option key={s.id} value={s.id}>
               {s.id} · {s.name}
             </option>
           ))}
-        </NativeSelect>
-      </Field>
-      <Field label="Status">
-        <NativeSelect name="status" defaultValue={filters.status} className="w-36">
-          <option value="open">Open</option>
+        </AutoSubmitSelect>
+        <AutoSubmitSelect name="status" aria-label="Status" defaultValue={filters.status} className={TOOLBAR_SELECT}>
+          <option value="open">Open (to do + in progress)</option>
           <option value="todo">To do</option>
           <option value="in_progress">In progress</option>
           <option value="done">Done</option>
           <option value="all">All, incl. done</option>
-        </NativeSelect>
-      </Field>
-      <Field label="Assignee">
-        <NativeSelect name="assignee" defaultValue={filters.assignee ?? ""} className="w-40">
+        </AutoSubmitSelect>
+        <AutoSubmitSelect name="assignee" aria-label="Assignee" defaultValue={filters.assignee ?? ""} className={TOOLBAR_SELECT}>
           <option value="">Everyone</option>
           <option value="unassigned">Unassigned</option>
           {members.map((m) => (
@@ -373,12 +344,27 @@ function FilterForm({ filters, members }: { filters: ItemFilters; members: Proje
               {m.name}
             </option>
           ))}
-        </NativeSelect>
-      </Field>
-      <Button type="submit" variant="outline">
-        Apply
-      </Button>
-    </form>
+        </AutoSubmitSelect>
+        <noscript>
+          <Button type="submit" variant="outline" size="sm">
+            Apply
+          </Button>
+        </noscript>
+        {filtered ? (
+          <Link
+            href={`/projects/${projectId}`}
+            scroll={false}
+            className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2 text-xs font-medium text-ink-2 transition-colors hover:bg-row-hover hover:text-ink"
+          >
+            <X aria-hidden="true" className="size-3.5" />
+            Clear
+          </Link>
+        ) : null}
+      </form>
+      <span className="num text-xs text-ink-3">
+        {count} {filters.status === "done" ? "completed" : "open"} item{count === 1 ? "" : "s"}
+      </span>
+    </div>
   );
 }
 

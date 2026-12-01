@@ -1,0 +1,125 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { Plus } from "lucide-react";
+import { Field } from "@/components/field";
+import { NativeSelect } from "@/components/native-select";
+import { SubmitButton } from "@/components/submit-button";
+import { Dot } from "@/components/dash/pill";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import type { ActionResult } from "@/lib/actions/result";
+import { STAGES } from "@/lib/domain/stages";
+import { createItem } from "@/app/(app)/items/actions";
+
+const CONTENT_CLASS =
+  "w-full gap-0 overflow-y-auto border-l border-border bg-card p-0 sm:max-w-[480px] data-[side=right]:sm:max-w-[480px]";
+
+type Member = { userId: string; name: string };
+
+/**
+ * "Add work item" button that opens a right-side drawer with the create form (FR-ITEM-01).
+ * On success the drawer closes; the form is unmounted with it, so it is empty next time.
+ * The planned limit and permissions are checked by the action and by RLS, as before.
+ */
+export function AddItemDrawer({ projectId, members }: { projectId: string; members: Member[] }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <Button size="sm" onClick={() => setOpen(true)}>
+        <Plus aria-hidden="true" />
+        Add work item
+      </Button>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="right" className={CONTENT_CLASS}>
+          <SheetHeader className="gap-1.5 border-b border-border p-6 pr-14">
+            <SheetTitle className="text-lg leading-snug font-semibold tracking-[-0.01em] text-ink">Add work item</SheetTitle>
+            <SheetDescription className="text-[13px] text-ink-3">
+              New tasks start in a phase with status To do or In progress. Phases 2–7 count toward the assignee&apos;s
+              planned load.
+            </SheetDescription>
+          </SheetHeader>
+          <AddItemForm projectId={projectId} members={members} onDone={() => setOpen(false)} />
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+}
+
+function AddItemForm({ projectId, members, onDone }: { projectId: string; members: Member[]; onDone: () => void }) {
+  const [state, formAction, pending] = useActionState(async (previous: ActionResult, formData: FormData) => {
+    const result = await createItem(previous, formData);
+    if (result?.ok) onDone();
+    return result;
+  }, null);
+  const error = !pending && state && !state.ok ? state.error : null;
+
+  return (
+    <form action={formAction} aria-label="Add work item" className="flex flex-1 flex-col">
+      <fieldset disabled={pending} className="flex flex-col gap-4 p-6">
+        <input type="hidden" name="projectId" value={projectId} />
+        <Field label="Title">
+          <Input name="title" required maxLength={300} autoFocus placeholder="What needs doing?" />
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Type">
+            <NativeSelect name="type" defaultValue="task">
+              <option value="story">Story</option>
+              <option value="bug">Bug</option>
+              <option value="task">Task</option>
+              <option value="support">Support</option>
+            </NativeSelect>
+          </Field>
+          <Field label="Assignee">
+            <NativeSelect name="assigneeId" defaultValue="">
+              <option value="">Unassigned</option>
+              {members.map((m) => (
+                <option key={m.userId} value={m.userId}>
+                  {m.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Phase">
+            <NativeSelect name="stage" defaultValue="1">
+              {STAGES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.id} · {s.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Status">
+            <NativeSelect name="status" defaultValue="todo">
+              <option value="todo">To do</option>
+              <option value="in_progress">In progress</option>
+            </NativeSelect>
+          </Field>
+          <Field label="Estimate (h)">
+            <Input name="estimateH" type="number" min="0" step="0.25" inputMode="decimal" />
+          </Field>
+          <Field label="Due date">
+            <Input name="dueDate" type="date" />
+          </Field>
+        </div>
+        <Field label="External ref">
+          <Input name="externalRef" maxLength={100} placeholder="e.g. JIRA-123" />
+        </Field>
+      </fieldset>
+
+      <p role="status" aria-live="polite" className={error ? "mx-6 flex items-start gap-2 text-xs text-ink-2" : "sr-only"}>
+        {error ? <Dot tone="critical" className="mt-1" /> : null}
+        <span>{pending ? "Saving…" : (error ?? "")}</span>
+      </p>
+
+      <SheetFooter className="mt-auto flex-row justify-end gap-2 border-t border-border p-6">
+        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
+          Cancel
+        </Button>
+        <SubmitButton pendingLabel="Adding…">Add item</SubmitButton>
+      </SheetFooter>
+    </form>
+  );
+}
