@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { PagedDataTable } from "@/components/dash/paged-data-table";
+import { PagedDataTable, type TablePaging } from "@/components/dash/paged-data-table";
 import { TZDate } from "@date-fns/tz";
 import { ActionForm } from "@/components/action-form";
 import { CopyLinkButton } from "@/components/invitations/copy-link-button";
@@ -33,11 +33,14 @@ export function InvitationsTable({
   timeZone,
   now,
   siteUrl,
+  paging,
 }: {
+  /** The current page of invitations. */
   rows: InvitationListRow[];
   timeZone: string;
   now: Date;
   siteUrl: string;
+  paging: TablePaging;
 }) {
   if (rows.length === 0) {
     return <EmptyState title="No invitations yet." body="Invitations you send appear here until they are used." />;
@@ -48,6 +51,7 @@ export function InvitationsTable({
   return (
     <PagedDataTable
       label="Invitations"
+      paging={paging}
       header={
         <DataTableHeader>
         <DataTableRow>

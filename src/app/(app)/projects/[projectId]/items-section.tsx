@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { PagedDataTable } from "@/components/dash/paged-data-table";
+import { PagedDataTable, type TablePaging } from "@/components/dash/paged-data-table";
+import type { Page } from "@/lib/data/paging";
 import { ListFilter, X } from "lucide-react";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { FlagBadges, formatDue } from "@/components/bucket/bucket-list";
@@ -141,41 +142,46 @@ export function parseItemFilters(
   return { ...parsed, phase: parsed.phase as StageId | null };
 }
 
-function applyFilters(items: WorkItem[], filters: ItemFilters): WorkItem[] {
-  return items.filter((i) => {
-    if (filters.phase !== null && i.stage !== filters.phase) return false;
-    if (filters.status === "open" && !isOpen(i.status)) return false;
-    if (filters.status !== "open" && filters.status !== "all" && i.status !== filters.status) return false;
-    if (filters.assignee === "unassigned" && i.assigneeId !== null) return false;
-    if (filters.assignee && filters.assignee !== "unassigned" && i.assigneeId !== filters.assignee) return false;
-    return true;
-  });
+/** What the Work items table queries: the open list and/or the completed list (server-side pages). */
+export function itemQueriesFor(filters: ItemFilters) {
+  const base = { phase: filters.phase, assignee: filters.assignee };
+  return {
+    open:
+      filters.status === "done"
+        ? null
+        : { ...base, status: filters.status === "all" ? ("open" as const) : filters.status },
+    done: filters.status === "done" || filters.status === "all" ? { ...base, status: "done" as const } : null,
+  };
 }
 
 export function ItemsSection({
   project,
-  items,
+  openPage,
+  donePage,
   members,
   canCreate,
   today,
   timeZone,
   filters,
+  basePath,
+  params,
 }: {
   project: ProjectDetail;
-  items: WorkItem[];
+  /** Current page of open items (null when only completed items are shown). */
+  openPage: Page<WorkItem> | null;
+  /** Current page of completed items (status "done" or "all"). */
+  donePage: Page<WorkItem> | null;
   members: ProjectMember[];
   canCreate: boolean;
   today: string;
   timeZone: string;
   filters: ItemFilters;
+  basePath: string;
+  params: Record<string, string>;
 }) {
-  const shown = applyFilters(items, filters);
-  const open = shown.filter((i) => isOpen(i.status));
-  const closed = shown
-    .filter((i) => !isOpen(i.status))
-    .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
   const onlyDone = filters.status === "done";
   const filtered = filters.phase !== null || filters.status !== "open" || filters.assignee !== null;
+  const paging = (page: Page<WorkItem>, prefix: string) => ({ basePath, params, prefix, page: page.page, size: page.size, total: page.total });
 
   return (
     <Panel
@@ -188,34 +194,34 @@ export function ItemsSection({
         projectId={project.id}
         filters={filters}
         members={members}
-        count={onlyDone ? closed.length : open.length}
+        count={onlyDone ? (donePage?.total ?? 0) : (openPage?.total ?? 0)}
         filtered={filtered}
       />
 
-      {onlyDone ? null : open.length === 0 ? (
+      {openPage === null ? null : openPage.total === 0 ? (
         <div className="px-6 pb-6">
           <EmptyState title={filtered ? "No items match these filters." : "No open items."} />
         </div>
       ) : (
-        <ItemTable items={open} project={project} today={today} timeZone={timeZone} />
+        <ItemTable items={openPage.rows} project={project} today={today} timeZone={timeZone} paging={paging(openPage, "")} />
       )}
 
-      {onlyDone ? (
-        closed.length === 0 ? (
+      {donePage === null ? null : onlyDone ? (
+        donePage.total === 0 ? (
           <div className="px-6 pb-6">
             <EmptyState title="No completed tasks match these filters." />
           </div>
         ) : (
-          <ItemTable items={closed} project={project} today={today} timeZone={timeZone} />
+          <ItemTable items={donePage.rows} project={project} today={today} timeZone={timeZone} paging={paging(donePage, "done")} />
         )
-      ) : filters.status === "all" && closed.length > 0 ? (
-        <details className="group border-t border-border">
+      ) : donePage.total > 0 ? (
+        <details className="group border-t border-border" open={donePage.page > 1 || donePage.size !== 10 ? true : undefined}>
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-3.5 text-[13px] font-medium text-ink-2 transition-colors hover:bg-row-hover hover:text-ink">
-            <span>Completed ({closed.length})</span>
+            <span>Completed ({donePage.total})</span>
             <span aria-hidden="true" className="text-xs text-ink-3 group-open:hidden">Show</span>
             <span aria-hidden="true" className="hidden text-xs text-ink-3 group-open:inline">Hide</span>
           </summary>
-          <ItemTable items={closed} project={project} today={today} timeZone={timeZone} />
+          <ItemTable items={donePage.rows} project={project} today={today} timeZone={timeZone} paging={paging(donePage, "done")} />
         </details>
       ) : null}
     </Panel>
@@ -227,15 +233,24 @@ function ItemTable({
   project,
   today,
   timeZone,
+  paging,
 }: {
   items: WorkItem[];
   project: ProjectDetail;
   today: string;
   timeZone: string;
+  paging: TablePaging;
 }) {
+  // Keeps the tab, filters and page, so the table behind the item panel stays where it was.
+  const itemHref = (id: string) => {
+    const q = new URLSearchParams(paging.params);
+    q.set("item", id);
+    return `${paging.basePath}?${q.toString()}`;
+  };
   return (
     <PagedDataTable
       label="Work items"
+      paging={paging}
       header={
         <DataTableHeader>
         <DataTableRow>
@@ -256,7 +271,7 @@ function ItemTable({
               <DataTableCell className="pl-6 whitespace-normal">
                 <div className="flex min-w-0 items-start gap-2.5">
                   <Chip className="mt-px shrink-0 font-mono text-[11px]">{item.key}</Chip>
-                  <Link href={`?item=${item.id}`} scroll={false} className="min-w-0 font-medium text-ink underline-offset-4 hover:underline">
+                  <Link href={itemHref(item.id)} scroll={false} className="min-w-0 font-medium text-ink underline-offset-4 hover:underline">
                     {item.title}
                   </Link>
                 </div>

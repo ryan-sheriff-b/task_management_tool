@@ -10,35 +10,43 @@ import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
 import { createClient } from "@/lib/supabase/server";
+import { flatParams } from "@/components/dash/pager";
+import { fetchPage } from "@/lib/data/paging";
+import { parsePageRequest } from "@/lib/domain/paging";
 import { getProfile } from "@/lib/auth/guards";
 import { createProject } from "./actions";
 import { SubmitButton } from "@/components/submit-button";
 
 type ProjectRow = { id: string; key: string; name: string; client_code: string };
 
-export default async function ProjectsPage() {
+export default async function ProjectsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const profile = await getProfile();
+  const params = flatParams(await searchParams);
   const isSysadmin = profile.global_role === "system_admin";
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Projects" subtitle="Projects you can see." />
-      <ProjectList />
+      <ProjectList params={params} />
       {isSysadmin ? <NewProjectForm /> : null}
     </div>
   );
 }
 
-async function ProjectList() {
+async function ProjectList({ params }: { params: Record<string, string> }) {
   const supabase = await createClient();
   // RLS limits this to projects the caller is a member of (or every project for a system admin).
-  const { data, error } = await supabase
-    .from("projects")
-    .select("id, key, name, client_code")
-    .order("name");
+  // Server-side pagination: only the requested page is read.
+  const result = await fetchPage(parsePageRequest(params.page, params.size), (from, to) =>
+    supabase.from("projects").select("id, key, name, client_code", { count: "exact" }).order("name").order("id").range(from, to),
+  );
 
-  if (error) {
-    console.error("[projects] list query failed", { code: error.code });
+  if ("error" in result) {
+    console.error("[projects] list query failed", { code: result.error.code });
     return (
       <Panel>
         <p className="text-sm text-ink">Could not load projects. Please refresh.</p>
@@ -46,7 +54,8 @@ async function ProjectList() {
     );
   }
 
-  const projects = (data ?? []) as ProjectRow[];
+  const page = result.page;
+  const projects = page.rows as ProjectRow[];
 
   if (projects.length === 0) {
     return (
@@ -62,11 +71,12 @@ async function ProjectList() {
   return (
     <Panel
       title="All projects"
-      subtitle={`${projects.length} project${projects.length === 1 ? "" : "s"} you can see`}
+      subtitle={`${page.total} project${page.total === 1 ? "" : "s"} you can see`}
       padded={false}
     >
       <PagedDataTable
         label="Projects"
+        paging={{ basePath: "/projects", params, page: page.page, size: page.size, total: page.total }}
         header={
           <DataTableHeader>
           <DataTableRow>

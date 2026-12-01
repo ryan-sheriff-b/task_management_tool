@@ -1,6 +1,8 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { DataError } from "@/lib/data/projects";
+import { fetchPage, type Page } from "@/lib/data/paging";
+import type { PageRequest } from "@/lib/domain/paging";
 import type { InvitationStatus, InvitationTimes } from "@/lib/domain/invitations";
 
 // Server-only reads for the invitation screens. RLS decides what comes back: an inviter sees their
@@ -32,16 +34,24 @@ function fail(context: string, code: string | undefined): never {
   throw new DataError(`Could not load ${context}.`);
 }
 
-export async function listInvitations(): Promise<InvitationListRow[]> {
+/** One page of invitations the caller can see, newest first (server-side pagination). */
+export async function listInvitations(req: PageRequest): Promise<Page<InvitationListRow>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("invitations")
-    .select("id, email, name, global_role, created_at, expires_at, accepted_at, revoked_at, inviter:profiles!invitations_invited_by_fkey(name), invitation_projects(project_role, projects(key, name))")
-    .order("created_at", { ascending: false })
-    .limit(200);
-  if (error) fail("invitations", error.code);
+  const result = await fetchPage(req, (from, to) =>
+    supabase
+      .from("invitations")
+      .select(
+        "id, email, name, global_role, created_at, expires_at, accepted_at, revoked_at, inviter:profiles!invitations_invited_by_fkey(name), invitation_projects(project_role, projects(key, name))",
+        { count: "exact" },
+      )
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
+  if ("error" in result) fail("invitations", result.error.code);
+  const { rows: data, ...meta } = result.page;
 
-  return (data ?? []).map((row) => ({
+  const rows = (data ?? []).map((row) => ({
     id: row.id,
     email: row.email,
     name: row.name,
@@ -56,6 +66,7 @@ export async function listInvitations(): Promise<InvitationListRow[]> {
       .map((p) => ({ key: p.projects!.key, name: p.projects!.name, role: p.project_role }))
       .sort((a, b) => a.key.localeCompare(b.key)),
   }));
+  return { rows, ...meta };
 }
 
 /** Projects for the system admin's invite form. */

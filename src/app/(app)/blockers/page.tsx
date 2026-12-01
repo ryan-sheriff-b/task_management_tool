@@ -18,6 +18,7 @@ import { getViewer } from "@/lib/data/viewer";
 import { addDaysIso, todayIn } from "@/lib/domain/dates";
 import { blockerAgeDays, dateIn } from "@/lib/domain/flags";
 import { workingDaysBetween } from "@/lib/domain/working-days";
+import { DEFAULT_PAGE_SIZE, parsePageRequest, slicePage, type PageRequest } from "@/lib/domain/paging";
 
 // Global blockers (FR-BLK-01/02): open blockers across every project the viewer can see, oldest
 // first, with filters and per-project / per-owner summaries. RLS decides visibility.
@@ -50,7 +51,7 @@ export default async function BlockersPage({ searchParams }: { searchParams: Sea
   let content: Awaited<ReturnType<typeof BlockersView>> | null = null;
   let loadError: string | null = null;
   try {
-    content = await BlockersView({ filters, item: first(sp.item) });
+    content = await BlockersView({ filters, item: first(sp.item), pageReq: parsePageRequest(first(sp.page), first(sp.size)) });
   } catch (error) {
     if (!(error instanceof DataError)) throw error;
     loadError = error.message;
@@ -68,7 +69,7 @@ function ageLabel(days: number): string {
   return days === 0 ? "Today" : `${days} working day${days === 1 ? "" : "s"}`;
 }
 
-async function BlockersView({ filters, item }: { filters: Filters; item?: string }) {
+async function BlockersView({ filters, item, pageReq }: { filters: Filters; item?: string; pageReq: PageRequest }) {
   const viewer = await getViewer();
   const today = todayIn(viewer.timezone);
   const resolvedSince = new Date(`${addDaysIso(today, -RESOLVED_WINDOW_DAYS)}T00:00:00Z`).toISOString();
@@ -136,6 +137,8 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
   if (filters.owner !== "any") params.set("owner", filters.owner);
   const itemHref = (id: string) => {
     const p = new URLSearchParams(params);
+    if (pageReq.page > 1) p.set("page", String(pageReq.page));
+    if (pageReq.size !== DEFAULT_PAGE_SIZE) p.set("size", String(pageReq.size));
     p.set("item", id);
     return `?${p.toString()}`;
   };
@@ -144,6 +147,9 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
     p.set("project", id);
     return `?${p.toString()}`;
   };
+  // Age is counted in working days in the viewer's time zone, so filtering happens here; only the
+  // requested page of rows is rendered and sent (server-side pagination).
+  const page = slicePage(rows, pageReq);
   const fmtDate = (iso: string) => format(new TZDate(iso, viewer.timezone), "d MMM");
 
   return (
@@ -238,6 +244,13 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
           ) : (
             <PagedDataTable
               label={filters.view === "open" ? "Open blockers" : "Resolved blockers"}
+              paging={{
+                basePath: "/blockers",
+                params: Object.fromEntries(params),
+                page: page.page,
+                size: page.size,
+                total: page.total,
+              }}
               header={
                 <DataTableHeader>
                 <DataTableRow>
@@ -249,7 +262,7 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
                 </DataTableRow>
               </DataTableHeader>
               }
-              rows={rows.map((b) => {
+              rows={page.rows.map((b) => {
                   const days = age(b);
                   const openFor = b.resolvedAt
                     ? workingDaysBetween(dateIn(b.raisedAt, viewer.timezone), dateIn(b.resolvedAt, viewer.timezone))

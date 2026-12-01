@@ -16,6 +16,8 @@ import { getViewer, type Viewer } from "@/lib/data/viewer";
 import { todayIn } from "@/lib/domain/dates";
 import { createClient } from "@/lib/supabase/server";
 import { startStandup } from "../standup/actions";
+import { flatParams } from "@/components/dash/pager";
+import { parsePageRequest, slicePage } from "@/lib/domain/paging";
 import { WeekNavigator } from "./week-navigator";
 import {
   BoardView,
@@ -53,6 +55,7 @@ export default async function TeamBoardPage({ searchParams }: { searchParams: Se
       projectFilter,
       weekRaw: first(sp.week),
       openItem: itemParsed.success ? itemParsed.data : null,
+      params: flatParams(sp),
     });
   } catch (error) {
     if (!(error instanceof DataError)) throw error;
@@ -98,10 +101,13 @@ async function Board({
   projectFilter,
   weekRaw,
   openItem,
+  params,
 }: {
   projectFilter: string | null;
   weekRaw: string | undefined;
   openItem: string | null;
+  /** Current query values (filters and page numbers), kept on pager links. */
+  params: Record<string, string>;
 }) {
   const viewer = await getViewer();
   const supabase = await createClient();
@@ -244,6 +250,8 @@ async function Board({
     members,
     basePath: "/board",
     linkParams,
+    pagingParams: params,
+    pageReq: parsePageRequest(params.page, params.size),
     sessions,
     showProjects: !selected,
     emptyLabel:
@@ -268,6 +276,7 @@ async function Board({
     : filter === NO_PROJECT
       ? invitations.filter((i) => i.projectKeys.length === 0)
       : invitations;
+  const invitePage = slicePage(shownInvitations, parsePageRequest(params.invPage, params.invSize));
 
   return (
     <div className="flex flex-col gap-6">
@@ -280,6 +289,7 @@ async function Board({
         >
           <PagedDataTable
             label="Pending invitations"
+            paging={{ basePath: "/board", params, prefix: "inv", page: invitePage.page, size: invitePage.size, total: invitePage.total }}
             header={
               <DataTableHeader>
               <DataTableRow>
@@ -289,7 +299,7 @@ async function Board({
               </DataTableRow>
             </DataTableHeader>
             }
-            rows={shownInvitations.map((i) => (
+            rows={invitePage.rows.map((i) => (
                 <DataTableRow key={i.id}>
                   <DataTableCell className="pl-6 whitespace-normal">
                     <span className="block text-[13px] font-medium text-ink">{i.name ?? i.email}</span>

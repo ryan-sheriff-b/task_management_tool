@@ -11,13 +11,15 @@ import {
   listProjectMembers,
 } from "@/lib/data/projects";
 import { todayIn } from "@/lib/domain/dates";
-import { listProjectItems } from "@/lib/data/items";
+import { listProjectItems, listProjectItemsPage } from "@/lib/data/items";
+import { flatParams } from "@/components/dash/pager";
+import { parsePageRequest } from "@/lib/domain/paging";
 import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
 import { PageHeader } from "@/components/dash/page-header";
 import { Chip } from "@/components/dash/pill";
 import { buttonVariants } from "@/components/ui/button";
 import { MembersSection, SettingsSection } from "./sections";
-import { PlannedHoursByMember, ItemsSection, StageCounts, parseItemFilters, type ItemFilters } from "./items-section";
+import { PlannedHoursByMember, ItemsSection, StageCounts, itemQueriesFor, parseItemFilters, type ItemFilters } from "./items-section";
 import { ProjectTabs, parseProjectTab, type ProjectTab } from "./project-tabs";
 
 // S4 Project screen, in tabs (`?tab=`): work items with the phase pipeline and filters (FR-ITEM-01,
@@ -47,6 +49,7 @@ export default async function ProjectPage({
       projectId: parsedId.data,
       tab: parseProjectTab(first(sp.tab)),
       filters: parseItemFilters(first(sp.phase) ?? first(sp.stage), first(sp.status), first(sp.assignee)),
+      params: flatParams(sp),
     });
   } catch (error) {
     if (!(error instanceof DataError)) throw error;
@@ -71,11 +74,15 @@ async function ProjectDetail({
   projectId,
   tab,
   filters,
+  params,
 }: {
   projectId: string;
   tab: ProjectTab;
   filters: ItemFilters;
+  /** Current query values (tab, filters, page numbers), kept on pager links. */
+  params: Record<string, string>;
 }) {
+  const basePath = `/projects/${projectId}`;
   const [profile, project] = await Promise.all([getProfile(), getProject(projectId)]);
   // RLS returns no row for a project the caller cannot see, so a missing row means no access.
   if (!project) {
@@ -92,19 +99,28 @@ async function ProjectDetail({
   // Load only what the active tab shows.
   let body: ReactNode = null;
   if (tab === "items") {
-    const items = await listProjectItems(projectId);
+    // The pipeline and planned hours need every item; the table reads only its current page(s).
+    const queries = itemQueriesFor(filters);
+    const [items, openPage, donePage] = await Promise.all([
+      listProjectItems(projectId),
+      queries.open ? listProjectItemsPage(projectId, queries.open, parsePageRequest(params.page, params.size)) : null,
+      queries.done ? listProjectItemsPage(projectId, queries.done, parsePageRequest(params.donePage, params.doneSize)) : null,
+    ]);
     body = (
       <>
         <StageCounts project={project} items={items} today={today} timeZone={profile.timezone} />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <ItemsSection
             project={project}
-            items={items}
+            openPage={openPage}
+            donePage={donePage}
             members={members}
             canCreate={canEdit}
             today={today}
             timeZone={profile.timezone}
             filters={filters}
+            basePath={basePath}
+            params={params}
           />
           <div className="flex flex-col gap-6">
             <PlannedHoursByMember project={project} members={members} items={items} />
@@ -125,6 +141,9 @@ async function ProjectDetail({
           isSysadmin={profile.global_role === "system_admin"}
           inviterName={profile.name}
           timeZone={profile.timezone}
+          membersPage={parsePageRequest(params.membersPage, params.membersSize)}
+          basePath={basePath}
+          params={params}
         />
       </>
     );

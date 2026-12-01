@@ -1,5 +1,6 @@
 import { format, parseISO } from "date-fns";
 import { PagedDataTable } from "@/components/dash/paged-data-table";
+import { slicePage, type PageRequest } from "@/lib/domain/paging";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { InviteForm } from "@/components/invitations/invite-form";
@@ -84,6 +85,9 @@ export function MembersSection({
   isSysadmin = false,
   inviterName,
   timeZone,
+  membersPage,
+  basePath,
+  params,
 }: {
   projectId: string;
   members: ProjectMember[];
@@ -94,8 +98,13 @@ export function MembersSection({
   isSysadmin?: boolean;
   inviterName: string;
   timeZone: string;
+  membersPage: PageRequest;
+  basePath: string;
+  params: Record<string, string>;
 }) {
   const memberIds = new Set(members.map((m) => m.userId));
+  // Members are loaded for every tab (counts, forms); the table renders one page of them.
+  const page = slicePage(members, membersPage);
   const candidates = directory.filter((person) => !memberIds.has(person.id));
 
   return (
@@ -111,6 +120,7 @@ export function MembersSection({
       ) : (
         <PagedDataTable
           label="Project members"
+          paging={{ basePath, params, prefix: "members", page: page.page, size: page.size, total: page.total }}
           header={
             <DataTableHeader>
             <DataTableRow>
@@ -121,7 +131,7 @@ export function MembersSection({
             </DataTableRow>
           </DataTableHeader>
           }
-          rows={members.map((member) => {
+          rows={page.rows.map((member) => {
               // Only ordinary project admins are stopped from changing their own row (no self lock-out).
               const isSelf = member.userId === currentUserId && !isSysadmin;
               return (

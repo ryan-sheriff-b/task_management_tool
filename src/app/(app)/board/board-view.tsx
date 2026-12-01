@@ -23,6 +23,7 @@ import { BAND_TEXT, MemberBar } from "./board-parts";
 import { ItemPickerDrawer } from "./item-picker-drawer";
 import { DeleteStandupButton } from "@/components/standup/delete-standup-button";
 import { getViewer } from "@/lib/data/viewer";
+import { slicePage, type PageRequest } from "@/lib/domain/paging";
 
 // Team Board body (S2, /board): FR-UPD-04 submission tracker, FR-AVL-03 availability sorted by
 // free hours, FR-BLK-02 blocker ageing. People are organised by project (no teams). Everything is
@@ -92,6 +93,10 @@ type BoardViewProps = {
   basePath: string;
   /** Current filters (project, week), kept on item links and the picker form. */
   linkParams: Record<string, string>;
+  /** Every current query value (incl. other tables' pages), kept on the members pager. */
+  pagingParams: Record<string, string>;
+  /** Members table page (server-side: members are sorted by computed free hours, then sliced). */
+  pageReq: PageRequest;
   sessions: BoardSession[];
   /** Show each person's project keys under the name (when not filtered to one project). */
   showProjects: boolean;
@@ -108,6 +113,8 @@ export async function BoardView({
   members,
   basePath,
   linkParams,
+  pagingParams,
+  pageReq,
   sessions,
   showProjects,
   emptyLabel,
@@ -124,8 +131,9 @@ export async function BoardView({
   const isSysadmin = viewer.isSysadmin;
   const blockers = await listOpenBlockersForItems(items.filter((i) => i.isBlocked).map((i) => i.id));
 
+  // Keeps filters and table pages, so the board behind the item panel stays where it was.
   const itemHref = (id: string) => {
-    const params = new URLSearchParams(linkParams);
+    const params = new URLSearchParams({ ...pagingParams, ...linkParams });
     params.set("item", id);
     return `?${params.toString()}`;
   };
@@ -173,6 +181,9 @@ export async function BoardView({
     const fb = availability.get(b.userId)?.week.free ?? -Infinity;
     return fb - fa || a.name.localeCompare(b.name);
   });
+
+  // Only the requested page of the sorted members is rendered (server-side pagination).
+  const membersPage = slicePage(sorted, pageReq);
 
   // Team utilisation: total load over total capacity for the week (people on leave included).
   const withCapacity = members.filter((m) => availability.has(m.userId));
@@ -276,6 +287,7 @@ export async function BoardView({
             ) : (
               <PagedDataTable
                 label="People"
+                paging={{ basePath, params: pagingParams, page: membersPage.page, size: membersPage.size, total: membersPage.total }}
                 header={
                   <DataTableHeader>
                   <DataTableRow>
@@ -287,7 +299,7 @@ export async function BoardView({
                   </DataTableRow>
                 </DataTableHeader>
                 }
-                rows={sorted.map((m) => {
+                rows={membersPage.rows.map((m) => {
                     const a = availability.get(m.userId);
                     const update = updateBy.get(m.userId);
                     const leave = onLeave.has(m.userId);

@@ -17,6 +17,10 @@ import { InvitationsTable } from "@/components/invitations/invitations-table";
 import { requireSysadmin } from "@/lib/auth/guards";
 import { listInvitations, listInvitePickers } from "@/lib/data/invitations";
 import { createClient } from "@/lib/supabase/server";
+import { flatParams } from "@/components/dash/pager";
+import { fetchPage } from "@/lib/data/paging";
+import { listProfileNames } from "@/lib/data/items";
+import { parsePageRequest } from "@/lib/domain/paging";
 import { setGlobalRole } from "./actions";
 import { SubmitButton } from "@/components/submit-button";
 
@@ -24,27 +28,37 @@ import { SubmitButton } from "@/components/submit-button";
 // them here, then assign projects (Projects → Members) and tasks; the Team Board shows everyone.
 // RLS: system admins see every profile; audit_log is readable by system admins only.
 
-const AUDIT_LIMIT = 50;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default async function AdminPage() {
+export default async function AdminPage({ searchParams }: { searchParams: SearchParams }) {
   const profile = await requireSysadmin();
   const supabase = await createClient();
+  const params = flatParams(await searchParams);
+  const usersReq = parsePageRequest(params.usersPage, params.usersSize);
+  const auditReq = parsePageRequest(params.auditPage, params.auditSize);
+  const invReq = parsePageRequest(params.invPage, params.invSize);
 
+  // Each table reads only its current page (server-side pagination, 10 rows by default).
   const [usersResult, auditResult, invitations, pickers] = await Promise.all([
-    supabase.from("profiles").select("id, name, email, global_role").order("name"),
-    supabase
-      .from("audit_log")
-      .select("id, actor_id, action, entity, entity_id, at")
-      .order("at", { ascending: false })
-      .limit(AUDIT_LIMIT),
-    listInvitations(),
+    fetchPage(usersReq, (from, to) =>
+      supabase.from("profiles").select("id, name, email, global_role", { count: "exact" }).order("name").order("id").range(from, to),
+    ),
+    fetchPage(auditReq, (from, to) =>
+      supabase
+        .from("audit_log")
+        .select("id, actor_id, action, entity, entity_id, at", { count: "exact" })
+        .order("at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to),
+    ),
+    listInvitations(invReq),
     listInvitePickers(),
   ]);
 
-  if (usersResult.error || auditResult.error) {
+  if ("error" in usersResult || "error" in auditResult) {
     console.error("[admin] load failed", {
-      usersCode: usersResult.error?.code,
-      auditCode: auditResult.error?.code,
+      usersCode: "error" in usersResult ? usersResult.error.code : undefined,
+      auditCode: "error" in auditResult ? auditResult.error.code : undefined,
     });
     return (
       <Panel>
@@ -53,9 +67,19 @@ export default async function AdminPage() {
     );
   }
 
-  const users = usersResult.data ?? [];
-  const audit = auditResult.data ?? [];
-  const nameOf = new Map(users.map((u) => [u.id, u.name]));
+  const usersPage = usersResult.page;
+  const auditPage = auditResult.page;
+  const users = usersPage.rows;
+  const audit = auditPage.rows;
+  const nameOf = await listProfileNames(audit.flatMap((row) => (row.actor_id ? [row.actor_id] : [])));
+  const paging = (prefix: string, page: { page: number; size: number; total: number }) => ({
+    basePath: "/admin",
+    params,
+    prefix,
+    page: page.page,
+    size: page.size,
+    total: page.total,
+  });
   const formatAt = (at: string) => format(new TZDate(at, profile.timezone), "d MMM yyyy, HH:mm");
 
   return (
@@ -106,7 +130,7 @@ export default async function AdminPage() {
         subtitle="Pending invitations can be copied, emailed or revoked. Accepted and expired ones are kept for reference."
         padded={false}
       >
-        <InvitationsTable rows={invitations} timeZone={profile.timezone} now={new Date()} siteUrl={await getShareableOrigin()} />
+        <InvitationsTable rows={invitations.rows} paging={paging("inv", invitations)} timeZone={profile.timezone} now={new Date()} siteUrl={await getShareableOrigin()} />
       </Panel>
 
       <Panel title="Users & roles" subtitle="System administrators can see every profile and change roles." padded={false}>
@@ -117,6 +141,7 @@ export default async function AdminPage() {
         ) : (
           <PagedDataTable
             label="Users and roles"
+            paging={paging("users", usersPage)}
             header={
               <DataTableHeader>
               <DataTableRow>
@@ -166,7 +191,7 @@ export default async function AdminPage() {
 
       <Panel
         title="Audit log"
-        subtitle={`The latest ${AUDIT_LIMIT} entries. Rows are written by the database and cannot be edited.`}
+        subtitle={`${auditPage.total} entries, newest first. Rows are written by the database and cannot be edited.`}
         padded={false}
       >
         {audit.length === 0 ? (
@@ -176,6 +201,7 @@ export default async function AdminPage() {
         ) : (
           <PagedDataTable
             label="Audit log"
+            paging={paging("audit", auditPage)}
             header={
               <DataTableHeader>
               <DataTableRow>
