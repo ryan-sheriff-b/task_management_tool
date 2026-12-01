@@ -346,3 +346,9 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - Migration `20261203000027_standup_autoclose_invites_sysadmin.sql`: a standup not ended closes automatically 2 h after it started or at the end of its business day (summary notes it); only one standup runs per project plus one for everyone – Start opens the running one. Only system admins invite or re-send; the project Members tab tells Leads to ask a system admin. pgTAP: `standup_autoclose_invites.test.sql`; `invitations.test.sql` disables the new trigger to keep testing the RPC's per-project rules; `resend_leave_history.test.sql` updated.
 - Start standup on the project page: not built (standups run for all projects at once).
 - Not run here (no database): `pnpm db:reset`, `supabase test db`.
+
+**Company holidays (3 Dec 2026, FR-TEAM-04 from the Should list).**
+- Migration `20261203000028_company_holidays.sql`: holidays are company-wide (location `IN`; every profile defaults to it, empty locations set to `IN`), weekdays only, named, audited. Before this no profile had a location and the table was empty, so no holiday was ever counted.
+- `/admin` → Public holidays (India): add, rename (same date) and remove; system admins only (RLS).
+- The same list now feeds capacity (already did), stale flags, days in phase, phase history, blocker age (incl. "red after 1 day") and My Day's "yesterday" – Team Board, project board, buckets, task panel, Blockers page, Standup Mode.
+- Tests: vitest (stale and blocker age over a holiday); pgTAP `company_holidays.test.sql`. Not run here (no database): `pnpm db:reset`, `supabase test db`.

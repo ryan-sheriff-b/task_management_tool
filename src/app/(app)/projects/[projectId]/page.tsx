@@ -15,6 +15,7 @@ import {
 import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { listProjectItems } from "@/lib/data/items";
 import { getViewer } from "@/lib/data/viewer";
+import { getHolidaySet } from "@/lib/data/holidays";
 import { flatParams } from "@/components/dash/pager";
 import { parsePageRequest } from "@/lib/domain/paging";
 import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
@@ -106,7 +107,7 @@ async function ProjectDetail({
   let body: ReactNode = null;
   if (tab === "items") {
     // The phase board shows every open task; planned hours sit under it.
-    const [items, viewer] = await Promise.all([listProjectItems(projectId), getViewer()]);
+    const [items, viewer, holidays] = await Promise.all([listProjectItems(projectId), getViewer(), getHolidaySet()]);
     body = (
       <>
         <PhaseBoardPanel
@@ -116,6 +117,7 @@ async function ProjectDetail({
           viewer={viewer}
           today={today}
           timeZone={COMPANY_TIME_ZONE}
+          holidays={holidays}
           canCreate={canEdit}
           basePath={basePath}
           params={params}

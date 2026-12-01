@@ -22,6 +22,9 @@ import { fetchPage } from "@/lib/data/paging";
 import { listProfileNames } from "@/lib/data/items";
 import { parsePageRequest } from "@/lib/domain/paging";
 import { setGlobalRole, setUserArchived } from "./actions";
+import { HolidaysSection } from "./holidays-section";
+import { listHolidays } from "@/lib/data/holidays";
+import { companyToday } from "@/lib/domain/dates";
 import { ConfirmActionButton } from "@/components/confirm-action-button";
 import { SubmitButton } from "@/components/submit-button";
 
@@ -40,7 +43,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   const invReq = parsePageRequest(params.invPage, params.invSize);
 
   // Each table reads only its current page (server-side pagination, 10 rows by default).
-  const [usersResult, auditResult, invitations, pickers] = await Promise.all([
+  const [usersResult, auditResult, invitations, pickers, holidays] = await Promise.all([
     fetchPage(usersReq, (from, to) =>
       supabase.from("profiles").select("id, name, email, global_role, archived_at", { count: "exact" }).order("name").order("id").range(from, to),
     ),
@@ -54,6 +57,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     ),
     listInvitations(invReq),
     listInvitePickers(),
+    listHolidays(),
   ]);
 
   if ("error" in usersResult || "error" in auditResult) {
@@ -133,6 +137,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       >
         <InvitationsTable rows={invitations.rows} paging={paging("inv", invitations)} timeZone={profile.timezone} now={new Date()} siteUrl={await getShareableOrigin()} />
       </Panel>
+
+      <HolidaysSection holidays={holidays} today={companyToday()} />
 
       <Panel title="Users & roles" subtitle="System administrators can see every profile and change roles." padded={false}>
         {users.length === 0 ? (

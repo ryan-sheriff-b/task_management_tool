@@ -47,6 +47,13 @@ export const myLeaveSchema = z.object({
   portion: z.enum(["0.5", "1"]).transform(Number),
 });
 
+/** A company public holiday (FR-TEAM-04; migration 0028: weekdays only, name 1–80 characters). */
+export const holidaySchema = z.object({
+  date: isoDate,
+  name: z.string().trim().min(1, "Enter the holiday's name.").max(80, "Use 80 characters or fewer."),
+});
+export const holidayDateSchema = z.object({ date: isoDate });
+
 /** Archive or restore a project or a person (migration 0023; system admins only). */
 const archiveFlag = z.enum(["archive", "restore"], { error: "Choose archive or restore." });
 export const projectArchiveSchema = z.object({ projectId: uuid, action: archiveFlag });

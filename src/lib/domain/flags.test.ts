@@ -65,3 +65,24 @@ describe("flagsFor", () => {
     expect(flagsFor({ ...base, stage: 1 }, project, "2026-12-30", TZ)).not.toContain("stale");
   });
 });
+
+describe("company holidays (FR-TEAM-04)", () => {
+  // Wed 2 Dec 2026 is a holiday in this example.
+  const holidays = new Set(["2026-12-02"]);
+  const project = { staleDays: 3 };
+
+  it("does not count a holiday toward days in phase or the stale flag", () => {
+    // Entered Mon 30 Nov; on Fri 4 Dec that is Tue, Wed, Thu, Fri = 4 days, or 3 without Wednesday.
+    expect(daysInStage(base.stageSince, "2026-12-04", TZ)).toBe(4);
+    expect(flagsFor(base, project, "2026-12-04", TZ)).toContain("stale");
+    expect(daysInStage(base.stageSince, "2026-12-04", TZ, holidays)).toBe(3);
+    expect(flagsFor(base, project, "2026-12-04", TZ, holidays)).not.toContain("stale");
+  });
+
+  it("does not age a blocker over a holiday", () => {
+    // Raised Tue 1 Dec; on the Wednesday holiday no working day has passed, so it is not red yet.
+    expect(blockerAgeDays("2026-12-01T06:00:00Z", "2026-12-02", TZ)).toBe(1);
+    expect(blockerAgeDays("2026-12-01T06:00:00Z", "2026-12-02", TZ, holidays)).toBe(0);
+  });
+});
+

@@ -16,6 +16,7 @@ import { canEditItem, getViewer } from "@/lib/data/viewer";
 import { BAND_LABEL, effectiveRemaining, roundHours, roundPct } from "@/lib/domain/availability";
 import { COMPANY_TIME_ZONE, todayIn } from "@/lib/domain/dates";
 import { blockerAgeDays, daysInStage } from "@/lib/domain/flags";
+import { getHolidaySet } from "@/lib/data/holidays";
 
 // S3 Standup Mode (FR-STD-01..05, 07) for /standup/<sid>. A session covers one project (its
 // members) or everyone (people on at least one project; system admins). The server gathers each
@@ -88,12 +89,13 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
   const memberIds = members.map((m) => m.userId);
   const today = todayIn(timeZone);
 
-  const [updates, availability, items, onLeaveToday, capPct] = await Promise.all([
+  const [updates, availability, items, onLeaveToday, capPct, holidays] = await Promise.all([
     listDailyUpdates(memberIds, session.date),
     getAvailability(memberIds, today),
     listOpenItemsForUsers(memberIds),
     listFullDayLeave(memberIds, session.date),
     getPlannedCap(),
+    getHolidaySet(),
   ]);
   const blockers = await listOpenBlockersForItems(items.filter((i) => i.isBlocked).map((i) => i.id));
 
@@ -138,7 +140,7 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
               .hours,
           ),
           dueDate: i.dueDate,
-          daysInStage: daysInStage(i.stageSince, today, timeZone),
+          daysInStage: daysInStage(i.stageSince, today, timeZone, holidays),
           overdue: i.dueDate !== null && i.dueDate < today,
         })),
       week: a
@@ -160,7 +162,7 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
           itemId: b.workItemId,
           itemKey: b.itemKey,
           description: b.description,
-          ageDays: blockerAgeDays(b.raisedAt, today, timeZone),
+          ageDays: blockerAgeDays(b.raisedAt, today, timeZone, holidays),
         })),
       availability: a ? (
         <AvailabilityDetail title="Availability this week" availability={a.week} size="lg" />

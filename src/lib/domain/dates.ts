@@ -21,6 +21,12 @@ export function isIsoDate(value: string): value is IsoDate {
  */
 export const COMPANY_TIME_ZONE = "Asia/Kolkata";
 
+/**
+ * Public holidays are company-wide: everyone is in India, so holidays are stored with this
+ * location (holidays.location) and every profile defaults to it (migration 0028).
+ */
+export const COMPANY_HOLIDAY_LOCATION = "IN";
+
 /** Today's business date (COMPANY_TIME_ZONE). */
 export function companyToday(now: Date = new Date()): IsoDate {
   return todayIn(COMPANY_TIME_ZONE, now);

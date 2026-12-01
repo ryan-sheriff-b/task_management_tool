@@ -7,14 +7,25 @@ import { blockerAgeDays } from "@/lib/domain/flags";
 
 // Open blockers with age in working days (FR-BLK-02). Critical tint from 1 working day.
 
-export function OpenBlockers({ blockers, today, timeZone }: { blockers: Blocker[]; today: IsoDate; timeZone: string }) {
+export function OpenBlockers({
+  blockers,
+  today,
+  timeZone,
+  holidays = new Set(),
+}: {
+  blockers: Blocker[];
+  today: IsoDate;
+  timeZone: string;
+  /** Company holidays (FR-TEAM-04) are not working days for the age. */
+  holidays?: ReadonlySet<IsoDate>;
+}) {
   if (blockers.length === 0) {
     return <EmptyState title="No open blockers." />;
   }
   return (
     <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[10px] border border-border">
       {blockers.map((b) => {
-        const age = blockerAgeDays(b.raisedAt, today, timeZone);
+        const age = blockerAgeDays(b.raisedAt, today, timeZone, holidays);
         const old = age >= 1;
         return (
           <li key={b.id} className="flex flex-col gap-1.5 p-3">

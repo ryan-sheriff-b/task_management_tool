@@ -26,6 +26,7 @@ export function PhaseBoardPanel({
   viewer,
   today,
   timeZone,
+  holidays = new Set(),
   canCreate,
   basePath,
   params,
@@ -36,6 +37,8 @@ export function PhaseBoardPanel({
   viewer: Viewer;
   today: string;
   timeZone: string;
+  /** Company holidays (FR-TEAM-04): not working days for stale flags and day counts. */
+  holidays?: ReadonlySet<string>;
   canCreate: boolean;
   basePath: string;
   params: Record<string, string>;
@@ -73,8 +76,8 @@ export function PhaseBoardPanel({
         estimateMissing,
         dueLabel: i.dueDate ? format(parseISO(i.dueDate), "d MMM") : null,
         closedLabel: done && i.closedAt ? format(parseISO(dateIn(i.closedAt, timeZone)), "d MMM") : null,
-        flags: flagsFor(i, project, today, timeZone),
-        daysInPhase: daysInStage(i.stageSince, today, timeZone),
+        flags: flagsFor(i, project, today, timeZone, holidays),
+        daysInPhase: daysInStage(i.stageSince, today, timeZone, holidays),
         editable: canEditItem(viewer, { projectId: i.projectId, assigneeId: i.assigneeId, projectArchived: i.projectArchived }),
         href: `${basePath}?${q.toString()}`,
       };

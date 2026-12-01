@@ -27,6 +27,7 @@ import { COMPANY_TIME_ZONE, addDaysIso, companyToday, type IsoDate } from "@/lib
 import { isOpen, stageName } from "@/lib/domain/stages";
 import { isWorkingDay, minutesUntilTimeToday, standupCountdownLabel, workWeekOf } from "@/lib/domain/working-days";
 import { getMyStandup } from "./my-standup";
+import { getHolidaySet } from "@/lib/data/holidays";
 
 // S1 My Day (FR-UPD-01/02/03, FR-ITEM-02, FR-BKT-01..04, FR-AVL-01/02, FR-BLK-01).
 // Layout: daily update on the left; week availability and the bucket on the right.
@@ -53,10 +54,10 @@ function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-/** The working day before `date` (Friday for a Monday). */
-function previousWorkingDay(date: IsoDate): IsoDate {
+/** The working day before `date` (Friday for a Monday; company holidays are skipped too). */
+function previousWorkingDay(date: IsoDate, holidays: ReadonlySet<IsoDate>): IsoDate {
   let day = addDaysIso(date, -1);
-  while (!isWorkingDay(day)) day = addDaysIso(day, -1);
+  while (!isWorkingDay(day, holidays)) day = addDaysIso(day, -1);
   return day;
 }
 
@@ -71,7 +72,8 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
   const viewer = await getViewer();
   const today = companyToday();
   const week = workWeekOf(today);
-  const previousDay = previousWorkingDay(today);
+  const holidays = await getHolidaySet();
+  const previousDay = previousWorkingDay(today, holidays);
   const firstName = viewer.name.split(" ")[0] || viewer.name;
   const hour = new TZDate(new Date(), viewer.timezone).getHours();
   const dayPart = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
@@ -174,7 +176,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
 
           {blockers.length > 0 ? (
             <Panel title="My open blockers" subtitle="Working days since each was raised">
-              <OpenBlockers blockers={blockers} today={today} timeZone={COMPANY_TIME_ZONE} />
+              <OpenBlockers blockers={blockers} today={today} timeZone={COMPANY_TIME_ZONE} holidays={holidays} />
             </Panel>
           ) : null}
         </div>
@@ -257,6 +259,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
               items={bucketItems}
               today={today}
               timeZone={COMPANY_TIME_ZONE}
+              holidays={holidays}
               canEdit={(item) => canEditItem(viewer, item)}
               itemHref={(item) => itemQuery(item.id)}
               emptyText={projectFilter ? "No open tasks in this project." : "No open tasks are assigned to you."}

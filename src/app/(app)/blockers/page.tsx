@@ -19,6 +19,7 @@ import { COMPANY_TIME_ZONE, addDaysIso, companyToday } from "@/lib/domain/dates"
 import { blockerAgeDays, dateIn } from "@/lib/domain/flags";
 import { workingDaysBetween } from "@/lib/domain/working-days";
 import { DEFAULT_PAGE_SIZE, parsePageRequest, slicePage, type PageRequest } from "@/lib/domain/paging";
+import { getHolidaySet } from "@/lib/data/holidays";
 
 // Global blockers (FR-BLK-01/02): open blockers across every project the viewer can see, oldest
 // first, with filters and per-project / per-owner summaries. RLS decides visibility.
@@ -74,12 +75,14 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
   const today = companyToday();
   const resolvedSince = new Date(`${addDaysIso(today, -RESOLVED_WINDOW_DAYS)}T00:00:00Z`).toISOString();
 
-  const [open, resolved] = await Promise.all([
+  const [open, resolved, holidays] = await Promise.all([
     listAllBlockers(),
     listAllBlockers({ resolvedSinceIso: resolvedSince }),
+    getHolidaySet(),
   ]);
 
-  const age = (b: BlockerRow) => blockerAgeDays(b.raisedAt, today, COMPANY_TIME_ZONE);
+  // Working days skip weekends and company holidays (FR-TEAM-04).
+  const age = (b: BlockerRow) => blockerAgeDays(b.raisedAt, today, COMPANY_TIME_ZONE, holidays);
   const source = filters.view === "open" ? open : resolved;
 
   // Filter options come from the data the viewer can already see.
@@ -106,7 +109,7 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
       ? resolvedThisWeek.reduce(
           (sum, b) =>
             sum +
-            workingDaysBetween(dateIn(b.raisedAt, COMPANY_TIME_ZONE), dateIn(b.resolvedAt!, COMPANY_TIME_ZONE)),
+            workingDaysBetween(dateIn(b.raisedAt, COMPANY_TIME_ZONE), dateIn(b.resolvedAt!, COMPANY_TIME_ZONE), holidays),
           0,
         ) / resolvedThisWeek.length
       : null;
@@ -147,7 +150,7 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
     p.set("project", id);
     return `?${p.toString()}`;
   };
-  // Age is counted in working days in the viewer's time zone, so filtering happens here; only the
+  // Age is counted in working days (company time zone, minus holidays), so filtering happens here; only the
   // requested page of rows is rendered and sent (server-side pagination).
   const page = slicePage(rows, pageReq);
   const fmtDate = (iso: string) => format(new TZDate(iso, viewer.timezone), "d MMM");
@@ -265,7 +268,7 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
               rows={page.rows.map((b) => {
                   const days = age(b);
                   const openFor = b.resolvedAt
-                    ? workingDaysBetween(dateIn(b.raisedAt, COMPANY_TIME_ZONE), dateIn(b.resolvedAt, COMPANY_TIME_ZONE))
+                    ? workingDaysBetween(dateIn(b.raisedAt, COMPANY_TIME_ZONE), dateIn(b.resolvedAt, COMPANY_TIME_ZONE), holidays)
                     : 0;
                   return (
                     <DataTableRow key={b.id} className={!b.resolvedAt && days >= 1 ? "bg-critical/5" : undefined}>

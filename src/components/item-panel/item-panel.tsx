@@ -26,6 +26,7 @@ import {
 } from "@/lib/data/items";
 import { DataError, listProjectMembers } from "@/lib/data/projects";
 import { canEditItem, canManageItem, getViewer } from "@/lib/data/viewer";
+import { getHolidaySet } from "@/lib/data/holidays";
 import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { blockerAgeDays, dateIn, daysInStage, flagsFor } from "@/lib/domain/flags";
 import { timeInStages, type StageSegment } from "@/lib/domain/time-in-stage";
@@ -122,18 +123,20 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
   const today = companyToday();
   const editable = canEditItem(viewer, item);
   const manageable = canManageItem(viewer, item);
-  const [events, blockers, members] = await Promise.all([
+  const [events, blockers, members, holidays] = await Promise.all([
     listItemEvents(item.id),
     listBlockersForItem(item.id),
     manageable ? listProjectMembers(item.projectId) : Promise.resolve([]),
+    getHolidaySet(),
   ]);
   const names = await listProfileNames(
     events.flatMap((e) =>
       [e.before?.assignee_id, e.after?.assignee_id, e.after?.owner_id].filter((v): v is string => typeof v === "string"),
     ),
   );
-  const flags = flagsFor(item, { staleDays: item.staleDays }, today, COMPANY_TIME_ZONE);
-  const days = daysInStage(item.stageSince, today, COMPANY_TIME_ZONE);
+  // Working days skip weekends and company holidays (FR-TEAM-04).
+  const flags = flagsFor(item, { staleDays: item.staleDays }, today, COMPANY_TIME_ZONE, holidays);
+  const days = daysInStage(item.stageSince, today, COMPANY_TIME_ZONE, holidays);
   const openBlockers = blockers.filter((b) => b.resolvedAt === null);
 
   // Phase history, oldest first: the created phase, then every move (FR-HIST-03). Completing a
@@ -153,7 +156,7 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
     today,
     COMPANY_TIME_ZONE,
     blockers.map((b) => ({ raisedAt: b.raisedAt, resolvedAt: b.resolvedAt })),
-    undefined,
+    holidays,
     isOpen(item.status) ? null : item.closedAt,
   );
 
@@ -163,7 +166,9 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
   const shown = filter.types ? visible.filter((e) => (filter.types as readonly string[]).includes(e.eventType)) : visible;
   const context: SentenceContext = {
     names,
-    timeZone: viewer.timezone,
+    timeZone: COMPANY_TIME_ZONE,
+    holidays,
+    displayTimeZone: viewer.timezone,
     stageEntryBefore: (at) => [...chronological].reverse().find((e) => isStageEvent(e) && e.at < at)?.at ?? null,
     blockerRaisedAt: (id) => blockers.find((b) => b.id === id)?.raisedAt ?? null,
   };
@@ -302,7 +307,7 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
 
         <StageStrip segments={segments} />
 
-        <BlockersBlock item={item} blockers={blockers} open={openBlockers} today={today} timeZone={COMPANY_TIME_ZONE} />
+        <BlockersBlock item={item} blockers={blockers} open={openBlockers} today={today} timeZone={COMPANY_TIME_ZONE} holidays={holidays} />
 
         <section className="flex flex-col gap-3">
           <SectionLabel>History timeline · newest first</SectionLabel>
@@ -431,12 +436,14 @@ function BlockersBlock({
   open,
   today,
   timeZone,
+  holidays,
 }: {
   item: WorkItem;
   blockers: Blocker[];
   open: Blocker[];
   today: string;
   timeZone: string;
+  holidays: ReadonlySet<string>;
 }) {
   const resolved = blockers.filter((b) => b.resolvedAt !== null);
   return (
@@ -445,7 +452,7 @@ function BlockersBlock({
       {open.length === 0 ? <p className="text-[13px] text-ink-3">No open blockers.</p> : null}
       <ul className="flex flex-col gap-2.5">
         {open.map((b) => {
-          const age = blockerAgeDays(b.raisedAt, today, timeZone);
+          const age = blockerAgeDays(b.raisedAt, today, timeZone, holidays);
           return (
             <li key={b.id} className="flex flex-col gap-2.5 rounded-[10px] border border-border bg-control p-3.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -533,7 +540,11 @@ function phaseOf(b: Record<string, unknown>, a: Record<string, unknown>): string
 
 type SentenceContext = {
   names: Map<string, string>;
+  /** Business time zone: day counts in sentences ("after 3 days") use it with the holidays. */
   timeZone: string;
+  holidays: ReadonlySet<string>;
+  /** The viewer's own time zone, only for showing clock times. */
+  displayTimeZone: string;
   /** When the item entered the phase it is leaving at `at`. */
   stageEntryBefore: (at: string) => string | null;
   blockerRaisedAt: (blockerId: string) => string | null;
@@ -560,7 +571,7 @@ export function eventView(e: ItemEvent, ctx: SentenceContext): EventView {
   const a = e.after ?? {};
   const person = (id: unknown) => (typeof id === "string" ? (ctx.names.get(id) ?? "someone") : "nobody");
   const daysSince = (from: string | null) =>
-    from ? workingDaysBetween(dateIn(from, ctx.timeZone), dateIn(e.at, ctx.timeZone)) : null;
+    from ? workingDaysBetween(dateIn(from, ctx.timeZone), dateIn(e.at, ctx.timeZone), ctx.holidays) : null;
 
   switch (e.eventType) {
     case "created": {
@@ -659,7 +670,7 @@ function Timeline({ events, context }: { events: ItemEvent[]; context: SentenceC
             <span aria-hidden="true" className="absolute top-[3px] -left-7 grid size-4 place-items-center rounded-full bg-card">
               <Dot tone={view.tone} />
             </span>
-            <span className="num text-xs text-ink-3">{format(new TZDate(e.at, context.timeZone), "d MMM · HH:mm")}</span>
+            <span className="num text-xs text-ink-3">{format(new TZDate(e.at, context.displayTimeZone), "d MMM · HH:mm")}</span>
             <p className="text-[13px] leading-relaxed text-ink-2">
               <strong className="font-semibold text-ink">{e.actorName ?? "System"}</strong> {view.verb}
               {view.from !== undefined || view.to !== undefined ? (

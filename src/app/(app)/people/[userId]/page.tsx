@@ -17,6 +17,7 @@ import { DataError } from "@/lib/data/projects";
 import { canEditItem, getViewer } from "@/lib/data/viewer";
 import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { createClient } from "@/lib/supabase/server";
+import { getHolidaySet } from "@/lib/data/holidays";
 
 // Teammate bucket (FR-BKT-05): read-only for people who share a project; project admins get controls.
 // Only items in projects the viewer is a member of are listed; other load is in the masked totals.
@@ -57,10 +58,11 @@ async function Person({ userId, searchParams }: { userId: string; searchParams: 
   }
 
   const today = companyToday();
-  const [items, updates, availability] = await Promise.all([
+  const [items, updates, availability, holidays] = await Promise.all([
     listOpenItemsFor(userId),
     listDailyUpdates([userId], today),
     getAvailability([userId], today),
+    getHolidaySet(),
   ]);
   const theirs = availability.get(userId);
   const update = updates[0] ?? null;
@@ -97,6 +99,7 @@ async function Person({ userId, searchParams }: { userId: string; searchParams: 
             items={items}
             today={today}
             timeZone={COMPANY_TIME_ZONE}
+            holidays={holidays}
             canEdit={(item) => canEditItem(viewer, item)}
             itemHref={(item) => `?item=${item.id}`}
             emptyText="No open tasks you can see."
