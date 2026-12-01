@@ -51,8 +51,8 @@ export function InviteForm(props: InviteFormProps) {
           {props.variant === "project" ? (
             <>
               <input type="hidden" name="projectId" value={props.projectId} />
-              <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,9rem)_auto]">
-                <Field label="Email" className="col-span-2 sm:col-span-1">
+              <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(12rem,1.4fr)_minmax(10rem,1fr)_minmax(9rem,11rem)_auto]">
+                <Field label="Email" className="sm:col-span-2 lg:col-span-1">
                   <Input name="email" type="email" required autoComplete="off" />
                 </Field>
                 <Field label="Name (optional)">
@@ -70,7 +70,7 @@ export function InviteForm(props: InviteFormProps) {
             </>
           ) : (
             <>
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,11rem)]">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(12rem,1.4fr)_minmax(10rem,1fr)_minmax(9rem,11rem)]">
                 <Field label="Email">
                   <Input name="email" type="email" required autoComplete="off" />
                 </Field>

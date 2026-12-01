@@ -26,7 +26,7 @@ export default function LoginPage({
   searchParams: Promise<LoginSearchParams>;
 }) {
   return (
-    <main className="relative z-[1] flex min-h-screen items-center justify-center p-6">
+    <main className="relative z-[1] flex min-h-screen items-center justify-center p-4 sm:p-6">
       <div className="absolute top-5 right-6">
         <ThemeToggle />
       </div>
@@ -55,7 +55,7 @@ async function LoginCard({
 
   return (
     <div className="flex w-full max-w-[420px] flex-col gap-5">
-      <section aria-labelledby="login-title" className="surface flex flex-col gap-6 p-8">
+      <section aria-labelledby="login-title" className="surface flex flex-col gap-6 p-6 sm:p-8">
         <header className="flex flex-col items-center gap-3 text-center">
           <span aria-hidden="true" className="brand-mark !size-10 !rounded-[11px]" />
           <h1 id="login-title" className="text-2xl font-semibold tracking-tight text-ink">

@@ -105,7 +105,7 @@ export function UpdateForm({
                     defaultChecked={picked.has(item.id)}
                     className="sr-only"
                   />
-                  <span className="min-w-0 text-[13px] leading-snug text-ink">
+                  <span className="min-w-0 break-words text-[13px] leading-snug text-ink">
                     <span className="font-mono text-xs font-medium">{item.key}</span> {item.title}
                   </span>
                   <span className="num shrink-0 text-xs text-ink-3">{hoursLabel(item)}</span>

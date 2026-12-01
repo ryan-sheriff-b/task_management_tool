@@ -278,7 +278,7 @@ function LiveStandup(props: StandupRunnerProps) {
 
   return (
     <div className="present flex flex-col gap-6">
-      <div className="sticky top-[70px] z-10 frosted flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-border p-3.5">
+      <div className="z-10 frosted flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-border p-3.5 lg:sticky lg:top-[70px]">
         <div className="flex flex-wrap items-center gap-3">
           <Timer
             label="Standup"
@@ -511,7 +511,7 @@ function MemberCard({
     (g) => g.items.length > 0,
   );
   return (
-    <article aria-label={`Update from ${card.name}`} className="surface flex flex-col gap-7 p-8">
+    <article aria-label={`Update from ${card.name}`} className="surface flex flex-col gap-7 p-5 sm:p-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
           <Avatar name={card.name} size="lg" className="size-14 text-base" />

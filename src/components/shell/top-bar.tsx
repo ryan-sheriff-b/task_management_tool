@@ -16,7 +16,7 @@ type TopBarProps = {
 export function TopBar({ name, email, isSysadmin }: TopBarProps) {
   return (
     <header className="sticky top-0 z-20 frosted border-b border-border">
-      <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-6 py-3">
+      <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href="/my-day"

@@ -140,7 +140,7 @@ function BucketRow({
       >
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
           <span className={cn("font-mono text-[13px] font-semibold", dashed ? "text-ink" : "text-focus")}>{item.key}</span>
-          <span className="min-w-0 text-sm leading-snug text-ink">{item.title}</span>
+          <span className="min-w-0 break-words text-sm leading-snug text-ink">{item.title}</span>
           <FlagBadges flags={flags} />
         </span>
         <span className="num shrink-0 text-xs text-ink-3">

@@ -205,11 +205,11 @@ async function Board({
 
   const headerActions = (
     <>
-      <form method="get" action="/board" aria-label="Board filters" className="flex flex-wrap items-center gap-2">
+      <form method="get" action="/board" aria-label="Board filters" className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
         {openItem ? <input type="hidden" name="item" value={openItem} /> : null}
-        <label className="flex items-center gap-2 text-[13px] text-ink-3">
+        <label className="flex w-full items-center gap-2 text-[13px] text-ink-3 sm:w-auto">
           Project
-          <AutoSubmitSelect name="project" defaultValue={filter ?? ""} className="h-9 w-64">
+          <AutoSubmitSelect name="project" defaultValue={filter ?? ""} className="h-9 min-w-0 flex-1 sm:w-64 sm:flex-none">
             <option value="">All people · {everyone.length}</option>
             <option value={NO_PROJECT}>Not on a project · {onNoProject.length}</option>
             {projects.map((p) => (
@@ -219,9 +219,9 @@ async function Board({
             ))}
           </AutoSubmitSelect>
         </label>
-        <label className="flex items-center gap-2 text-[13px] text-ink-3">
+        <label className="flex w-full items-center gap-2 text-[13px] text-ink-3 sm:w-auto">
           Week
-          <AutoSubmitSelect name="week" defaultValue={week.from} className="h-9 w-44">
+          <AutoSubmitSelect name="week" defaultValue={week.from} className="h-9 min-w-0 flex-1 sm:w-44 sm:flex-none">
             {weekOptions.map((monday) => (
               <option key={monday} value={monday}>
                 {weekText(monday)}

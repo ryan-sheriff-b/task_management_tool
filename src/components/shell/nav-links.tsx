@@ -60,6 +60,7 @@ export function NavLinks({ isSysadmin }: { isSysadmin: boolean }) {
       <Segmented
         items={items}
         label="Main navigation"
+        scroll
         renderLinkAddon={(item) =>
           // Show on every tab except the exact page you are on (so /projects/<id> → Projects works).
           pathname === item.href ? null : (

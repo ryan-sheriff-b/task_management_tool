@@ -20,7 +20,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           email={profile.email}
           isSysadmin={profile.global_role === "system_admin"}
         />
-        <main className="relative z-[1] mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 p-6">
+        <main className="relative z-[1] mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 p-4 sm:p-6">
           {/* Tab switches show a page skeleton until the new page arrives (no loading.tsx: keeps 403s). */}
           <PendingMain>{children}</PendingMain>
         </main>

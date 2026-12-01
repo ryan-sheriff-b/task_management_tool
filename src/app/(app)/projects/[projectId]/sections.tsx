@@ -168,9 +168,9 @@ export function MembersSection({
       {canEdit ? (
         <div className="px-6 pt-5 pb-6">
           {candidates.length > 0 ? (
-            <ActionForm action={addProjectMember} label="Add member" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_auto]">
+            <ActionForm action={addProjectMember} label="Add member" className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(8rem,10rem)_auto]">
               <input type="hidden" name="projectId" value={projectId} />
-              <Field label="Person" className="col-span-2 sm:col-span-1">
+              <Field label="Person">
                 <NativeSelect name="userId" required defaultValue="">
                   <option value="" disabled>
                     Choose a person

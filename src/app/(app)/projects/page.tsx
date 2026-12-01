@@ -112,8 +112,8 @@ async function ProjectList() {
 function NewProjectForm() {
   return (
     <Panel title="New project" subtitle="Create the project, then add a project manager as admin.">
-      <ActionForm action={createProject} label="New project" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,14rem)_auto]">
-        <Field label="Key" className="w-32">
+      <ActionForm action={createProject} label="New project" className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[8rem_minmax(12rem,1fr)_minmax(10rem,14rem)_auto]">
+        <Field label="Key">
           <Input
             name="key"
             required

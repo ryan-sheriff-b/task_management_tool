@@ -18,7 +18,7 @@ export function PageHeader({ title, subtitle, eyebrow, actions, className }: Pag
         <h1 className="text-2xl leading-tight font-semibold tracking-tight text-ink">{title}</h1>
         {subtitle ? <p className="text-[13px] text-ink-3">{subtitle}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
   )
 }

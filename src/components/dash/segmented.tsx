@@ -21,19 +21,23 @@ export function Segmented({
   label,
   className,
   renderLinkAddon,
+  scroll = false,
 }: {
   items: SegmentedItem[];
   label: string;
   className?: string;
   /** Extra content rendered inside each link (client callers only), e.g. a pending indicator. */
   renderLinkAddon?: (item: SegmentedItem) => ReactNode;
+  /** One row that scrolls sideways when it does not fit (main navigation on phones). Default: wrap. */
+  scroll?: boolean;
 }) {
   return (
     <div
       role="group"
       aria-label={label}
       className={cn(
-        "inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-[10px] border border-border bg-control p-[3px]",
+        "inline-flex max-w-full items-center gap-0.5 rounded-[10px] border border-border bg-control p-[3px]",
+        scroll ? "flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : "flex-wrap",
         className,
       )}
     >

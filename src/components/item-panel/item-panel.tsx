@@ -418,7 +418,7 @@ function BlockersBlock({
               </p>
               <ActionForm action={resolveBlocker} label={`Resolve blocker on ${item.key}`} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="blockerId" value={b.id} />
-                <Input name="note" maxLength={1000} placeholder="Resolution note (optional)" aria-label="Resolution note" className="min-w-0 flex-1" />
+                <Input name="note" maxLength={1000} placeholder="Resolution note (optional)" aria-label="Resolution note" className="min-w-[12rem] flex-1" />
                 <SubmitButton variant="outline" size="sm">
                   Resolve
                 </SubmitButton>
