@@ -93,7 +93,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Panel
           title="Projects & people"
-          subtitle="Assign people to projects (Members tab), set each project's standup time, and see everyone on the Team Board."
+          subtitle="Assign people to projects and choose their Leads (Members tab), and see everyone on the Team Board."
         >
           <div className="flex flex-wrap items-center gap-2">
             <Link href="/projects" className={buttonVariants({ variant: "outline" })}>

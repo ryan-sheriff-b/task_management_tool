@@ -174,8 +174,8 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
           <p role="note" className="flex items-start gap-2.5 rounded-[10px] border border-border bg-control p-3.5 text-[13px] text-ink-2">
             <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-3" />
             <span>
-              <strong className="font-medium text-ink">View only</strong> · this item belongs to a teammate. Only the
-              assignee or a project lead can change it.
+              <strong className="font-medium text-ink">View only</strong> · only the task&apos;s assignee, a Lead of this
+              project or a system admin can change it.
             </span>
           </p>
         ) : null}
