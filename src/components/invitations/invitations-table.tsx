@@ -1,17 +1,11 @@
 import { format } from "date-fns";
+import { PagedDataTable } from "@/components/dash/paged-data-table";
 import { TZDate } from "@date-fns/tz";
 import { ActionForm } from "@/components/action-form";
 import { CopyLinkButton } from "@/components/invitations/copy-link-button";
 import { EmptyState } from "@/components/dash/empty-state";
 import { Chip, Pill, Tag, type Tone } from "@/components/dash/pill";
-import {
-  DataTable,
-  DataTableBody,
-  DataTableCell,
-  DataTableHead,
-  DataTableHeader,
-  DataTableRow,
-} from "@/components/dash/data-table";
+import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { buttonVariants } from "@/components/ui/button";
 import type { InvitationListRow } from "@/lib/data/invitations";
 import {
@@ -52,8 +46,10 @@ export function InvitationsTable({
   const formatDay = (iso: string) => format(new TZDate(iso, timeZone), "d MMM yyyy");
 
   return (
-    <DataTable label="Invitations">
-      <DataTableHeader>
+    <PagedDataTable
+      label="Invitations"
+      header={
+        <DataTableHeader>
         <DataTableRow>
           <DataTableHead className="pl-6">Email</DataTableHead>
           <DataTableHead>Invited by</DataTableHead>
@@ -63,8 +59,8 @@ export function InvitationsTable({
           <DataTableHead className="pr-6">Actions</DataTableHead>
         </DataTableRow>
       </DataTableHeader>
-      <DataTableBody>
-        {rows.map((row) => {
+      }
+      rows={rows.map((row) => {
           const status = invitationStatus(row, now);
           const pending = status === "pending";
           const url = inviteUrl(siteUrl, row.id);
@@ -134,7 +130,6 @@ export function InvitationsTable({
             </DataTableRow>
           );
         })}
-      </DataTableBody>
-    </DataTable>
+    />
   );
 }

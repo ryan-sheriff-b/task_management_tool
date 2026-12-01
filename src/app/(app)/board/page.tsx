@@ -1,17 +1,11 @@
 import type React from "react";
+import { PagedDataTable } from "@/components/dash/paged-data-table";
 import { format, parseISO } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { z } from "zod";
 import { ActionForm } from "@/components/action-form";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
-import {
-  DataTable,
-  DataTableBody,
-  DataTableCell,
-  DataTableHead,
-  DataTableHeader,
-  DataTableRow,
-} from "@/components/dash/data-table";
+import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { Panel } from "@/components/dash/panel";
 import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
 import { SubmitButton } from "@/components/submit-button";
@@ -284,16 +278,18 @@ async function Board({
           subtitle="They appear on the board once they sign in. Manage invitations in Admin."
           padded={false}
         >
-          <DataTable label="Pending invitations">
-            <DataTableHeader>
+          <PagedDataTable
+            label="Pending invitations"
+            header={
+              <DataTableHeader>
               <DataTableRow>
                 <DataTableHead className="pl-6">Person</DataTableHead>
                 <DataTableHead>Projects</DataTableHead>
                 <DataTableHead className="pr-6">Invited</DataTableHead>
               </DataTableRow>
             </DataTableHeader>
-            <DataTableBody>
-              {shownInvitations.map((i) => (
+            }
+            rows={shownInvitations.map((i) => (
                 <DataTableRow key={i.id}>
                   <DataTableCell className="pl-6 whitespace-normal">
                     <span className="block text-[13px] font-medium text-ink">{i.name ?? i.email}</span>
@@ -307,8 +303,7 @@ async function Board({
                   </DataTableCell>
                 </DataTableRow>
               ))}
-            </DataTableBody>
-          </DataTable>
+          />
         </Panel>
       ) : null}
     </div>

@@ -1,10 +1,11 @@
 import { getShareableOrigin } from "@/lib/site-url";
+import { PagedDataTable } from "@/components/dash/paged-data-table";
 import Link from "next/link";
 import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { ActionForm } from "@/components/action-form";
 import { Avatar } from "@/components/dash/avatar";
-import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
+import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
@@ -114,16 +115,18 @@ export default async function AdminPage() {
             <EmptyState title="No users yet." />
           </div>
         ) : (
-          <DataTable label="Users and roles">
-            <DataTableHeader>
+          <PagedDataTable
+            label="Users and roles"
+            header={
+              <DataTableHeader>
               <DataTableRow>
                 <DataTableHead className="pl-6">Name</DataTableHead>
                 <DataTableHead>Email</DataTableHead>
                 <DataTableHead className="pr-6">Role</DataTableHead>
               </DataTableRow>
             </DataTableHeader>
-            <DataTableBody>
-              {users.map((user) => (
+            }
+            rows={users.map((user) => (
                 <DataTableRow key={user.id}>
                   <DataTableCell className="pl-6">
                     <span className="flex items-center gap-2.5 font-medium text-ink">
@@ -157,8 +160,7 @@ export default async function AdminPage() {
                   </DataTableCell>
                 </DataTableRow>
               ))}
-            </DataTableBody>
-          </DataTable>
+          />
         )}
       </Panel>
 
@@ -172,8 +174,10 @@ export default async function AdminPage() {
             <EmptyState title="No entries yet." />
           </div>
         ) : (
-          <DataTable label="Audit log">
-            <DataTableHeader>
+          <PagedDataTable
+            label="Audit log"
+            header={
+              <DataTableHeader>
               <DataTableRow>
                 <DataTableHead className="pl-6">When</DataTableHead>
                 <DataTableHead>Who</DataTableHead>
@@ -181,8 +185,8 @@ export default async function AdminPage() {
                 <DataTableHead className="pr-6">Entity</DataTableHead>
               </DataTableRow>
             </DataTableHeader>
-            <DataTableBody>
-              {audit.map((row) => (
+            }
+            rows={audit.map((row) => (
                 <DataTableRow key={row.id}>
                   <DataTableCell className="pl-6 font-mono text-xs text-ink-2">{formatAt(row.at)}</DataTableCell>
                   <DataTableCell>{row.actor_id ? (nameOf.get(row.actor_id) ?? "Unknown") : <Tag tone="muted">System</Tag>}</DataTableCell>
@@ -195,8 +199,7 @@ export default async function AdminPage() {
                   </DataTableCell>
                 </DataTableRow>
               ))}
-            </DataTableBody>
-          </DataTable>
+          />
         )}
       </Panel>
     </div>

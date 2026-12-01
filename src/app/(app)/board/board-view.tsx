@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
+import { PagedDataTable } from "@/components/dash/paged-data-table";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { formatDue } from "@/components/bucket/bucket-list";
 import { STATUS_LABEL, STATUS_TONE } from "@/components/my-day/update-form";
 import { formatHours } from "@/components/dash/availability-bar";
 import { Avatar } from "@/components/dash/avatar";
-import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
+import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
@@ -273,8 +274,10 @@ export async function BoardView({
                 <EmptyState title={emptyLabel} />
               </div>
             ) : (
-              <DataTable label="People">
-                <DataTableHeader>
+              <PagedDataTable
+                label="People"
+                header={
+                  <DataTableHeader>
                   <DataTableRow>
                     <DataTableHead className="pl-6">Member</DataTableHead>
                     <DataTableHead>Update</DataTableHead>
@@ -283,8 +286,8 @@ export async function BoardView({
                     <DataTableHead className="pr-6">Flags</DataTableHead>
                   </DataTableRow>
                 </DataTableHeader>
-                <DataTableBody>
-                  {sorted.map((m) => {
+                }
+                rows={sorted.map((m) => {
                     const a = availability.get(m.userId);
                     const update = updateBy.get(m.userId);
                     const leave = onLeave.has(m.userId);
@@ -383,8 +386,7 @@ export async function BoardView({
                       </DataTableRow>
                     );
                   })}
-                </DataTableBody>
-              </DataTable>
+              />
             )}
           </Panel>
 

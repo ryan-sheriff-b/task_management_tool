@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { PagedDataTable } from "@/components/dash/paged-data-table";
 import { ChevronRightIcon, FolderIcon } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { Input } from "@/components/ui/input";
-import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
+import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { Chip } from "@/components/dash/pill";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
@@ -64,8 +65,10 @@ async function ProjectList() {
       subtitle={`${projects.length} project${projects.length === 1 ? "" : "s"} you can see`}
       padded={false}
     >
-      <DataTable label="Projects">
-        <DataTableHeader>
+      <PagedDataTable
+        label="Projects"
+        header={
+          <DataTableHeader>
           <DataTableRow>
             <DataTableHead className="pl-6">Key</DataTableHead>
             <DataTableHead>Name</DataTableHead>
@@ -75,8 +78,8 @@ async function ProjectList() {
             </DataTableHead>
           </DataTableRow>
         </DataTableHeader>
-        <DataTableBody>
-          {projects.map((project) => (
+        }
+        rows={projects.map((project) => (
             <DataTableRow key={project.id} className="group">
               <DataTableCell className="pl-6">
                 <Chip className="font-mono text-[11px]">{project.key}</Chip>
@@ -102,8 +105,7 @@ async function ProjectList() {
               </DataTableCell>
             </DataTableRow>
           ))}
-        </DataTableBody>
-      </DataTable>
+      />
     </Panel>
   );
 }

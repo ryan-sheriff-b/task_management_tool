@@ -1,16 +1,10 @@
 import Link from "next/link";
+import { PagedDataTable } from "@/components/dash/paged-data-table";
 import { format, parseISO } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { z } from "zod";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
-import {
-  DataTable,
-  DataTableBody,
-  DataTableCell,
-  DataTableHead,
-  DataTableHeader,
-  DataTableRow,
-} from "@/components/dash/data-table";
+import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
@@ -242,8 +236,10 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
               />
             </div>
           ) : (
-            <DataTable label={filters.view === "open" ? "Open blockers" : "Resolved blockers"}>
-              <DataTableHeader>
+            <PagedDataTable
+              label={filters.view === "open" ? "Open blockers" : "Resolved blockers"}
+              header={
+                <DataTableHeader>
                 <DataTableRow>
                   <DataTableHead>{filters.view === "open" ? "Age" : "Resolved"}</DataTableHead>
                   <DataTableHead>Blocker</DataTableHead>
@@ -252,8 +248,8 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
                   <DataTableHead>Owner</DataTableHead>
                 </DataTableRow>
               </DataTableHeader>
-              <DataTableBody>
-                {rows.map((b) => {
+              }
+              rows={rows.map((b) => {
                   const days = age(b);
                   const openFor = b.resolvedAt
                     ? workingDaysBetween(dateIn(b.raisedAt, viewer.timezone), dateIn(b.resolvedAt, viewer.timezone))
@@ -296,8 +292,7 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
                     </DataTableRow>
                   );
                 })}
-              </DataTableBody>
-            </DataTable>
+            />
           )}
         </Panel>
 

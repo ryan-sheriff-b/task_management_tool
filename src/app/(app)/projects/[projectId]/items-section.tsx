@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { PagedDataTable } from "@/components/dash/paged-data-table";
 import { ListFilter, X } from "lucide-react";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { FlagBadges, formatDue } from "@/components/bucket/bucket-list";
 import { Avatar } from "@/components/dash/avatar";
-import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
+import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { EmptyState } from "@/components/dash/empty-state";
 import { Meter } from "@/components/dash/meter";
 import { Panel } from "@/components/dash/panel";
@@ -233,8 +234,10 @@ function ItemTable({
   timeZone: string;
 }) {
   return (
-    <DataTable label="Work items">
-      <DataTableHeader>
+    <PagedDataTable
+      label="Work items"
+      header={
+        <DataTableHeader>
         <DataTableRow>
           <DataTableHead className="pl-6">Item</DataTableHead>
           <DataTableHead>Assignee</DataTableHead>
@@ -245,8 +248,8 @@ function ItemTable({
           <DataTableHead className="pr-6">Flags</DataTableHead>
         </DataTableRow>
       </DataTableHeader>
-      <DataTableBody>
-        {items.map((item) => {
+      }
+      rows={items.map((item) => {
           const days = daysInStage(item.stageSince, today, timeZone);
           return (
             <DataTableRow key={item.id}>
@@ -285,8 +288,7 @@ function ItemTable({
             </DataTableRow>
           );
         })}
-      </DataTableBody>
-    </DataTable>
+    />
   );
 }
 

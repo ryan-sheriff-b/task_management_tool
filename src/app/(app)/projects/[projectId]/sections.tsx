@@ -1,4 +1,5 @@
 import { format, parseISO } from "date-fns";
+import { PagedDataTable } from "@/components/dash/paged-data-table";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { InviteForm } from "@/components/invitations/invite-form";
@@ -8,7 +9,7 @@ import { DefinitionList } from "@/components/dash/definition-list";
 import { EmptyState } from "@/components/dash/empty-state";
 import { Panel } from "@/components/dash/panel";
 import { Pill } from "@/components/dash/pill";
-import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
+import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { Input } from "@/components/ui/input";
 import type { ProjectDetail, ProjectMember } from "@/lib/data/projects";
 import {
@@ -108,8 +109,10 @@ export function MembersSection({
           <EmptyState title="No members yet." />
         </div>
       ) : (
-        <DataTable label="Project members">
-          <DataTableHeader>
+        <PagedDataTable
+          label="Project members"
+          header={
+            <DataTableHeader>
             <DataTableRow>
               <DataTableHead className="pl-6">Name</DataTableHead>
               <DataTableHead>Email</DataTableHead>
@@ -117,8 +120,8 @@ export function MembersSection({
               {canEdit ? <DataTableHead className="pr-6">Actions</DataTableHead> : null}
             </DataTableRow>
           </DataTableHeader>
-          <DataTableBody>
-            {members.map((member) => {
+          }
+          rows={members.map((member) => {
               // Only ordinary project admins are stopped from changing their own row (no self lock-out).
               const isSelf = member.userId === currentUserId && !isSysadmin;
               return (
@@ -165,8 +168,7 @@ export function MembersSection({
                 </DataTableRow>
               );
             })}
-          </DataTableBody>
-        </DataTable>
+        />
       )}
 
       {canEdit ? (
