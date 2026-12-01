@@ -11,8 +11,6 @@ import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
 import { Pill, Tag } from "@/components/dash/pill";
 import { StatTile } from "@/components/dash/stat-tile";
-import { NativeSelect } from "@/components/native-select";
-import { Button } from "@/components/ui/button";
 import { getAvailability, getPlannedCap } from "@/lib/data/availability";
 import { listDailyUpdates, listOpenBlockersForItems, listOpenItemsForUsers } from "@/lib/data/items";
 import { BAND_LABEL, band as bandOf, roundPct } from "@/lib/domain/availability";
@@ -20,7 +18,8 @@ import { addDaysIso, isIsoDate, type IsoDate } from "@/lib/domain/dates";
 import { blockerAgeDays, daysInStage, flagsFor } from "@/lib/domain/flags";
 import { stageName } from "@/lib/domain/stages";
 import { workWeekOf } from "@/lib/domain/working-days";
-import { BAND_TEXT, HeaderPopover, MemberBar } from "./board-parts";
+import { BAND_TEXT, MemberBar } from "./board-parts";
+import { ItemPickerDrawer } from "./item-picker-drawer";
 import { DeleteStandupButton } from "@/components/standup/delete-standup-button";
 import { getViewer } from "@/lib/data/viewer";
 
@@ -424,27 +423,18 @@ export async function BoardView({
             title="Open blockers"
             actions={
               items.length > 0 ? (
-                <HeaderPopover label="+ Add">
-                  <form method="get" action={basePath} aria-label="Raise a blocker on an item" className="flex flex-col gap-2">
-                    {Object.entries(linkParams).map(([name, value]) => (
-                      <input key={name} type="hidden" name={name} value={value} />
-                    ))}
-                    <span className="text-xs text-ink-3">Pick the blocked item; its panel has the blocker form.</span>
-                    <NativeSelect name="item" required defaultValue="" aria-label="Item to raise a blocker on">
-                      <option value="" disabled>
-                        Choose an item
-                      </option>
-                      {items.map((i) => (
-                        <option key={i.id} value={i.id}>
-                          {i.key} {i.title}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                    <Button type="submit" size="sm" className="self-end">
-                      Open item
-                    </Button>
-                  </form>
-                </HeaderPopover>
+                <ItemPickerDrawer
+                  items={items.map((i) => ({
+                    id: i.id,
+                    key: i.key,
+                    title: i.title,
+                    projectKey: i.projectKey,
+                    assigneeName: i.assigneeName,
+                    stage: i.stage,
+                    status: i.status,
+                    href: `${basePath}${itemHref(i.id)}`,
+                  }))}
+                />
               ) : null
             }
           >

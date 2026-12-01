@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { formatHours } from "@/components/dash/availability-bar";
 import { BAND_LABEL, band as bandOf, roundPct, type Band } from "@/lib/domain/availability";
@@ -54,17 +53,5 @@ export function MemberBar({ loadH, capacityH, limitPct = 80 }: { loadH: number; 
         {free > 0 ? ` · ${formatHours(free)} h free` : free < 0 ? ` · ${formatHours(-free)} h over` : ""}
       </span>
     </div>
-  );
-}
-
-/** "+ Add" in a panel header that opens a small popover (a native <details>, so no JS needed). */
-export function HeaderPopover({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <details className="group relative">
-      <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1 rounded-[10px] border border-border bg-card px-3 text-xs font-medium text-ink hover:border-border-hover [&::-webkit-details-marker]:hidden">
-        {label}
-      </summary>
-      <div className="surface absolute right-0 z-20 mt-2 w-72 p-3">{children}</div>
-    </details>
   );
 }
