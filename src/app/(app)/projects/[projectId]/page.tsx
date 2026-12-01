@@ -12,6 +12,7 @@ import {
 } from "@/lib/data/projects";
 import { todayIn } from "@/lib/domain/dates";
 import { listProjectItems, listProjectItemsPage } from "@/lib/data/items";
+import { getViewer } from "@/lib/data/viewer";
 import { flatParams } from "@/components/dash/pager";
 import { parsePageRequest } from "@/lib/domain/paging";
 import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
@@ -19,7 +20,7 @@ import { PageHeader } from "@/components/dash/page-header";
 import { Chip } from "@/components/dash/pill";
 import { buttonVariants } from "@/components/ui/button";
 import { MembersSection, SettingsSection } from "./sections";
-import { PlannedHoursByMember, ItemsSection, StageCounts, itemQueriesFor, parseItemFilters, type ItemFilters } from "./items-section";
+import { PlannedHoursByMember, ItemsSection, PhaseBoardPanel, itemQueriesFor, parseItemFilters, type ItemFilters } from "./items-section";
 import { ProjectTabs, parseProjectTab, type ProjectTab } from "./project-tabs";
 
 // S4 Project screen, in tabs (`?tab=`): work items with the phase pipeline and filters (FR-ITEM-01,
@@ -101,14 +102,25 @@ async function ProjectDetail({
   if (tab === "items") {
     // The pipeline and planned hours need every item; the table reads only its current page(s).
     const queries = itemQueriesFor(filters);
-    const [items, openPage, donePage] = await Promise.all([
+    const [items, openPage, donePage, viewer] = await Promise.all([
       listProjectItems(projectId),
       queries.open ? listProjectItemsPage(projectId, queries.open, parsePageRequest(params.page, params.size)) : null,
       queries.done ? listProjectItemsPage(projectId, queries.done, parsePageRequest(params.donePage, params.doneSize)) : null,
+      getViewer(),
     ]);
     body = (
       <>
-        <StageCounts project={project} items={items} today={today} timeZone={profile.timezone} />
+        <PhaseBoardPanel
+          project={project}
+          items={items}
+          members={members}
+          viewer={viewer}
+          today={today}
+          timeZone={profile.timezone}
+          canCreate={canEdit}
+          basePath={basePath}
+          params={params}
+        />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <ItemsSection
             project={project}

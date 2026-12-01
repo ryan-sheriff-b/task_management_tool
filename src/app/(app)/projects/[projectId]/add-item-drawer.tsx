@@ -32,19 +32,51 @@ export function AddItemDrawer({ projectId, members, today }: { projectId: string
         <Plus aria-hidden="true" />
         Add work item
       </Button>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className={CONTENT_CLASS}>
-          <SheetHeader className="gap-1.5 border-b border-border p-6 pr-14">
-            <SheetTitle className="text-lg leading-snug font-semibold tracking-[-0.01em] text-ink">Add work item</SheetTitle>
-            <SheetDescription className="text-[13px] text-ink-3">
-              New tasks start in a phase with status To do or In progress. Phases 2–7 count toward the assignee&apos;s
-              planned load.
-            </SheetDescription>
-          </SheetHeader>
-          <AddItemForm projectId={projectId} members={members} today={today} onDone={() => setOpen(false)} />
-        </SheetContent>
-      </Sheet>
+      <AddItemSheet open={open} onOpenChange={setOpen} projectId={projectId} members={members} today={today} />
     </>
+  );
+}
+
+/** The drawer itself, controlled by the caller (e.g. a phase column's "+" opens it with that phase). */
+export function AddItemSheet({
+  open,
+  onOpenChange,
+  projectId,
+  members,
+  today,
+  defaultStage = 1,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  projectId: string;
+  members: Member[];
+  today: string;
+  /** Phase pre-selected in the form (1–7). */
+  defaultStage?: number;
+}) {
+  const phase = STAGES.find((s) => s.id === defaultStage);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className={CONTENT_CLASS}>
+        <SheetHeader className="gap-1.5 border-b border-border p-6 pr-14">
+          <SheetTitle className="text-lg leading-snug font-semibold tracking-[-0.01em] text-ink">
+            {defaultStage > 1 && phase ? `Add work item to ${phase.name}` : "Add work item"}
+          </SheetTitle>
+          <SheetDescription className="text-[13px] text-ink-3">
+            New tasks start in a phase with status To do or In progress. Phases 2–7 count toward the assignee&apos;s
+            planned load.
+          </SheetDescription>
+        </SheetHeader>
+        <AddItemForm
+          key={defaultStage}
+          projectId={projectId}
+          members={members}
+          today={today}
+          defaultStage={defaultStage}
+          onDone={() => onOpenChange(false)}
+        />
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -52,12 +84,14 @@ function AddItemForm({
   projectId,
   members,
   today,
+  defaultStage,
   onDone,
 }: {
   projectId: string;
   members: Member[];
   /** The user's today (YYYY-MM-DD): earliest due date offered. The server checks it too. */
   today: string;
+  defaultStage: number;
   onDone: () => void;
 }) {
   const [state, formAction, pending] = useActionState(async (previous: ActionResult, formData: FormData) => {
@@ -94,7 +128,7 @@ function AddItemForm({
             </NativeSelect>
           </Field>
           <Field label="Phase">
-            <NativeSelect name="stage" defaultValue="1">
+            <NativeSelect name="stage" defaultValue={String(defaultStage)}>
               {STAGES.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.id} · {s.name}

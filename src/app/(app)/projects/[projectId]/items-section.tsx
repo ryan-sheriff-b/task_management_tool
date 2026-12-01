@@ -7,9 +7,8 @@ import { FlagBadges, formatDue } from "@/components/bucket/bucket-list";
 import { Avatar } from "@/components/dash/avatar";
 import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { EmptyState } from "@/components/dash/empty-state";
-import { Meter } from "@/components/dash/meter";
 import { Panel } from "@/components/dash/panel";
-import { STAGES as STAGE_TONES, StageBadge, StatusBadge } from "@/components/dash/stage-badge";
+import { StageBadge, StatusBadge } from "@/components/dash/stage-badge";
 import { Chip } from "@/components/dash/pill";
 import { Button } from "@/components/ui/button";
 import type { WorkItem } from "@/lib/data/items";
@@ -18,9 +17,11 @@ import { effectiveRemaining, roundHours } from "@/lib/domain/availability";
 import { dateIn, daysInStage, flagsFor } from "@/lib/domain/flags";
 import { STAGES, countsInLoad, isOpen, type ItemStatus, type StageId } from "@/lib/domain/stages";
 import { addDaysIso } from "@/lib/domain/dates";
-import { cn } from "@/lib/utils";
 import { z } from "zod";
 import { AddItemDrawer } from "./add-item-drawer";
+import { PhaseBoard, type BoardCard } from "./phase-board";
+import { canEditItem, type Viewer } from "@/lib/data/viewer";
+import { format, parseISO } from "date-fns";
 
 // Project items (FR-ITEM-01) and the phase pipeline with status counts and open hours per phase
 // (FR-SDLC-05). Items are edited in the item panel (`?item=<id>`), which applies the same RLS rules.
@@ -30,87 +31,80 @@ export function doneSince(today: string): string {
   return addDaysIso(today, -30);
 }
 
-export function StageCounts({
+/**
+ * The phase board (FR-SDLC-05, FR-ITEM-02): open tasks as cards in one column per phase, with
+ * status counts, done-in-30-days and open hours per phase. Cards are dragged between phases.
+ */
+export function PhaseBoardPanel({
   project,
   items,
+  members,
+  viewer,
   today,
   timeZone,
+  canCreate,
+  basePath,
+  params,
 }: {
   project: ProjectDetail;
   items: WorkItem[];
+  members: ProjectMember[];
+  viewer: Viewer;
   today: string;
   timeZone: string;
+  canCreate: boolean;
+  basePath: string;
+  params: Record<string, string>;
 }) {
   const since = doneSince(today);
-  const rows = STAGES.map((stage) => {
-    const inPhase = items.filter((i) => i.stage === stage.id);
-    const todo = inPhase.filter((i) => i.status === "todo").length;
-    const inProgress = inPhase.filter((i) => i.status === "in_progress").length;
-    const done = inPhase.filter(
-      (i) => i.status === "done" && i.closedAt !== null && dateIn(i.closedAt, timeZone) >= since,
-    ).length;
-    const hours = inPhase
-      .filter((i) => isOpen(i.status))
-      .reduce(
-        (sum, i) =>
-          sum +
-          effectiveRemaining({ remainingH: i.remainingH, estimateH: i.estimateH, defaultEstimateH: project.defaultEstimateH })
-            .hours,
-        0,
-      );
-    return { stage, todo, inProgress, done, hours };
-  });
-
-  // "Piling up": the load-counting phase (2–7) with the most open hours, if it holds ≥ 30% of them.
-  const loadRows = rows.filter((r) => r.stage.countsInLoad);
-  const loadHours = loadRows.reduce((sum, r) => sum + r.hours, 0);
-  const top = loadRows.reduce<(typeof rows)[number] | null>((best, r) => (best === null || r.hours > best.hours ? r : best), null);
-  const pilingStage = top && loadHours > 0 && top.hours / loadHours >= 0.3 ? top.stage.id : null;
+  const doneByStage: Record<number, number> = {};
+  for (const i of items) {
+    if (i.status === "done" && i.closedAt !== null && dateIn(i.closedAt, timeZone) >= since) {
+      doneByStage[i.stage] = (doneByStage[i.stage] ?? 0) + 1;
+    }
+  }
+  const cards: BoardCard[] = items
+    .filter((i) => isOpen(i.status))
+    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.key.localeCompare(b.key, undefined, { numeric: true }))
+    .map((i) => {
+      const { hours, estimateMissing } = effectiveRemaining({
+        remainingH: i.remainingH,
+        estimateH: i.estimateH,
+        defaultEstimateH: project.defaultEstimateH,
+      });
+      const q = new URLSearchParams(params);
+      q.set("item", i.id);
+      return {
+        id: i.id,
+        key: i.key,
+        title: i.title,
+        assigneeName: i.assigneeName,
+        stage: i.stage,
+        status: i.status,
+        hours,
+        estimateMissing,
+        dueLabel: i.dueDate ? format(parseISO(i.dueDate), "d MMM") : null,
+        flags: flagsFor(i, project, today, timeZone),
+        daysInPhase: daysInStage(i.stageSince, today, timeZone),
+        editable: canEditItem(viewer, { projectId: i.projectId, assigneeId: i.assigneeId }),
+        href: `${basePath}?${q.toString()}`,
+      };
+    });
 
   return (
     <Panel
-      title="Phase pipeline"
-      subtitle="Tasks by status in each phase and the estimated hours of open ones. Done = completed in the last 30 days. Phases 2–7 count toward load."
+      title="Phase board"
+      subtitle="Drag a task card to another phase to move it; click a card to open it. Done = completed in the last 30 days. Phases 2–7 count toward load."
+      padded={false}
     >
-      <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
-        {rows.map(({ stage, todo, inProgress, done, hours }) => {
-          const tone = STAGE_TONES.find((s) => s.n === stage.id)?.tone;
-          const piling = stage.id === pilingStage;
-          const open = todo + inProgress;
-          return (
-            <li
-              key={stage.id}
-              className={cn(
-                "flex min-w-0 flex-col gap-2.5 rounded-[10px] border p-3.5",
-                piling ? "tone-warning border-(--tone) bg-[color-mix(in_oklch,var(--tone)_12%,transparent)]" : "border-border bg-control",
-              )}
-            >
-              <StageBadge stage={stage.id} />
-              <span className="flex items-baseline gap-1.5">
-                <span className="num text-2xl leading-none font-semibold tracking-[-0.01em] text-ink">{open}</span>
-                <span className="text-xs text-ink-3">open</span>
-              </span>
-              <span className="num text-xs leading-relaxed text-ink-2">
-                To do {todo} · In progress {inProgress} · Done {done}
-              </span>
-              {stage.countsInLoad ? (
-                <>
-                  <Meter
-                    value={loadHours > 0 ? (hours / loadHours) * 100 : 0}
-                    tone={tone}
-                    label={`${stage.name}: ${roundHours(hours)} hours open`}
-                  />
-                  <span className="num text-xs text-ink-3">
-                    {roundHours(hours)} h open{piling ? <span className="font-semibold text-ink"> · piling up</span> : null}
-                  </span>
-                </>
-              ) : (
-                <span className="num text-xs text-ink-3">{roundHours(hours)} h · not in load</span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+      <PhaseBoard
+        cards={cards}
+        doneByStage={doneByStage}
+        projectId={project.id}
+        members={members.map((m) => ({ userId: m.userId, name: m.name }))}
+        today={today}
+        canCreate={canCreate}
+      />
     </Panel>
   );
 }
