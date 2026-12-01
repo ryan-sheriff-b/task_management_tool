@@ -80,6 +80,7 @@ export function MembersSection({
   directory,
   canEdit,
   currentUserId,
+  isSysadmin = false,
   inviterName,
   timeZone,
 }: {
@@ -88,6 +89,8 @@ export function MembersSection({
   directory: { id: string; name: string; email: string }[];
   canEdit: boolean;
   currentUserId: string;
+  /** System admins keep full rights anyway, so they may change or remove their own membership. */
+  isSysadmin?: boolean;
   inviterName: string;
   timeZone: string;
 }) {
@@ -116,7 +119,8 @@ export function MembersSection({
           </DataTableHeader>
           <DataTableBody>
             {members.map((member) => {
-              const isSelf = member.userId === currentUserId;
+              // Only ordinary project admins are stopped from changing their own row (no self lock-out).
+              const isSelf = member.userId === currentUserId && !isSysadmin;
               return (
                 <DataTableRow key={member.userId}>
                   <DataTableCell className="pl-6">

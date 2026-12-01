@@ -5,7 +5,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth/guards";
+import { getProfile, getSessionUser } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { dbFailure, NOT_FOUND_OR_DENIED, SIGNED_OUT, type ActionResult } from "@/lib/actions/result";
 import {
@@ -94,7 +94,9 @@ export async function updateProjectMemberRole(
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   const { projectId, userId, role } = parsed.data;
 
-  if (userId === user.id && role !== "admin") {
+  // Project admins cannot demote themselves (they would lose access to manage the project);
+  // system admins keep full rights anyway, so they may set their own project role.
+  if (userId === user.id && role !== "admin" && (await getProfile()).global_role !== "system_admin") {
     return { ok: false, error: "You cannot remove your own admin role. Ask another admin." };
   }
 
@@ -122,7 +124,7 @@ export async function removeProjectMember(
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   const { projectId, userId } = parsed.data;
 
-  if (userId === user.id) {
+  if (userId === user.id && (await getProfile()).global_role !== "system_admin") {
     return { ok: false, error: "You cannot remove yourself. Ask another admin." };
   }
 

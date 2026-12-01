@@ -122,6 +122,7 @@ async function ProjectDetail({
           directory={directory}
           canEdit={canEdit}
           currentUserId={profile.id}
+          isSysadmin={profile.global_role === "system_admin"}
           inviterName={profile.name}
           timeZone={profile.timezone}
         />
