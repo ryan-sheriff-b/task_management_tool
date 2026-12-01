@@ -358,3 +358,8 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - The task panel shows Resolve only to those people (`canResolveBlocker`); others see who can resolve it. A refused resolve now explains why instead of "item not found". pgTAP: `resolve_blockers.test.sql`.
 - Not run here (no database): `pnpm db:reset`, `supabase test db`.
 - Blocker owner dropped in favour of the task's assignee (no picker to maintain): the Blockers page filter is Any / On my tasks / Unassigned tasks, the summary is "By assignee", the open-blockers tile counts blockers on your tasks; owner text removed from the task panel, Team Board and My Day; `raiseBlocker` no longer takes an owner. `blockers.owner_id` stays in the schema (null) in case an owner picker is wanted later.
+
+**Project rules restored (3 Dec 2026).**
+- Migration `20261203000030_invitation_rpcs_private.sql`: the three invitation RPCs follow the private SECURITY DEFINER + public SECURITY INVOKER wrapper rule (same names, arguments and behaviour). anon can still preview an invitation and nothing else in `private`. pgTAP: `invitation_rpcs_private.test.sql`.
+- Standup page: `loadStandupScreen()` returns plain data inside the page's `try`; `<StandupScreenView>` builds the screen after it (no JSX inside try/catch, no component called as a function). No visible change.
+- Not run here (no database): `pnpm db:reset`, `supabase test db`.

@@ -13,8 +13,8 @@ import { listFullDayLeave } from "@/lib/data/standups";
 import { DataError } from "@/lib/data/projects";
 import { createClient } from "@/lib/supabase/server";
 import { canEditItem, getViewer } from "@/lib/data/viewer";
-import { BAND_LABEL, effectiveRemaining, roundHours, roundPct } from "@/lib/domain/availability";
-import { COMPANY_TIME_ZONE, todayIn } from "@/lib/domain/dates";
+import { BAND_LABEL, effectiveRemaining, roundHours, roundPct, type Availability } from "@/lib/domain/availability";
+import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { blockerAgeDays, daysInStage } from "@/lib/domain/flags";
 import { getHolidaySet } from "@/lib/data/holidays";
 
@@ -28,7 +28,29 @@ const MAX_TIMEBOX_MIN = 60;
 type Member = { userId: string; name: string; teamLabel?: string };
 type ProjectInfo = { id: string; key: string; name: string; timeboxMin: number; timezone: string };
 
-export async function StandupScreen({ session }: { session: StandupSession }) {
+/** A member card without its rendered availability (added by the view). */
+type CardData = Omit<StandupCard, "availability"> & { weekAvailability: Availability | null };
+
+/** Everything Standup Mode needs, as plain data (no JSX), so pages can load it inside try/catch. */
+export type StandupScreenData = {
+  session: StandupSession;
+  cards: CardData[];
+  title: string;
+  summaryName: string;
+  subtitle: string;
+  everyone: boolean;
+  deleteLabel: string;
+  timeboxMin: number;
+  canControl: boolean;
+  canDelete: boolean;
+};
+
+/**
+ * Loads Standup Mode for a session (members, updates, availability, items, blockers). Throws
+ * DataError when something cannot be loaded and calls forbidden() for a session the viewer may
+ * not see. Pure data: render it with <StandupScreenView data={…} />.
+ */
+export async function loadStandupScreen(session: StandupSession): Promise<StandupScreenData> {
   const viewer = await getViewer();
   const supabase = await createClient();
   const everyone = session.projectId === null;
@@ -87,7 +109,7 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
     ? primary.timeboxMin
     : Math.min(MAX_TIMEBOX_MIN, [...projects.values()].reduce((sum, p) => sum + p.timeboxMin, 0) || 15);
   const memberIds = members.map((m) => m.userId);
-  const today = todayIn(timeZone);
+  const today = companyToday();
 
   const [updates, availability, items, onLeaveToday, capPct, holidays] = await Promise.all([
     listDailyUpdates(memberIds, session.date),
@@ -102,7 +124,7 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
   const updateBy = new Map(updates.map((u) => [u.userId, u]));
   const itemById = new Map(items.map((i) => [i.id, i]));
 
-  const cards: StandupCard[] = members.map((m) => {
+  const cards: CardData[] = members.map((m) => {
     const update = updateBy.get(m.userId);
     const picks = update?.todayItemIds ?? [];
     const visiblePicks = picks.map((id) => itemById.get(id)).filter((i) => i !== undefined);
@@ -164,57 +186,75 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
           description: b.description,
           ageDays: blockerAgeDays(b.raisedAt, today, timeZone, holidays),
         })),
-      availability: a ? (
-        <AvailabilityDetail title="Availability this week" availability={a.week} size="lg" />
-      ) : (
-        <p className="text-sm text-ink-3">Availability not available.</p>
-      ),
+      weekAvailability: a ? a.week : null,
     };
   });
 
   const title = primary ? `Standup · ${primary.key} ${primary.name}` : "Standup · Everyone";
   const summaryName = primary ? `${primary.key} ${primary.name}` : `Everyone (${projects.size} projects)`;
-  const backHref = "/board";
-  const backLabel = "Back to the Team Board";
   const subtitle = `${session.date} · ${members.length} people${everyone ? ` across ${projects.size} projects` : ""} · Timebox ${timeboxMin} minutes`;
+
+  return {
+    session,
+    cards,
+    title,
+    summaryName,
+    subtitle,
+    everyone,
+    deleteLabel: `${session.date} · ${primary ? `${primary.key} ${primary.name}` : "Everyone"}`,
+    timeboxMin,
+    canControl: viewer.userId === session.createdBy,
+    canDelete: viewer.isSysadmin,
+  };
+}
+
+const BACK_HREF = "/board";
+const BACK_LABEL = "Back to the Team Board";
+
+/** Standup Mode screen, built from loadStandupScreen's data. */
+export function StandupScreenView({ data }: { data: StandupScreenData }) {
+  const { session } = data;
+  const cards: StandupCard[] = data.cards.map(({ weekAvailability, ...card }) => ({
+    ...card,
+    availability: weekAvailability ? (
+      <AvailabilityDetail title="Availability this week" availability={weekAvailability} size="lg" />
+    ) : (
+      <p className="text-sm text-ink-3">Availability not available.</p>
+    ),
+  }));
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        eyebrow={everyone ? "Standup mode · everyone" : "Standup mode"}
-        title={title}
-        subtitle={subtitle}
+        eyebrow={data.everyone ? "Standup mode · everyone" : "Standup mode"}
+        title={data.title}
+        subtitle={data.subtitle}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {viewer.isSysadmin ? (
-              <DeleteStandupButton
-                sessionId={session.id}
-                label={`${session.date} · ${primary ? `${primary.key} ${primary.name}` : "Everyone"}`}
-                redirectTo={backHref}
-                size="sm"
-              />
+            {data.canDelete ? (
+              <DeleteStandupButton sessionId={session.id} label={data.deleteLabel} redirectTo={BACK_HREF} size="sm" />
             ) : null}
-            <Link href={backHref} className={buttonVariants({ variant: "outline" })}>
-              {backLabel}
+            <Link href={BACK_HREF} className={buttonVariants({ variant: "outline" })}>
+              {BACK_LABEL}
             </Link>
           </div>
         }
       />
       <StandupRunner
         sessionId={session.id}
-        teamName={summaryName}
-        backHref={backHref}
-        backLabel={backLabel}
+        teamName={data.summaryName}
+        backHref={BACK_HREF}
+        backLabel={BACK_LABEL}
         date={session.date}
         leadName={null}
-        timeboxMin={timeboxMin}
+        timeboxMin={data.timeboxMin}
         startedAt={session.startedAt}
         endedAt={session.endedAt}
         savedSummary={session.summary}
         attendance={session.attendance}
         perPersonSecs={session.perPersonSecs}
         parkingLot={session.parkingLot}
-        canControl={viewer.userId === session.createdBy}
+        canControl={data.canControl}
         cards={cards}
       />
     </div>

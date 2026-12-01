@@ -2,7 +2,7 @@ import type React from "react";
 import { forbidden, notFound } from "next/navigation";
 import { z } from "zod";
 import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
-import { StandupScreen } from "@/components/standup/standup-screen";
+import { loadStandupScreen, StandupScreenView, type StandupScreenData } from "@/components/standup/standup-screen";
 import { DataError } from "@/lib/data/projects";
 import { getStandupSession } from "@/lib/data/standups";
 
@@ -22,23 +22,23 @@ export default async function StandupPage({
   const id = z.uuid().safeParse(sessionId);
   if (!id.success) notFound();
 
-  // Load inside try (DataError → friendly message); build JSX outside it.
-  let content: React.ReactNode;
+  // Load data inside try (DataError → friendly message); build the screen after it (project rule).
+  let data: StandupScreenData | null = null;
   let failure: string | null = null;
   try {
     const session = await getStandupSession(id.data);
     if (!session) forbidden();
-    content = await StandupScreen({ session });
+    data = await loadStandupScreen(session);
   } catch (error) {
     if (!(error instanceof DataError)) throw error;
     failure = error.message;
   }
-  if (failure !== null) {
-    return <p className="text-sm text-ink">{failure} Please refresh.</p>;
+  if (failure !== null || data === null) {
+    return <p className="text-sm text-ink">{failure ?? "Could not load the standup."} Please refresh.</p>;
   }
   return (
     <>
-      {content}
+      <StandupScreenView data={data} />
       <ItemPanelFromParams searchParams={searchParams} />
     </>
   );
