@@ -7,7 +7,7 @@ import { getProfile, getSessionUser } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { dbFailure, NOT_FOUND_OR_DENIED, SIGNED_OUT, type ActionResult } from "@/lib/actions/result";
 import { todayIn } from "@/lib/domain/dates";
-import { dailyUpdateSchema, firstIssue, formFields, idSchema, nonProjectSchema } from "@/lib/validation/setup";
+import { dailyUpdateSchema, firstIssue, formFields, idSchema, myLeaveSchema, nonProjectSchema } from "@/lib/validation/setup";
 
 export async function saveDailyUpdate(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   const user = await getSessionUser();
@@ -75,4 +75,46 @@ export async function removeNonProjectTime(_prev: ActionResult, formData: FormDa
 
   revalidatePath("/", "layout");
   return { ok: true, message: "Removed." };
+}
+
+// ---------------------------------------------------------------------------
+// Your own leave (FR-TEAM-03; NFR-07: no reason is recorded). RLS (migration 0015) lets people
+// record, change and remove their own leave; project admins and system admins still can too.
+// ---------------------------------------------------------------------------
+export async function addMyLeave(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const user = await getSessionUser();
+  if (!user) return SIGNED_OUT;
+  const parsed = myLeaveSchema.safeParse(formFields(formData));
+  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+  const { date, portion } = parsed.data;
+
+  const supabase = await createClient();
+  // One row per person per day: entering the same date again changes the portion.
+  const { error } = await supabase
+    .from("leave")
+    .upsert({ user_id: user.id, date, portion }, { onConflict: "user_id,date" });
+  if (error) return dbFailure("addMyLeave", error);
+
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Leave saved." };
+}
+
+export async function removeMyLeave(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const user = await getSessionUser();
+  if (!user) return SIGNED_OUT;
+  const parsed = idSchema.safeParse(formFields(formData));
+  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("leave")
+    .delete()
+    .eq("id", parsed.data.id)
+    .eq("user_id", user.id)
+    .select("id");
+  if (error) return dbFailure("removeMyLeave", error);
+  if (!data?.length) return NOT_FOUND_OR_DENIED;
+
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Leave removed." };
 }

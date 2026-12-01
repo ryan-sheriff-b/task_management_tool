@@ -12,17 +12,6 @@ const optionalIsoDate = z
   .transform((value) => (value === "" ? null : value))
   .refine((value) => value === null || isIsoDate(value), "Enter a valid date.");
 const name = z.string().trim().min(1, "Enter a name.").max(120, "Use 120 characters or fewer.");
-const timeZone = z
-  .string()
-  .trim()
-  .refine((value) => {
-    try {
-      new Intl.DateTimeFormat("en", { timeZone: value });
-      return true;
-    } catch {
-      return false;
-    }
-  }, "Enter a valid time zone, for example Asia/Kolkata.");
 
 export const createProjectSchema = z.object({
   key: z
@@ -40,9 +29,6 @@ export const projectSettingsSchema = z.object({
   clientCode: z.string().trim().min(1, "Enter a client code.").max(40),
   defaultEstimateH: z.coerce.number().positive("Must be more than 0.").max(999),
   staleDays: z.coerce.number().int("Use whole days.").min(1).max(60),
-  standupTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour)."),
-  timeboxMin: z.coerce.number().int().min(5, "At least 5 minutes.").max(120),
-  timezone: timeZone,
 });
 
 export const projectRoleSchema = z.enum(["admin", "member"]);
@@ -55,14 +41,11 @@ export const projectMemberSchema = z.object({
 
 export const projectMemberKeySchema = z.object({ projectId: uuid, userId: uuid });
 
-export const leaveSchema = z.object({
-  projectId: uuid,
-  userId: uuid,
+/** Your own leave, logged on My Day (FR-TEAM-03; no reason is recorded, NFR-07). */
+export const myLeaveSchema = z.object({
   date: isoDate,
   portion: z.enum(["0.5", "1"]).transform(Number),
 });
-
-export const leaveKeySchema = z.object({ projectId: uuid, leaveId: uuid });
 
 export const globalRoleSchema = z.object({
   userId: uuid,

@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   createProjectSchema,
-  leaveSchema,
+  myLeaveSchema,
   projectSettingsSchema,
   startStandupSchema,
 } from "./setup";
 
 const projectId = "b0000000-0000-4000-8000-000000000001";
-const userId = "10000000-0000-4000-8000-000000000005";
 
 describe("setup validation", () => {
   it("normalises a project key to upper case", () => {
@@ -20,16 +19,15 @@ describe("setup validation", () => {
   });
 
   it("only allows half or full days of leave", () => {
-    expect(leaveSchema.parse({ projectId, userId, date: "2026-12-02", portion: "0.5" }).portion).toBe(0.5);
-    expect(leaveSchema.safeParse({ projectId, userId, date: "2026-12-02", portion: "0.25" }).success).toBe(false);
+    expect(myLeaveSchema.parse({ date: "2026-12-02", portion: "0.5" }).portion).toBe(0.5);
+    expect(myLeaveSchema.safeParse({ date: "2026-12-02", portion: "0.25" }).success).toBe(false);
+    expect(myLeaveSchema.safeParse({ date: "2026-02-30", portion: "1" }).success).toBe(false);
   });
 
-  it("validates the project standup time, timebox and time zone", () => {
-    const base = { projectId, name: "Payments", clientCode: "C-014", defaultEstimateH: "4", staleDays: "3", timeboxMin: "15" };
-    expect(projectSettingsSchema.safeParse({ ...base, standupTime: "10:00", timezone: "Asia/Kolkata" }).success).toBe(true);
-    expect(projectSettingsSchema.safeParse({ ...base, standupTime: "25:00", timezone: "Asia/Kolkata" }).success).toBe(false);
-    expect(projectSettingsSchema.safeParse({ ...base, standupTime: "10:00", timezone: "Mars/Base" }).success).toBe(false);
-    expect(projectSettingsSchema.safeParse({ ...base, timeboxMin: "2", standupTime: "10:00", timezone: "Asia/Kolkata" }).success).toBe(false);
+  it("validates the project settings (no standup fields any more)", () => {
+    const base = { projectId, name: "Payments", clientCode: "C-014", defaultEstimateH: "4", staleDays: "3" };
+    expect(projectSettingsSchema.safeParse(base).success).toBe(true);
+    expect(projectSettingsSchema.safeParse({ ...base, staleDays: "0" }).success).toBe(false);
   });
 
   it("starts a standup for one project or for everyone", () => {

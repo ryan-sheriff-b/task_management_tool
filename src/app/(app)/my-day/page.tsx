@@ -20,7 +20,7 @@ import {
   listOpenItemsFor,
   listProjectLabels,
 } from "@/lib/data/items";
-import { DataError } from "@/lib/data/projects";
+import { DataError, listUpcomingLeave } from "@/lib/data/projects";
 import { canEditItem, getViewer } from "@/lib/data/viewer";
 import { addDaysIso, todayIn, type IsoDate } from "@/lib/domain/dates";
 import { stageName } from "@/lib/domain/stages";
@@ -75,11 +75,12 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
   const hour = new TZDate(new Date(), viewer.timezone).getHours();
   const dayPart = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
 
-  const [items, updates, availability, nonProject, standup, moves, capPct] = await Promise.all([
+  const [items, updates, availability, nonProject, myLeave, standup, moves, capPct] = await Promise.all([
     listOpenItemsFor(viewer.userId),
     listDailyUpdates([viewer.userId], today),
     getAvailability([viewer.userId], today),
     listNonProjectTime(viewer.userId, week.from),
+    listUpcomingLeave([viewer.userId], today),
     getMyStandup(viewer.userId),
     listMyStageMovesSince(viewer.userId, startOfDayIso(previousDay, viewer.timezone)),
     getPlannedCap(),
@@ -180,6 +181,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
                 today={today}
                 projectLabels={projectLabels}
                 nonProject={nonProject}
+                leave={myLeave}
               />
             ) : (
               <EmptyState title="No availability data yet." />

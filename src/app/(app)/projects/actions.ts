@@ -12,8 +12,6 @@ import {
   createProjectSchema,
   firstIssue,
   formFields,
-  leaveKeySchema,
-  leaveSchema,
   projectMemberKeySchema,
   projectMemberSchema,
   projectSettingsSchema,
@@ -47,7 +45,7 @@ export async function updateProjectSettings(
   if (!(await getSessionUser())) return SIGNED_OUT;
   const parsed = projectSettingsSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
-  const { projectId, name, clientCode, defaultEstimateH, staleDays, standupTime, timeboxMin, timezone } = parsed.data;
+  const { projectId, name, clientCode, defaultEstimateH, staleDays } = parsed.data;
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -57,9 +55,6 @@ export async function updateProjectSettings(
       client_code: clientCode,
       default_estimate_h: defaultEstimateH,
       stale_days: staleDays,
-      standup_time: standupTime,
-      timebox_min: timeboxMin,
-      timezone,
     })
     .eq("id", projectId)
     .select("id");
@@ -143,36 +138,4 @@ export async function removeProjectMember(
 
   revalidatePath(projectPath(projectId));
   return { ok: true, message: "Member removed." };
-}
-
-export async function addLeave(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  if (!(await getSessionUser())) return SIGNED_OUT;
-  const parsed = leaveSchema.safeParse(formFields(formData));
-  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
-  const { projectId, userId, date, portion } = parsed.data;
-
-  const supabase = await createClient();
-  // One row per person per day: re-entering a date changes its portion.
-  const { error } = await supabase
-    .from("leave")
-    .upsert({ user_id: userId, date, portion }, { onConflict: "user_id,date" });
-  if (error) return dbFailure("addLeave", error);
-
-  revalidatePath(projectPath(projectId));
-  return { ok: true, message: "Leave saved." };
-}
-
-export async function removeLeave(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  if (!(await getSessionUser())) return SIGNED_OUT;
-  const parsed = leaveKeySchema.safeParse(formFields(formData));
-  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
-  const { leaveId, projectId } = parsed.data;
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("leave").delete().eq("id", leaveId).select("id");
-  if (error) return dbFailure("removeLeave", error);
-  if (!data?.length) return NOT_FOUND_OR_DENIED;
-
-  revalidatePath(projectPath(projectId));
-  return { ok: true, message: "Leave removed." };
 }

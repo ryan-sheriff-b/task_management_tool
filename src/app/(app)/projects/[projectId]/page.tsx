@@ -9,7 +9,6 @@ import {
   getProject,
   listDirectory,
   listProjectMembers,
-  listUpcomingLeave,
 } from "@/lib/data/projects";
 import { todayIn } from "@/lib/domain/dates";
 import { listProjectItems } from "@/lib/data/items";
@@ -17,12 +16,12 @@ import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
 import { PageHeader } from "@/components/dash/page-header";
 import { Chip } from "@/components/dash/pill";
 import { buttonVariants } from "@/components/ui/button";
-import { LeaveSection, MembersSection, SettingsSection } from "./sections";
+import { MembersSection, SettingsSection } from "./sections";
 import { PlannedHoursByMember, ItemsSection, StageCounts, parseItemFilters, type ItemFilters } from "./items-section";
 import { ProjectTabs, parseProjectTab, type ProjectTab } from "./project-tabs";
 
 // S4 Project screen, in tabs (`?tab=`): work items with stage counts and filters (FR-ITEM-01,
-// FR-SDLC-05), members (FR-TEAM-02), leave (FR-TEAM-03), settings. Planned load comes from task hours.
+// FR-SDLC-05), members (FR-TEAM-02), settings. Leave is logged by each person on My Day. Planned load comes from task hours.
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -88,7 +87,6 @@ async function ProjectDetail({
   const myRole = members.find((m) => m.userId === profile.id)?.role;
   // UX only: decides which controls to render. RLS enforces the same rule on every write.
   const canEdit = myRole === "admin" || profile.global_role === "system_admin";
-  const memberIds = members.map((m) => m.userId);
   const today = todayIn(profile.timezone);
 
   // Load only what the active tab shows.
@@ -129,20 +127,6 @@ async function ProjectDetail({
         />
       </>
     );
-  } else if (tab === "leave") {
-    const leave = await listUpcomingLeave(memberIds, today);
-    body = (
-      <>
-        <LeaveSection projectId={projectId} members={members} leave={leave} canEdit={canEdit} />
-        <p className="text-[13px] text-ink-3">
-          Non-project time (training, pre-sales, interviews) is logged by each person on{" "}
-          <Link href="/my-day" className="text-ink underline underline-offset-4">
-            My Day
-          </Link>{" "}
-          and reduces their capacity on every project.
-        </p>
-      </>
-    );
   } else {
     body = <SettingsSection project={project} canEdit={canEdit} />;
   }
@@ -151,7 +135,7 @@ async function ProjectDetail({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        eyebrow={`Client ${project.clientCode} · ${memberCount} member${memberCount === 1 ? "" : "s"} · stale after ${project.staleDays} working day${project.staleDays === 1 ? "" : "s"} · default estimate ${project.defaultEstimateH} h · standup ${project.standupTime} · ${project.timeboxMin} min`}
+        eyebrow={`Client ${project.clientCode} · ${memberCount} member${memberCount === 1 ? "" : "s"} · stale after ${project.staleDays} working day${project.staleDays === 1 ? "" : "s"} · default estimate ${project.defaultEstimateH} h`}
         title={
           <span className="flex flex-wrap items-center gap-3">
             <Chip className="font-mono text-xs">{project.key}</Chip>

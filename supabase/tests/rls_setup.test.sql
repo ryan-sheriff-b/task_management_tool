@@ -4,7 +4,7 @@
 -- user_directory RPC. Run with `supabase test db`.
 
 begin;
-select plan(27);
+select plan(28);
 
 -- ---------------------------------------------------------------------------
 -- Test helper: act as a signed-in user. Call only while the role is postgres (after `reset role`).
@@ -85,12 +85,18 @@ select ok(
 -- ---------------------------------------------------------------------------
 do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000005'); end $$;  -- dev
 
+select lives_ok(
+  $$insert into public.leave (user_id, date, portion)
+    values ('10000000-0000-0000-0000-000000000005', '2026-12-01', 1)$$,
+  'a member can log their own leave (My Day, migration 0015)'
+);
+
 select throws_ok(
   $$insert into public.leave (user_id, date, portion)
-    values ('10000000-0000-0000-0000-000000000005', '2026-12-02', 1)$$,
+    values ('10000000-0000-0000-0000-000000000002', '2026-12-01', 1)$$,
   '42501',
   null,
-  'a member cannot enter leave (the lead or PM does)'
+  'a member cannot log leave for someone else'
 );
 
 reset role;
@@ -124,7 +130,7 @@ do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000005'); 
 
 select is(
   (select count(*)::int from public.leave where user_id = '10000000-0000-0000-0000-000000000005'),
-  2,
+  3,
   'a member can see their own leave'
 );
 

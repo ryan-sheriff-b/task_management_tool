@@ -2,6 +2,8 @@ import { Meter } from "@/components/dash/meter";
 import { toneClass, type Tone } from "@/components/dash/pill";
 import { toneForBand, formatHours } from "@/components/dash/availability-bar";
 import { NonProjectTime } from "@/components/my-day/non-project-time";
+import { MyLeave } from "@/components/my-day/my-leave";
+import type { LeaveRow } from "@/lib/data/projects";
 import type { NonProjectEntry } from "@/lib/data/items";
 import { BAND_LABEL, roundPct, type Availability, type AvailabilityInput, type Band } from "@/lib/domain/availability";
 import type { IsoDate } from "@/lib/domain/dates";
@@ -52,6 +54,7 @@ export function WeekAvailability({
   today,
   projectLabels,
   nonProject,
+  leave,
   capPct,
 }: {
   availability: Availability;
@@ -61,6 +64,8 @@ export function WeekAvailability({
   /** projectId → "PAY · C-014" for projects the viewer can see. */
   projectLabels: Map<string, string>;
   nonProject: NonProjectEntry[];
+  /** Your leave from today on (logged here; no reason is recorded). */
+  leave: LeaveRow[];
   /** Planned-load limit in percent (default 80). */
   capPct: number;
 }) {
@@ -152,6 +157,24 @@ export function WeekAvailability({
         </summary>
         <div className="mt-4">
           <NonProjectTime entries={nonProject} />
+        </div>
+      </details>
+
+      <details className="group/leave border-t border-border pt-4">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+          <span className="text-[13px] text-ink-2">
+            Upcoming leave:{" "}
+            <span className="num font-medium text-ink">
+              {leave.length === 0 ? "none" : `${leave.reduce((d, l) => d + l.portion, 0)} day${leave.reduce((d, l) => d + l.portion, 0) === 1 ? "" : "s"}`}
+            </span>
+          </span>
+          <span className="inline-flex h-9 items-center rounded-[9px] border border-border bg-background px-3.5 text-[13px] font-medium text-ink transition-colors group-open/leave:bg-control hover:bg-control">
+            <span className="group-open/leave:hidden">+ Log leave</span>
+            <span className="hidden group-open/leave:inline">Close</span>
+          </span>
+        </summary>
+        <div className="mt-4">
+          <MyLeave leave={leave} />
         </div>
       </details>
     </div>
