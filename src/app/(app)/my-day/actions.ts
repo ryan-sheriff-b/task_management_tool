@@ -3,10 +3,10 @@
 // My Day actions: the daily update (FR-UPD-01/03) and non-project time (FR-AVL-02 input).
 
 import { revalidatePath } from "next/cache";
-import { getProfile, getSessionUser } from "@/lib/auth/guards";
+import { getSessionUser } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { dbFailure, NOT_FOUND_OR_DENIED, SIGNED_OUT, type ActionResult } from "@/lib/actions/result";
-import { leaveDateError, todayIn } from "@/lib/domain/dates";
+import { companyToday, leaveDateError } from "@/lib/domain/dates";
 import { dailyUpdateSchema, firstIssue, formFields, idSchema, myLeaveSchema, nonProjectSchema } from "@/lib/validation/setup";
 
 export async function saveDailyUpdate(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -21,9 +21,8 @@ export async function saveDailyUpdate(_prev: ActionResult, formData: FormData): 
   });
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
 
-  // The date is today in the user's time zone; RLS checks the same rule (private.user_today).
-  const profile = await getProfile();
-  const date = todayIn(profile.timezone);
+  // Today's business date (company time zone); RLS checks the same rule (private.user_today, 0026).
+  const date = companyToday();
 
   const supabase = await createClient();
   const { error } = await supabase.from("daily_updates").upsert(
@@ -89,7 +88,7 @@ export async function addMyLeave(_prev: ActionResult, formData: FormData): Promi
   const { date, portion } = parsed.data;
 
   // Working days only, not in the past, at most a year ahead (the database checks the same, 0025).
-  const dateError = leaveDateError(date, todayIn((await getProfile()).timezone));
+  const dateError = leaveDateError(date, companyToday());
   if (dateError) return { ok: false, error: dateError };
 
   const supabase = await createClient();

@@ -217,7 +217,14 @@ export function MembersSection({
         </div>
       ) : null}
 
-      {canEdit ? (
+      {/* Only system admins invite people (migration 0027); Leads add people who already have an account. */}
+      {canEdit && !isSysadmin ? (
+        <p className="border-t border-border px-6 pt-4 pb-6 text-xs text-ink-3">
+          Someone new who has not signed in yet? Ask a system admin to invite them; once they have an account you can
+          add them here.
+        </p>
+      ) : null}
+      {canEdit && isSysadmin ? (
         <div className="border-t border-border px-6 pt-5 pb-6">
           <h3 className="text-[13px] font-semibold text-ink">Invite by email</h3>
           <p className="mt-1 mb-4 text-xs text-ink-3">

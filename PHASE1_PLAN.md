@@ -340,3 +340,9 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - History: type and external-reference changes are recorded (new event types) and shown under a "Details" filter; `remaining_changed` rows are no longer written (they duplicated estimate/status events and used up the 200-event limit). `rls_setup` and `items_history` pgTAP suites updated; new suite `resend_leave_history.test.sql`.
 - Start standup on the project page: not needed (standups are run for all projects at once).
 - Not run here (no database): `pnpm db:reset`, `supabase test db`.
+
+**One business date, standups that close themselves, invitations for system admins (3 Dec 2026).**
+- Migration `20261203000026_company_time_zone.sql`: everyone is in India, so "today" is the Asia/Kolkata date for every person in the database (`private.company_today()`; `user_today` returns it) and in the app (`COMPANY_TIME_ZONE`, `companyToday()`): Team Board, person page, My Day, planned limit, leave, standup dates and day counts agree. Profile time zones only format clock times.
+- Migration `20261203000027_standup_autoclose_invites_sysadmin.sql`: a standup not ended closes automatically 2 h after it started or at the end of its business day (summary notes it); only one standup runs per project plus one for everyone – Start opens the running one. Only system admins invite or re-send; the project Members tab tells Leads to ask a system admin. pgTAP: `standup_autoclose_invites.test.sql`; `invitations.test.sql` disables the new trigger to keep testing the RPC's per-project rules; `resend_leave_history.test.sql` updated.
+- Start standup on the project page: not built (standups run for all projects at once).
+- Not run here (no database): `pnpm db:reset`, `supabase test db`.

@@ -26,7 +26,7 @@ import {
 } from "@/lib/data/items";
 import { DataError, listProjectMembers } from "@/lib/data/projects";
 import { canEditItem, canManageItem, getViewer } from "@/lib/data/viewer";
-import { todayIn } from "@/lib/domain/dates";
+import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { blockerAgeDays, dateIn, daysInStage, flagsFor } from "@/lib/domain/flags";
 import { timeInStages, type StageSegment } from "@/lib/domain/time-in-stage";
 import { workingDaysBetween } from "@/lib/domain/working-days";
@@ -119,7 +119,7 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
     );
   }
 
-  const today = todayIn(viewer.timezone);
+  const today = companyToday();
   const editable = canEditItem(viewer, item);
   const manageable = canManageItem(viewer, item);
   const [events, blockers, members] = await Promise.all([
@@ -132,8 +132,8 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
       [e.before?.assignee_id, e.after?.assignee_id, e.after?.owner_id].filter((v): v is string => typeof v === "string"),
     ),
   );
-  const flags = flagsFor(item, { staleDays: item.staleDays }, today, viewer.timezone);
-  const days = daysInStage(item.stageSince, today, viewer.timezone);
+  const flags = flagsFor(item, { staleDays: item.staleDays }, today, COMPANY_TIME_ZONE);
+  const days = daysInStage(item.stageSince, today, COMPANY_TIME_ZONE);
   const openBlockers = blockers.filter((b) => b.resolvedAt === null);
 
   // Phase history, oldest first: the created phase, then every move (FR-HIST-03). Completing a
@@ -151,7 +151,7 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
   const segments = timeInStages(
     entries,
     today,
-    viewer.timezone,
+    COMPANY_TIME_ZONE,
     blockers.map((b) => ({ raisedAt: b.raisedAt, resolvedAt: b.resolvedAt })),
     undefined,
     isOpen(item.status) ? null : item.closedAt,
@@ -302,7 +302,7 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
 
         <StageStrip segments={segments} />
 
-        <BlockersBlock item={item} blockers={blockers} open={openBlockers} today={today} timeZone={viewer.timezone} />
+        <BlockersBlock item={item} blockers={blockers} open={openBlockers} today={today} timeZone={COMPANY_TIME_ZONE} />
 
         <section className="flex flex-col gap-3">
           <SectionLabel>History timeline · newest first</SectionLabel>

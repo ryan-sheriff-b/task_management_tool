@@ -37,18 +37,19 @@ insert into public.invitations (id, email, invited_by, created_at, expires_at, a
   ('25b00000-0000-0000-0000-000000000002', 'accepted@standuphub.test', '25000000-0000-0000-0000-000000000002', now() - interval '3 days', now() + interval '11 days', now(), null),
   ('25b00000-0000-0000-0000-000000000003', 'revoked@standuphub.test', '25000000-0000-0000-0000-000000000002', now() - interval '3 days', now() + interval '11 days', null, now());
 
-do $$ begin perform test_helpers.login('25000000-0000-0000-0000-000000000004'); end $$;
+-- Since 0027 only system admins re-send, even the Lead who sent it cannot.
+do $$ begin perform test_helpers.login('25000000-0000-0000-0000-000000000002'); end $$;
 select throws_ok(
   $$select public.resend_invitation('25b00000-0000-0000-0000-000000000001')$$,
-  '42501', 'That invitation was not found, or you do not have permission to re-send it.',
-  'someone else cannot re-send an invitation'
+  '42501', 'Only system administrators can invite people.',
+  'a Lead cannot re-send an invitation, even their own (0027)'
 );
 reset role;
 
-do $$ begin perform test_helpers.login('25000000-0000-0000-0000-000000000002'); end $$;
+do $$ begin perform test_helpers.login('25000000-0000-0000-0000-000000000001'); end $$;
 select lives_ok(
   $$select public.resend_invitation('25b00000-0000-0000-0000-000000000001')$$,
-  'the inviter can re-send an expired invitation'
+  'a system admin can re-send an expired invitation'
 );
 select throws_ok(
   $$select public.resend_invitation('25b00000-0000-0000-0000-000000000002')$$,
@@ -68,8 +69,8 @@ select ok(
 select is(
   (select count(*)::int from public.audit_log
     where action = 'invite_resend' and entity_id = '25b00000-0000-0000-0000-000000000001'
-      and actor_id = '25000000-0000-0000-0000-000000000002'),
-  1, 'the re-send is audited with the inviter as actor'
+      and actor_id = '25000000-0000-0000-0000-000000000001'),
+  1, 'the re-send is audited with the system admin as actor'
 );
 select ok(
   not has_function_privilege('anon', 'public.resend_invitation(uuid)', 'EXECUTE'),

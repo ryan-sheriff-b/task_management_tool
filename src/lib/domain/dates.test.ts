@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDaysIso, addYearsIso, dueDateError, isIsoDate, leaveDateError, todayIn } from "./dates";
+import { addDaysIso, addYearsIso, companyToday, dueDateError, isIsoDate, leaveDateError, todayIn } from "./dates";
 
 describe("dates", () => {
   it("todayIn uses the viewer's time zone", () => {
@@ -61,6 +61,14 @@ describe("addYearsIso", () => {
   it("clamps 29 February like Postgres", () => {
     expect(addYearsIso("2028-02-29", 1)).toBe("2029-02-28");
     expect(addYearsIso("2026-12-01", 1)).toBe("2027-12-01");
+  });
+});
+
+describe("companyToday", () => {
+  it("is the date in India for everyone (migration 0026)", () => {
+    // 20:00 UTC on 30 Nov is already 1 Dec in India, whatever the viewer's own time zone.
+    expect(companyToday(new Date("2026-11-30T20:00:00Z"))).toBe("2026-12-01");
+    expect(companyToday(new Date("2026-11-30T18:00:00Z"))).toBe("2026-11-30");
   });
 });
 

@@ -12,7 +12,7 @@ import {
   listProjectMembers,
   openTaskCountsByAssignee,
 } from "@/lib/data/projects";
-import { todayIn } from "@/lib/domain/dates";
+import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { listProjectItems } from "@/lib/data/items";
 import { getViewer } from "@/lib/data/viewer";
 import { flatParams } from "@/components/dash/pager";
@@ -100,7 +100,7 @@ async function ProjectDetail({
   const archived = project.archivedAt !== null;
   // UX only: decides which controls to render. RLS and triggers enforce the same rules on every write.
   const canEdit = !archived && (myRole === "admin" || isSysadmin);
-  const today = todayIn(profile.timezone);
+  const today = companyToday();
 
   // Load only what the active tab shows.
   let body: ReactNode = null;
@@ -115,7 +115,7 @@ async function ProjectDetail({
           members={members}
           viewer={viewer}
           today={today}
-          timeZone={profile.timezone}
+          timeZone={COMPANY_TIME_ZONE}
           canCreate={canEdit}
           basePath={basePath}
           params={params}

@@ -9,9 +9,10 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/guards";
 import { getViewer } from "@/lib/data/viewer";
+import { closeStaleStandups, findOpenStandup } from "@/lib/data/standups";
 import { createClient } from "@/lib/supabase/server";
 import { dbFailure, NOT_FOUND_OR_DENIED, SIGNED_OUT, type ActionResult } from "@/lib/actions/result";
-import { todayIn } from "@/lib/domain/dates";
+import { companyToday } from "@/lib/domain/dates";
 import { firstIssue, formFields, standupProgressSchema, startStandupSchema } from "@/lib/validation/setup";
 
 export async function startStandup(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -29,7 +30,7 @@ export async function startStandup(_prev: ActionResult, formData: FormData): Pro
     if (!viewer.isSysadmin) {
       return { ok: false, error: "Only system administrators can start a standup for everyone." };
     }
-    insert = { project_id: null, date: todayIn(viewer.timezone), created_by: user.id };
+    insert = { project_id: null, date: companyToday(), created_by: user.id };
   } else {
     if (!viewer.isSysadmin && !viewer.adminProjectIds.has(projectId)) {
       return { ok: false, error: "Only this project's leads can start its standup." };
@@ -41,11 +42,25 @@ export async function startStandup(_prev: ActionResult, formData: FormData): Pro
       .maybeSingle();
     if (projectError) return dbFailure("startStandup.project", projectError);
     if (!project) return NOT_FOUND_OR_DENIED;
-    insert = { project_id: projectId, date: todayIn(project.timezone), created_by: user.id };
+    insert = { project_id: projectId, date: companyToday(), created_by: user.id };
   }
 
+  // One standup in progress per project (and one for everyone), migration 0027: open the running
+  // one instead of starting another. Stale sessions are closed first, by the database too.
+  await closeStaleStandups();
+  const running = await findOpenStandup(insert.project_id);
+  if (running) redirect(`/standup/${running}`);
+
   const { data, error } = await supabase.from("standup_sessions").insert(insert).select("id").single();
-  if (error) return dbFailure("startStandup", error);
+  if (error) {
+    if (error.code === "23505") {
+      // Someone started it a moment ago.
+      const started = await findOpenStandup(insert.project_id);
+      if (started) redirect(`/standup/${started}`);
+      return { ok: false, error: "A standup for this group is already in progress." };
+    }
+    return dbFailure("startStandup", error);
+  }
   redirect(`/standup/${data.id}`);
 }
 

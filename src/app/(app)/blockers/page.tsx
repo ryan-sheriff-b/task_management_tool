@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { listAllBlockers, type BlockerRow } from "@/lib/data/blockers";
 import { DataError } from "@/lib/data/projects";
 import { getViewer } from "@/lib/data/viewer";
-import { addDaysIso, todayIn } from "@/lib/domain/dates";
+import { COMPANY_TIME_ZONE, addDaysIso, companyToday } from "@/lib/domain/dates";
 import { blockerAgeDays, dateIn } from "@/lib/domain/flags";
 import { workingDaysBetween } from "@/lib/domain/working-days";
 import { DEFAULT_PAGE_SIZE, parsePageRequest, slicePage, type PageRequest } from "@/lib/domain/paging";
@@ -71,7 +71,7 @@ function ageLabel(days: number): string {
 
 async function BlockersView({ filters, item, pageReq }: { filters: Filters; item?: string; pageReq: PageRequest }) {
   const viewer = await getViewer();
-  const today = todayIn(viewer.timezone);
+  const today = companyToday();
   const resolvedSince = new Date(`${addDaysIso(today, -RESOLVED_WINDOW_DAYS)}T00:00:00Z`).toISOString();
 
   const [open, resolved] = await Promise.all([
@@ -79,7 +79,7 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
     listAllBlockers({ resolvedSinceIso: resolvedSince }),
   ]);
 
-  const age = (b: BlockerRow) => blockerAgeDays(b.raisedAt, today, viewer.timezone);
+  const age = (b: BlockerRow) => blockerAgeDays(b.raisedAt, today, COMPANY_TIME_ZONE);
   const source = filters.view === "open" ? open : resolved;
 
   // Filter options come from the data the viewer can already see.
@@ -100,13 +100,13 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
   const olderThan1 = open.filter((b) => age(b) >= 1).length;
   const olderThan3 = open.filter((b) => age(b) >= 3).length;
   const lastWeek = addDaysIso(today, -7);
-  const resolvedThisWeek = resolved.filter((b) => b.resolvedAt && dateIn(b.resolvedAt, viewer.timezone) >= lastWeek);
+  const resolvedThisWeek = resolved.filter((b) => b.resolvedAt && dateIn(b.resolvedAt, COMPANY_TIME_ZONE) >= lastWeek);
   const avgDaysToResolve =
     resolvedThisWeek.length > 0
       ? resolvedThisWeek.reduce(
           (sum, b) =>
             sum +
-            workingDaysBetween(dateIn(b.raisedAt, viewer.timezone), dateIn(b.resolvedAt!, viewer.timezone)),
+            workingDaysBetween(dateIn(b.raisedAt, COMPANY_TIME_ZONE), dateIn(b.resolvedAt!, COMPANY_TIME_ZONE)),
           0,
         ) / resolvedThisWeek.length
       : null;
@@ -265,7 +265,7 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
               rows={page.rows.map((b) => {
                   const days = age(b);
                   const openFor = b.resolvedAt
-                    ? workingDaysBetween(dateIn(b.raisedAt, viewer.timezone), dateIn(b.resolvedAt, viewer.timezone))
+                    ? workingDaysBetween(dateIn(b.raisedAt, COMPANY_TIME_ZONE), dateIn(b.resolvedAt, COMPANY_TIME_ZONE))
                     : 0;
                   return (
                     <DataTableRow key={b.id} className={!b.resolvedAt && days >= 1 ? "bg-critical/5" : undefined}>

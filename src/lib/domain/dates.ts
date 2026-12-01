@@ -13,6 +13,19 @@ export function isIsoDate(value: string): value is IsoDate {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
+/**
+ * The company's business time zone (everyone works in India). "Today", work weeks, days in phase,
+ * blocker age and standup dates are all counted in this zone, in the app and in the database
+ * (private.company_today(), migration 0026), so every screen agrees on the date. A person's own
+ * profile time zone is secondary: it is only used to show clock times.
+ */
+export const COMPANY_TIME_ZONE = "Asia/Kolkata";
+
+/** Today's business date (COMPANY_TIME_ZONE). */
+export function companyToday(now: Date = new Date()): IsoDate {
+  return todayIn(COMPANY_TIME_ZONE, now);
+}
+
 /** Today's calendar date in the given IANA time zone. */
 export function todayIn(timeZone: string, now: Date = new Date()): IsoDate {
   return format(new TZDate(now, timeZone), "yyyy-MM-dd");

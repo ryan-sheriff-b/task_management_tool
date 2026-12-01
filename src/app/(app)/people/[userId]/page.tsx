@@ -15,7 +15,7 @@ import { getAvailability } from "@/lib/data/availability";
 import { listDailyUpdates, listOpenItemsFor } from "@/lib/data/items";
 import { DataError } from "@/lib/data/projects";
 import { canEditItem, getViewer } from "@/lib/data/viewer";
-import { todayIn } from "@/lib/domain/dates";
+import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { createClient } from "@/lib/supabase/server";
 
 // Teammate bucket (FR-BKT-05): read-only for people who share a project; project admins get controls.
@@ -56,7 +56,7 @@ async function Person({ userId, searchParams }: { userId: string; searchParams: 
     forbidden();
   }
 
-  const today = todayIn(viewer.timezone);
+  const today = companyToday();
   const [items, updates, availability] = await Promise.all([
     listOpenItemsFor(userId),
     listDailyUpdates([userId], today),
@@ -96,7 +96,7 @@ async function Person({ userId, searchParams }: { userId: string; searchParams: 
           <BucketList
             items={items}
             today={today}
-            timeZone={viewer.timezone}
+            timeZone={COMPANY_TIME_ZONE}
             canEdit={(item) => canEditItem(viewer, item)}
             itemHref={(item) => `?item=${item.id}`}
             emptyText="No open tasks you can see."

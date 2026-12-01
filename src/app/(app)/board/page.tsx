@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { DataError } from "@/lib/data/projects";
 import { listRecentStandups } from "@/lib/data/standups";
 import { getViewer } from "@/lib/data/viewer";
-import { todayIn } from "@/lib/domain/dates";
+import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { createClient } from "@/lib/supabase/server";
 import { startStandup } from "../standup/actions";
 import { flatParams } from "@/components/dash/pager";
@@ -163,8 +163,9 @@ async function Board({
         ? everyone.filter((m) => m.projects.some((p) => p.id === selected.id))
         : everyone;
 
-  const timezone = selected?.timezone ?? viewer.timezone;
-  const today = todayIn(timezone);
+  // Business dates in the company time zone (migration 0026); clock times stay in the viewer's.
+  const timezone = COMPANY_TIME_ZONE;
+  const today = companyToday();
   const { week, currentWeek, isCurrentWeek } = resolveWeek(weekRaw, today);
 
   const linkParams: Record<string, string> = {};

@@ -392,6 +392,9 @@ isOneToOne: false
 "log_sign_in":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"close_stale_standups":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "resend_invitation":
 { Args: { "p_id": string }; Returns: string
                            },

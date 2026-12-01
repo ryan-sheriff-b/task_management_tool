@@ -6,7 +6,7 @@
 
 import { getShareableOrigin } from "@/lib/site-url";
 import { revalidatePath } from "next/cache";
-import { getSessionUser } from "@/lib/auth/guards";
+import { getProfile, getSessionUser } from "@/lib/auth/guards";
 import { dbFailure, type ActionResult } from "@/lib/actions/result";
 import { inviteUrl, type InviteOutcome } from "@/lib/domain/invitations";
 import { createClient } from "@/lib/supabase/server";
@@ -34,6 +34,7 @@ const SAFE_DB_MESSAGES = new Set([
   "You must be signed in to re-send an invitation.",
   "That invitation was not found, or you do not have permission to re-send it.",
   "Only pending or expired invitations can be re-sent.",
+  "Only system administrators can invite people.",
 ]);
 
 type DbError = { code?: string; message?: string } | null;
@@ -56,6 +57,10 @@ export async function createInvitation(
   formData: FormData,
 ): Promise<InviteActionResult> {
   if (!(await getSessionUser())) return { ok: false, error: SIGNED_OUT_ERROR };
+  // Only system admins invite (migration 0027 enforces it in the database too).
+  if ((await getProfile()).global_role !== "system_admin") {
+    return { ok: false, error: "Only system administrators can invite people." };
+  }
 
   const fields = formFields(formData);
   const projectIds = formData.getAll("projectId").filter((value): value is string => typeof value === "string");

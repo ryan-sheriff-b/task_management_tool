@@ -14,7 +14,7 @@ import { DataError } from "@/lib/data/projects";
 import { createClient } from "@/lib/supabase/server";
 import { canEditItem, getViewer } from "@/lib/data/viewer";
 import { BAND_LABEL, effectiveRemaining, roundHours, roundPct } from "@/lib/domain/availability";
-import { todayIn } from "@/lib/domain/dates";
+import { COMPANY_TIME_ZONE, todayIn } from "@/lib/domain/dates";
 import { blockerAgeDays, daysInStage } from "@/lib/domain/flags";
 
 // S3 Standup Mode (FR-STD-01..05, 07) for /standup/<sid>. A session covers one project (its
@@ -80,7 +80,8 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
     }))
     .sort((a, b) => (everyone ? (a.teamLabel ?? "").localeCompare(b.teamLabel ?? "") : 0) || a.name.localeCompare(b.name));
 
-  const timeZone = primary?.timezone ?? viewer.timezone;
+  // Business dates are counted in the company time zone (migration 0026).
+  const timeZone = COMPANY_TIME_ZONE;
   const timeboxMin = primary
     ? primary.timeboxMin
     : Math.min(MAX_TIMEBOX_MIN, [...projects.values()].reduce((sum, p) => sum + p.timeboxMin, 0) || 15);

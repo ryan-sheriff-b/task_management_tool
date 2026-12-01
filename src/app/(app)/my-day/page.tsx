@@ -23,7 +23,7 @@ import {
 } from "@/lib/data/items";
 import { DataError, listUpcomingLeave } from "@/lib/data/projects";
 import { canEditItem, getViewer } from "@/lib/data/viewer";
-import { addDaysIso, todayIn, type IsoDate } from "@/lib/domain/dates";
+import { COMPANY_TIME_ZONE, addDaysIso, companyToday, type IsoDate } from "@/lib/domain/dates";
 import { isOpen, stageName } from "@/lib/domain/stages";
 import { isWorkingDay, minutesUntilTimeToday, standupCountdownLabel, workWeekOf } from "@/lib/domain/working-days";
 import { getMyStandup } from "./my-standup";
@@ -69,7 +69,7 @@ function startOfDayIso(date: IsoDate, timeZone: string): string {
 async function MyDay({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const viewer = await getViewer();
-  const today = todayIn(viewer.timezone);
+  const today = companyToday();
   const week = workWeekOf(today);
   const previousDay = previousWorkingDay(today);
   const firstName = viewer.name.split(" ")[0] || viewer.name;
@@ -83,7 +83,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
     listNonProjectTime(viewer.userId, week.from),
     listUpcomingLeave([viewer.userId], today),
     getMyStandup(viewer.userId),
-    listMyStageMovesSince(viewer.userId, startOfDayIso(previousDay, viewer.timezone)),
+    listMyStageMovesSince(viewer.userId, startOfDayIso(previousDay, COMPANY_TIME_ZONE)),
     getPlannedCap(),
   ]);
   const mine = availability.get(viewer.userId);
@@ -174,7 +174,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
 
           {blockers.length > 0 ? (
             <Panel title="My open blockers" subtitle="Working days since each was raised">
-              <OpenBlockers blockers={blockers} today={today} timeZone={viewer.timezone} />
+              <OpenBlockers blockers={blockers} today={today} timeZone={COMPANY_TIME_ZONE} />
             </Panel>
           ) : null}
         </div>
@@ -256,7 +256,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
             <BucketList
               items={bucketItems}
               today={today}
-              timeZone={viewer.timezone}
+              timeZone={COMPANY_TIME_ZONE}
               canEdit={(item) => canEditItem(viewer, item)}
               itemHref={(item) => itemQuery(item.id)}
               emptyText={projectFilter ? "No open tasks in this project." : "No open tasks are assigned to you."}
