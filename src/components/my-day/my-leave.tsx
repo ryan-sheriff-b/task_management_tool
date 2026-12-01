@@ -7,13 +7,15 @@ import { EmptyState } from "@/components/dash/empty-state";
 import { Chip } from "@/components/dash/pill";
 import { SubmitButton } from "@/components/submit-button";
 import { leaveLabel } from "@/lib/domain/availability";
+import { addYearsIso, type IsoDate } from "@/lib/domain/dates";
 import type { LeaveRow } from "@/lib/data/projects";
 import { addMyLeave, removeMyLeave } from "@/app/(app)/my-day/actions";
 
 // Your own leave (FR-TEAM-03). A full day removes that day's capacity; a half day halves it.
-// No reason is recorded (NFR-07).
+// No reason is recorded (NFR-07). Working days from today up to a year ahead (migration 0025;
+// the action and the database check the same rule – the date input limits are a convenience).
 
-export function MyLeave({ leave }: { leave: LeaveRow[] }) {
+export function MyLeave({ leave, today }: { leave: LeaveRow[]; today: IsoDate }) {
   return (
     <div className="flex flex-col gap-4">
       {leave.length === 0 ? (
@@ -39,7 +41,7 @@ export function MyLeave({ leave }: { leave: LeaveRow[] }) {
 
       <ActionForm action={addMyLeave} label="Add leave" className="grid grid-cols-2 items-end gap-3">
         <Field label="Date">
-          <Input name="date" type="date" required />
+          <Input name="date" type="date" required min={today} max={addYearsIso(today, 1)} />
         </Field>
         <Field label="Portion">
           <NativeSelect name="portion" defaultValue="1">
@@ -48,6 +50,7 @@ export function MyLeave({ leave }: { leave: LeaveRow[] }) {
           </NativeSelect>
         </Field>
         <SubmitButton className="col-span-2 sm:col-span-1">Add leave</SubmitButton>
+        <p className="col-span-2 text-xs text-ink-3">Working days (Monday to Friday) from today, up to a year ahead.</p>
       </ActionForm>
     </div>
   );

@@ -392,6 +392,9 @@ isOneToOne: false
 "log_sign_in":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"resend_invitation":
+{ Args: { "p_id": string }; Returns: string
+                           },
 "revoke_invitation":
 { Args: { "p_id": string }; Returns: undefined
                            },
@@ -402,7 +405,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "blocker_category": "dependency"|"environment"|"access"|"requirement"|"client"|"technical"|"other","daily_status": "on_track"|"at_risk"|"blocked"|"on_leave","global_role": "user"|"system_admin","item_event_type": "created"|"stage_changed"|"assignee_changed"|"estimate_changed"|"remaining_changed"|"due_changed"|"title_changed"|"closed"|"reopened"|"blocker_raised"|"blocker_resolved"|"picked_today"|"comment"|"synced"|"status_changed","item_status": "todo"|"in_progress"|"done","item_type": "story"|"bug"|"task"|"support","np_category": "training"|"pre_sales"|"internal_meeting"|"interview"|"other","project_role": "admin"|"member"
+            "blocker_category": "dependency"|"environment"|"access"|"requirement"|"client"|"technical"|"other","daily_status": "on_track"|"at_risk"|"blocked"|"on_leave","global_role": "user"|"system_admin","item_event_type": "created"|"stage_changed"|"assignee_changed"|"estimate_changed"|"remaining_changed"|"due_changed"|"title_changed"|"type_changed"|"external_ref_changed"|"closed"|"reopened"|"blocker_raised"|"blocker_resolved"|"picked_today"|"comment"|"synced"|"status_changed","item_status": "todo"|"in_progress"|"done","item_type": "story"|"bug"|"task"|"support","np_category": "training"|"pre_sales"|"internal_meeting"|"interview"|"other","project_role": "admin"|"member"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -522,7 +525,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "blocker_category": ["dependency", "environment", "access", "requirement", "client", "technical", "other"],"daily_status": ["on_track", "at_risk", "blocked", "on_leave"],"global_role": ["user", "system_admin"],"item_event_type": ["created", "stage_changed", "assignee_changed", "estimate_changed", "remaining_changed", "due_changed", "title_changed", "closed", "reopened", "blocker_raised", "blocker_resolved", "picked_today", "comment", "synced"],"item_type": ["story", "bug", "task", "support"],"np_category": ["training", "pre_sales", "internal_meeting", "interview", "other"],"project_role": ["admin", "member"]
+            "blocker_category": ["dependency", "environment", "access", "requirement", "client", "technical", "other"],"daily_status": ["on_track", "at_risk", "blocked", "on_leave"],"global_role": ["user", "system_admin"],"item_event_type": ["created", "stage_changed", "assignee_changed", "estimate_changed", "remaining_changed", "due_changed", "title_changed", "type_changed", "external_ref_changed", "closed", "reopened", "blocker_raised", "blocker_resolved", "picked_today", "comment", "synced"],"item_type": ["story", "bug", "task", "support"],"np_category": ["training", "pre_sales", "internal_meeting", "interview", "other"],"project_role": ["admin", "member"]
           }
         }
 } as const

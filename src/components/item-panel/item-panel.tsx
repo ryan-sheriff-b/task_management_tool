@@ -52,6 +52,7 @@ export const HISTORY_FILTERS = {
   effort: { label: "Effort", types: ["estimate_changed", "remaining_changed", "due_changed"] },
   blockers: { label: "Blockers", types: ["blocker_raised", "blocker_resolved"] },
   assignee: { label: "Assignee", types: ["assignee_changed", "picked_today"] },
+  details: { label: "Details", types: ["title_changed", "type_changed", "external_ref_changed"] },
 } as const satisfies Record<string, { label: string; types: readonly string[] | null }>;
 
 export type HistoryFilter = keyof typeof HISTORY_FILTERS;
@@ -506,6 +507,12 @@ function value(v: unknown): string {
   return String(v);
 }
 
+/** "story" → "Story" (item types are stored lower case). */
+function typeName(v: unknown): string {
+  const text = value(v);
+  return text === "–" ? text : text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function shortDate(v: unknown): string {
   return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? format(parseISO(v), "d MMM") : value(v);
 }
@@ -603,6 +610,15 @@ export function eventView(e: ItemEvent, ctx: SentenceContext): EventView {
       return { tone: "muted", verb: "changed the due date", from: shortDate(b.due_date), to: shortDate(a.due_date) };
     case "title_changed":
       return { tone: "muted", verb: "renamed the item", from: value(b.title), to: value(a.title) };
+    case "type_changed":
+      return { tone: "muted", verb: "changed the type", from: typeName(b.type), to: typeName(a.type) };
+    case "external_ref_changed":
+      return {
+        tone: "muted",
+        verb: "changed the external reference",
+        from: b.external_ref ? value(b.external_ref) : "none",
+        to: a.external_ref ? value(a.external_ref) : "none",
+      };
     case "blocker_raised": {
       const detail = [String(a.category ?? "other"), a.owner_id ? `owner ${person(a.owner_id)}` : null]
         .filter(Boolean)

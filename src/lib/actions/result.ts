@@ -22,6 +22,10 @@ const KNOWN_TRIGGER_MESSAGES = new Set([
   "only system administrators can archive or restore a person",
   "you cannot archive yourself",
   "a system administrator cannot be archived; change their role first",
+  // Leave dates (migration 0025).
+  "leave cannot be in the past",
+  "leave can only be taken on working days (Monday to Friday)",
+  "leave can be planned up to one year ahead",
 ]);
 
 // Wording shown instead of the trigger text (the project role is called "Lead" in the app).

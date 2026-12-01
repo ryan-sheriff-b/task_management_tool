@@ -182,7 +182,7 @@ export function WeekAvailability({
           title="My leave"
           description="A full day removes that day's capacity; a half day halves it. No reason is recorded."
         >
-          <MyLeave leave={leave} />
+          <MyLeave leave={leave} today={today} />
         </SideDrawer>
       </div>
     </div>

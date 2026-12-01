@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { getProfile, getSessionUser } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { dbFailure, NOT_FOUND_OR_DENIED, SIGNED_OUT, type ActionResult } from "@/lib/actions/result";
-import { todayIn } from "@/lib/domain/dates";
+import { leaveDateError, todayIn } from "@/lib/domain/dates";
 import { dailyUpdateSchema, firstIssue, formFields, idSchema, myLeaveSchema, nonProjectSchema } from "@/lib/validation/setup";
 
 export async function saveDailyUpdate(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -87,6 +87,10 @@ export async function addMyLeave(_prev: ActionResult, formData: FormData): Promi
   const parsed = myLeaveSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   const { date, portion } = parsed.data;
+
+  // Working days only, not in the past, at most a year ahead (the database checks the same, 0025).
+  const dateError = leaveDateError(date, todayIn((await getProfile()).timezone));
+  if (dateError) return { ok: false, error: dateError };
 
   const supabase = await createClient();
   // One row per person per day: entering the same date again changes the portion.

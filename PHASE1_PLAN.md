@@ -333,3 +333,10 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - Migration `20261203000023_archive_projects_users.sql`: `archived_at` on projects and profiles; system admins archive/restore (audited). Archived project: tasks, members, settings frozen, no new standups or blockers (old blockers can be resolved), open tasks out of the load. Archived person: removed from active projects (open tasks unassigned via 0022), cannot be assigned or added; hidden from the directory, Team Board and Everyone standup. Restoring a person does not re-add memberships.
 - App: Archive / Restore with confirmation on the project header and in Admin → Users (Status column); archived banner and read-only project page; `/projects` Active / Archived tabs; archived projects excluded from buckets, Team Board, invite picker.
 - pgTAP: `archive_planned_limit.test.sql` (20 assertions). Not run here (no database): `pnpm db:reset`, `supabase test db`.
+
+**Re-send invitations, leave date rules, fuller history (3 Dec 2026).**
+- Invitations expire 14 days after they are created (0008). Migration `20261203000025_resend_invite_leave_dates_history.sql` adds `resend_invitation`: the inviter or a system admin renews a pending or expired invitation for another 14 days (same link; audited `invite_resend`). The invitations table offers Re-send on pending and expired rows.
+- Leave: working days only, not in the past, at most a year ahead – `leaveDateError` (vitest) in the action, a DB trigger for every signed-in writer; the date input is limited too. Existing rows are untouched and can still be removed.
+- History: type and external-reference changes are recorded (new event types) and shown under a "Details" filter; `remaining_changed` rows are no longer written (they duplicated estimate/status events and used up the 200-event limit). `rls_setup` and `items_history` pgTAP suites updated; new suite `resend_leave_history.test.sql`.
+- Start standup on the project page: not needed (standups are run for all projects at once).
+- Not run here (no database): `pnpm db:reset`, `supabase test db`.
