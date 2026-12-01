@@ -3,6 +3,7 @@ import { toneClass, type Tone } from "@/components/dash/pill";
 import { toneForBand, formatHours } from "@/components/dash/availability-bar";
 import { NonProjectTime } from "@/components/my-day/non-project-time";
 import { MyLeave } from "@/components/my-day/my-leave";
+import { SideDrawer } from "@/components/side-drawer";
 import type { LeaveRow } from "@/lib/data/projects";
 import type { NonProjectEntry } from "@/lib/data/items";
 import { BAND_LABEL, roundPct, type Availability, type AvailabilityInput, type Band } from "@/lib/domain/availability";
@@ -74,6 +75,7 @@ export function WeekAvailability({
   const npHours = nonProjectHours(nonProject, week);
 
   const aboveLimit = utilisationPct > capPct;
+  const leaveDays = leave.reduce((d, l) => d + l.portion, 0);
   void today;
 
   return (
@@ -155,38 +157,34 @@ export function WeekAvailability({
         </p>
       ) : null}
 
-      <details className="group border-t border-border pt-4">
-        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-          <span className="text-[13px] text-ink-2">
-            Non-project time this week: <span className="num font-medium text-ink">{formatHours(npHours)} h</span>
-          </span>
-          <span className="inline-flex h-9 items-center rounded-[9px] border border-border bg-background px-3.5 text-[13px] font-medium text-ink transition-colors group-open:bg-control hover:bg-control">
-            <span className="group-open:hidden">+ Log non-project time</span>
-            <span className="hidden group-open:inline">Close</span>
-          </span>
-        </summary>
-        <div className="mt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        <span className="text-[13px] text-ink-2">
+          Non-project time this week: <span className="num font-medium text-ink">{formatHours(npHours)} h</span>
+        </span>
+        <SideDrawer
+          label="Log non-project time"
+          title="Non-project time"
+          description="Training, pre-sales, meetings and similar. It reduces your capacity for the day, or every week on a chosen weekday."
+        >
           <NonProjectTime entries={nonProject} />
-        </div>
-      </details>
+        </SideDrawer>
+      </div>
 
-      <details className="group/leave border-t border-border pt-4">
-        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-          <span className="text-[13px] text-ink-2">
-            Upcoming leave:{" "}
-            <span className="num font-medium text-ink">
-              {leave.length === 0 ? "none" : `${leave.reduce((d, l) => d + l.portion, 0)} day${leave.reduce((d, l) => d + l.portion, 0) === 1 ? "" : "s"}`}
-            </span>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        <span className="text-[13px] text-ink-2">
+          Upcoming leave:{" "}
+          <span className="num font-medium text-ink">
+            {leaveDays === 0 ? "none" : `${leaveDays} day${leaveDays === 1 ? "" : "s"}`}
           </span>
-          <span className="inline-flex h-9 items-center rounded-[9px] border border-border bg-background px-3.5 text-[13px] font-medium text-ink transition-colors group-open/leave:bg-control hover:bg-control">
-            <span className="group-open/leave:hidden">+ Log leave</span>
-            <span className="hidden group-open/leave:inline">Close</span>
-          </span>
-        </summary>
-        <div className="mt-4">
+        </span>
+        <SideDrawer
+          label="Log leave"
+          title="My leave"
+          description="A full day removes that day's capacity; a half day halves it. No reason is recorded."
+        >
           <MyLeave leave={leave} />
-        </div>
-      </details>
+        </SideDrawer>
+      </div>
     </div>
   );
 }
