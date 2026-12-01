@@ -217,7 +217,8 @@ export const nonProjectSchema = z
 export const idSchema = z.object({ id: uuid });
 
 export const startStandupSchema = z.object({
-  teamId: uuid,
+  /** A team id, or "all" for a cross-team standup over every team the caller leads. */
+  teamId: uuid.or(z.literal("all")),
   leadId: z
     .string()
     .transform((value) => (value === "" ? null : value))

@@ -65,12 +65,16 @@ export type StandupCard = {
   blockers: { id: string; itemId: string; itemKey: string; description: string; ageDays: number }[];
   /** Server-rendered week availability (dash AvailabilityDetail). */
   availability: ReactNode;
+  /** Cross-team standups: "Team · Lead" under the name, so people know whose group this is. */
+  teamLabel?: string;
 };
 
 export type StandupRunnerProps = {
   sessionId: string;
-  teamId: string;
   teamName: string;
+  /** Where "Back to …" links go after the standup (team board, or the global board). */
+  backHref: string;
+  backLabel: string;
   date: string;
   leadName: string | null;
   timeboxMin: number;
@@ -231,7 +235,7 @@ function LiveStandup(props: StandupRunnerProps) {
   }
 
   if (summary) {
-    return <SummaryView summary={summary} teamId={props.teamId} />;
+    return <SummaryView summary={summary} backHref={props.backHref} backLabel={props.backLabel} />;
   }
 
   const totalOver = totalSecs > timeboxMin * 60;
@@ -480,6 +484,7 @@ function MemberCard({
             <h2 className="max-w-full truncate text-[30px] leading-tight font-semibold tracking-[-0.02em] text-ink sm:text-[32px]">
               {card.name}
             </h2>
+            {card.teamLabel ? <p className="text-sm text-ink-3">{card.teamLabel}</p> : null}
             <Pill tone={STATUS_TONE[card.status]}>{STATUS_LABEL[card.status]}</Pill>
           </div>
         </div>
@@ -654,7 +659,7 @@ function MemberCard({
 function ReadOnlyStandup(props: StandupRunnerProps) {
   if (props.endedAt) {
     return props.savedSummary ? (
-      <SummaryView summary={props.savedSummary} teamId={props.teamId} />
+      <SummaryView summary={props.savedSummary} backHref={props.backHref} backLabel={props.backLabel} />
     ) : (
       <Panel>
         <EmptyState headingLevel={2} title="This standup has ended." body="No summary was saved." />
@@ -678,7 +683,7 @@ function ReadOnlyStandup(props: StandupRunnerProps) {
   );
 }
 
-function SummaryView({ summary, teamId }: { summary: string; teamId: string }) {
+function SummaryView({ summary, backHref, backLabel }: { summary: string; backHref: string; backLabel: string }) {
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
   async function copy() {
     try {
@@ -694,10 +699,10 @@ function SummaryView({ summary, teamId }: { summary: string; teamId: string }) {
       subtitle="Plain text, ready to paste into your team channel."
       actions={
         <Link
-          href={`/teams/${teamId}/board`}
+          href={backHref}
           className="text-xs font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline"
         >
-          Back to the Team Board
+          {backLabel}
         </Link>
       }
     >

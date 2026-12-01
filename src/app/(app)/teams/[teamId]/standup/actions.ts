@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/guards";
+import { getViewer } from "@/lib/data/viewer";
 import { createClient } from "@/lib/supabase/server";
 import { dbFailure, NOT_FOUND_OR_DENIED, SIGNED_OUT, type ActionResult } from "@/lib/actions/result";
 import { todayIn } from "@/lib/domain/dates";
@@ -20,6 +21,35 @@ export async function startStandup(_prev: ActionResult, formData: FormData): Pro
   const { teamId, leadId } = parsed.data;
 
   const supabase = await createClient();
+
+  if (teamId === "all") {
+    // Cross-team standup (FR-STD-01): every team the caller leads; system admins cover every team.
+    // RLS (migration 0010) refuses a session over a team the caller does not lead.
+    const viewer = await getViewer();
+    const teamsQuery = supabase.from("teams").select("id, timezone").order("name");
+    const { data: teams, error: teamsError } = viewer.isSysadmin
+      ? await teamsQuery
+      : await teamsQuery.in("id", [...viewer.ledTeamIds]);
+    if (teamsError) return dbFailure("startStandup.teams", teamsError);
+    if (!teams?.length) {
+      return { ok: false, error: "You do not lead any team, so there is no standup to start for all teams." };
+    }
+
+    const { data, error } = await supabase
+      .from("standup_sessions")
+      .insert({
+        team_id: null,
+        team_ids: teams.map((t) => t.id),
+        lead_id: null,
+        date: todayIn(teams[0].timezone),
+        created_by: user.id,
+      })
+      .select("id")
+      .single();
+    if (error) return dbFailure("startStandup.all", error);
+    redirect(`/standup/${data.id}`);
+  }
+
   const { data: team, error: teamError } = await supabase.from("teams").select("timezone").eq("id", teamId).maybeSingle();
   if (teamError) return dbFailure("startStandup.team", teamError);
   if (!team) return NOT_FOUND_OR_DENIED;
@@ -82,6 +112,8 @@ export async function endStandup(progress: StandupProgress, summary: string): Pr
   if (error) return dbFailure("endStandup", error);
   if (!data?.length) return NOT_FOUND_OR_DENIED;
 
-  revalidatePath(`/teams/${data[0].team_id}`, "layout");
+  // Single-team sessions live under their team; cross-team ones under /standup and the global board.
+  if (data[0].team_id) revalidatePath(`/teams/${data[0].team_id}`, "layout");
+  else revalidatePath("/", "layout");
   return { ok: true, message: "Standup ended." };
 }

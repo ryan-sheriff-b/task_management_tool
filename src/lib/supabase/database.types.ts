@@ -355,14 +355,14 @@ isOneToOne: false
                   ]
                 },"standup_sessions": {
                   Row: {
-                    "attendance": NonNullable<Json>,"created_by": string | null,"date": string,"ended_at": string | null,"id": string,"lead_id": string | null,"parking_lot": NonNullable<Json>,"per_person_secs": NonNullable<Json>,"started_at": string,"summary": string | null,"team_id": string
+                    "attendance": NonNullable<Json>,"created_by": string | null,"date": string,"ended_at": string | null,"id": string,"lead_id": string | null,"parking_lot": NonNullable<Json>,"per_person_secs": NonNullable<Json>,"started_at": string,"summary": string | null,"team_id": string | null,"team_ids": string[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "attendance"?: NonNullable<Json>,"created_by"?: string | null,"date": string,"ended_at"?: string | null,"id"?: string,"lead_id"?: string | null,"parking_lot"?: NonNullable<Json>,"per_person_secs"?: NonNullable<Json>,"started_at"?: string,"summary"?: string | null,"team_id": string
+                    "attendance"?: NonNullable<Json>,"created_by"?: string | null,"date": string,"ended_at"?: string | null,"id"?: string,"lead_id"?: string | null,"parking_lot"?: NonNullable<Json>,"per_person_secs"?: NonNullable<Json>,"started_at"?: string,"summary"?: string | null,"team_id"?: string | null,"team_ids"?: string[]
                   }
                   Update: {
-                    "attendance"?: NonNullable<Json>,"created_by"?: string | null,"date"?: string,"ended_at"?: string | null,"id"?: string,"lead_id"?: string | null,"parking_lot"?: NonNullable<Json>,"per_person_secs"?: NonNullable<Json>,"started_at"?: string,"summary"?: string | null,"team_id"?: string
+                    "attendance"?: NonNullable<Json>,"created_by"?: string | null,"date"?: string,"ended_at"?: string | null,"id"?: string,"lead_id"?: string | null,"parking_lot"?: NonNullable<Json>,"per_person_secs"?: NonNullable<Json>,"started_at"?: string,"summary"?: string | null,"team_id"?: string | null,"team_ids"?: string[]
                   }
                   Relationships: [
                     {

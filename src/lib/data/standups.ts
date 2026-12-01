@@ -5,7 +5,10 @@ import type { AttendanceState } from "@/lib/domain/summary";
 
 export type StandupSession = {
   id: string;
-  teamId: string;
+  /** Set for a single-team session; null for a cross-team session (see teamIds). */
+  teamId: string | null;
+  /** Teams covered by a cross-team session; empty for a single-team session. */
+  teamIds: string[];
   leadId: string | null;
   date: string;
   startedAt: string;
@@ -19,7 +22,8 @@ export type StandupSession = {
 
 type Row = {
   id: string;
-  team_id: string;
+  team_id: string | null;
+  team_ids: string[] | null;
   lead_id: string | null;
   date: string;
   started_at: string;
@@ -31,7 +35,7 @@ type Row = {
   created_by: string | null;
 };
 
-const COLUMNS = "id, team_id, lead_id, date, started_at, ended_at, attendance, per_person_secs, parking_lot, summary, created_by";
+const COLUMNS = "id, team_id, team_ids, lead_id, date, started_at, ended_at, attendance, per_person_secs, parking_lot, summary, created_by";
 
 /** Sessions saved before Late existed stored booleans: true → present, false → absent. */
 function toAttendance(value: unknown): AttendanceState {
@@ -44,6 +48,7 @@ function toSession(row: Row): StandupSession {
   return {
     id: row.id,
     teamId: row.team_id,
+    teamIds: row.team_ids ?? [],
     leadId: row.lead_id,
     date: row.date,
     startedAt: row.started_at,
@@ -95,4 +100,20 @@ export async function listFullDayLeave(userIds: string[], date: string): Promise
     throw new DataError("Could not load today's leave.");
   }
   return new Set((data ?? []).filter((r) => Number(r.portion) >= 1).map((r) => r.user_id));
+}
+
+/** Recent cross-team ("all teams") sessions the caller can see (RLS: member or lead of a covered team). */
+export async function listRecentGlobalStandups(limit = 10): Promise<StandupSession[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("standup_sessions")
+    .select(COLUMNS)
+    .is("team_id", null)
+    .order("started_at", { ascending: false })
+    .limit(limit);
+  if (error) {
+    console.error("[data] global standup list failed", { code: error.code });
+    throw new DataError("Could not load recent standups.");
+  }
+  return (data ?? []).map((r) => toSession(r as Row));
 }
