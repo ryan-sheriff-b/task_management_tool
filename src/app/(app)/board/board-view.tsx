@@ -21,6 +21,8 @@ import { blockerAgeDays, daysInStage, flagsFor } from "@/lib/domain/flags";
 import { stageName } from "@/lib/domain/stages";
 import { workWeekOf } from "@/lib/domain/working-days";
 import { BAND_TEXT, HeaderPopover, MemberBar } from "./board-parts";
+import { DeleteStandupButton } from "@/components/standup/delete-standup-button";
+import { getViewer } from "@/lib/data/viewer";
 
 // Team Board body (S2, /board): FR-UPD-04 submission tracker, FR-AVL-03 availability sorted by
 // free hours, FR-BLK-02 blocker ageing. People are organised by project (no teams). Everything is
@@ -118,12 +120,14 @@ export async function BoardView({
   emptyLabel,
 }: BoardViewProps) {
   const memberIds = members.map((m) => m.userId);
-  const [updates, availability, items, capPct] = await Promise.all([
+  const [updates, availability, items, capPct, viewer] = await Promise.all([
     listDailyUpdates(memberIds, today),
     getAvailability(memberIds, today, week),
     listOpenItemsForUsers(memberIds),
     getPlannedCap(),
+    getViewer(),
   ]);
+  const isSysadmin = viewer.isSysadmin;
   const blockers = await listOpenBlockersForItems(items.filter((i) => i.isBlocked).map((i) => i.id));
 
   const itemHref = (id: string) => {
@@ -402,7 +406,12 @@ export async function BoardView({
                       {format(parseISO(s.date), "EEE d MMM")}
                       <span className="font-normal text-ink-2"> · {s.label}</span>
                     </Link>
-                    <Tag tone={s.ended ? "muted" : "info"}>{s.ended ? "Ended · summary" : "In progress"}</Tag>
+                    <span className="flex items-center gap-1.5">
+                      <Tag tone={s.ended ? "muted" : "info"}>{s.ended ? "Ended · summary" : "In progress"}</Tag>
+                      {isSysadmin ? (
+                        <DeleteStandupButton sessionId={s.id} label={`${format(parseISO(s.date), "EEE d MMM")} · ${s.label}`} />
+                      ) : null}
+                    </span>
                   </li>
                 ))}
               </ul>

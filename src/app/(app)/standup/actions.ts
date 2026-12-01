@@ -100,3 +100,31 @@ export async function endStandup(progress: StandupProgress, summary: string): Pr
   revalidatePath("/", "layout");
   return { ok: true, message: "Standup ended." };
 }
+
+const deleteStandupSchema = z.object({ sessionId: z.uuid() });
+
+/**
+ * Deletes a standup session (system admins only; RLS policy standup_sessions_delete_sysadmin
+ * enforces it and an audit row is written by trigger). Daily updates are not touched.
+ */
+export async function deleteStandup(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  if (!(await getSessionUser())) return SIGNED_OUT;
+  const parsed = deleteStandupSchema.safeParse(formFields(formData));
+  if (!parsed.success) return { ok: false, error: "That standup was not found." };
+
+  const viewer = await getViewer();
+  if (!viewer.isSysadmin) return { ok: false, error: "Only system administrators can delete a standup." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("standup_sessions")
+    .delete()
+    .eq("id", parsed.data.sessionId)
+    .select("id");
+  if (error) return dbFailure("deleteStandup", error);
+  if (!data || data.length === 0) return NOT_FOUND_OR_DENIED;
+
+  revalidatePath("/board");
+  revalidatePath("/my-day");
+  return { ok: true, message: "Standup deleted." };
+}

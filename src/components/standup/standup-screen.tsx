@@ -5,6 +5,7 @@ import { AvailabilityDetail } from "@/components/dash/availability-detail";
 import { PageHeader } from "@/components/dash/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { StandupRunner, type StandupCard } from "@/components/standup/standup-runner";
+import { DeleteStandupButton } from "@/components/standup/delete-standup-button";
 import { getAvailability, getPlannedCap } from "@/lib/data/availability";
 import { listDailyUpdates, listOpenBlockersForItems, listOpenItemsForUsers } from "@/lib/data/items";
 import type { StandupSession } from "@/lib/data/standups";
@@ -178,9 +179,19 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
         title={title}
         subtitle={subtitle}
         actions={
-          <Link href={backHref} className={buttonVariants({ variant: "outline" })}>
-            {backLabel}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {viewer.isSysadmin ? (
+              <DeleteStandupButton
+                sessionId={session.id}
+                label={`${session.date} · ${primary ? `${primary.key} ${primary.name}` : "Everyone"}`}
+                redirectTo={backHref}
+                size="sm"
+              />
+            ) : null}
+            <Link href={backHref} className={buttonVariants({ variant: "outline" })}>
+              {backLabel}
+            </Link>
+          </div>
         }
       />
       <StandupRunner
