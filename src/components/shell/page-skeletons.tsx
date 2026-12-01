@@ -113,11 +113,12 @@ function MyDaySkeleton() {
 
 function StatTiles({ count = 4 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       {Array.from({ length: count }, (_, i) => (
-        <Surface key={i} className="gap-3">
+        <Surface key={i} className="gap-2 px-4 py-3.5">
           <Bone className="h-3 w-20" />
-          <Bone className="h-7 w-14" />
+          <Bone className="h-6 w-12" />
+          <Bone className="h-3 w-28" />
         </Surface>
       ))}
     </div>

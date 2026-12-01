@@ -36,6 +36,12 @@ export function StatTile({ label, icon, value, unit, meta, note, meter, compact 
           {unit ? <span className="text-xs font-medium tracking-normal text-ink-3">{unit}</span> : null}
         </p>
         {meter ? <Meter value={meter.value} tone={meter.tone} label={label} /> : null}
+        {note ? (
+          <p className={cn("flex min-w-0 items-center gap-1.5 text-xs font-medium text-ink", toneClass(note.tone))}>
+            <span aria-hidden="true" className="inline-block size-[7px] shrink-0 rounded-full bg-(--tone)" />
+            <span className="truncate">{note.text}</span>
+          </p>
+        ) : null}
         {meta ? <p className="truncate text-xs text-ink-3">{meta}</p> : null}
       </article>
     )

@@ -160,25 +160,29 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
         subtitle="Open blockers, oldest first. Age counts working days from the day a blocker was raised."
       />
 
-      <section aria-label="Blocker metrics" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Blocker metrics" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatTile
+          compact
           label="Open blockers"
           value={open.length}
           meta={mine > 0 ? `${mine} owned by you` : "None owned by you"}
         />
         <StatTile
+          compact
           label="Older than 1 working day"
           value={olderThan1}
           note={olderThan1 > 0 ? { tone: "critical", text: "Needs a lead's attention" } : undefined}
           meta={olderThan1 === 0 ? "All raised today" : undefined}
         />
         <StatTile
+          compact
           label="Older than 3 working days"
           value={olderThan3}
           note={olderThan3 > 0 ? { tone: "critical", text: "Escalate" } : undefined}
           meta={olderThan3 === 0 ? "None" : undefined}
         />
         <StatTile
+          compact
           label="Resolved in the last 7 days"
           value={resolvedThisWeek.length}
           meta={
