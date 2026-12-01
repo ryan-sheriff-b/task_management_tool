@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>StandupHub – End-to-end application flow</title>
+<!--
+  StandupHub end-to-end flow infographic. Self-contained (no external assets).
+  Colours are the app's design tokens from src/app/globals.css (light theme).
+  Source of truth for behaviour: AGENTS.md "Repo context" and PHASE1_PLAN.md (state as of 3 Dec 2026).
+  Regenerate the PNG: node scripts/render-infographic.mjs
+-->
+<style>
+  :root {
+    --page: #f9f9f7; --card: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --ink-3: #6f6e68;
+    --border: rgba(11,11,11,0.1); --control: rgba(11,11,11,0.035);
+    --good: #0ca30c; --warning: #eda100; --critical: #d03b3b; --info: #2a78d6;
+    --p1: #6b6b73; --p2: #7b5cd6; --p3: #cc4a86; --p4: #2a78d6; --p5: #0b8a9a; --p6: #c27a00; --p7: #158a3c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--page); color: var(--ink); font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  .sheet { width: 1440px; margin: 0 auto; padding: 56px 64px 48px; display: flex; flex-direction: column; gap: 36px; }
+  h1 { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; font-weight: 700; }
+  h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 14px; }
+  h3 { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+  p.lead { font-size: 17px; color: var(--ink-2); max-width: 980px; margin-top: 10px; }
+  .eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 12px; font-weight: 600; color: var(--ink-3); letter-spacing: 0.06em; text-transform: uppercase; }
+  .eyebrow .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--p4); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 1px 2px rgba(11,11,11,.04), 0 12px 32px -20px rgba(11,11,11,.2); }
+  .muted { color: var(--ink-3); }
+  .small { font-size: 12.5px; }
+  ul.ticks { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  ul.ticks li { position: relative; padding-left: 16px; color: var(--ink-2); font-size: 13px; }
+  ul.ticks li::before { content: ""; position: absolute; left: 0; top: 7px; width: 6px; height: 6px; border-radius: 2px; background: var(--tone, var(--ink-3)); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--tone); background: color-mix(in srgb, var(--tone) 11%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 22%, transparent); white-space: nowrap; }
+  .chip .n { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 4px; background: var(--tone); color: #fff; font-size: 10px; }
+  .route { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-2); background: var(--control); border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px; white-space: nowrap; }
+
+  /* Roles */
+  .roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .role { padding: 20px 22px; border-top: 4px solid var(--tone); }
+  .role .who { display: flex; align-items: center; gap: 12px; }
+  .avatar { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 15px; background: var(--tone); }
+
+  /* Journey */
+  .journey { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; position: relative; }
+  .step { padding: 18px 20px 20px; position: relative; display: flex; flex-direction: column; gap: 8px; }
+  .step .num { width: 30px; height: 30px; border-radius: 99px; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #fff; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 18%, transparent); }
+  .step .head { display: flex; align-items: center; gap: 12px; }
+  .step .by { font-size: 11.5px; color: var(--ink-3); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .step .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 10px; }
+  .arrow { position: absolute; right: -15px; top: 30px; width: 12px; height: 12px; border-top: 2px solid var(--ink-3); border-right: 2px solid var(--ink-3); transform: rotate(45deg); opacity: .55; z-index: 2; }
+  .row-turn { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+  .row-turn::before, .row-turn::after { content: ""; flex: 1; height: 1px; background: repeating-linear-gradient(90deg, var(--ink-3) 0 6px, transparent 6px 12px); opacity: .45; }
+
+  /* Pipeline */
+  .pipeline { padding: 22px 24px; }
+  .phases { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-top: 16px; }
+  .phase { border-radius: 12px; padding: 14px 12px; background: color-mix(in srgb, var(--tone) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent); position: relative; }
+  .phase .t { font-weight: 650; font-size: 14px; color: var(--tone); display: flex; gap: 8px; align-items: center; }
+  .phase .t .n { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: var(--tone); color: #fff; font-size: 11px; }
+  .phase .d { font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+  .phase.out { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--tone) 6%, var(--card)) 0 8px, var(--card) 8px 16px); }
+  .loadbar { margin-top: 12px; display: grid; grid-template-columns: 1fr 6fr; gap: 10px; font-size: 12px; font-weight: 600; }
+  .loadbar span { border-radius: 8px; padding: 7px 10px; text-align: center; }
+  .loadbar .no { background: var(--control); color: var(--ink-3); border: 1px dashed var(--border); }
+  .loadbar .yes { background: color-mix(in srgb, var(--info) 12%, transparent); color: var(--info); border: 1px solid color-mix(in srgb, var(--info) 30%, transparent); }
+  .status-flow { display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  .status-flow .sep { color: var(--ink-3); font-weight: 700; }
+
+  /* Two-column bottom */
+  .split { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; }
+  .panel { padding: 22px 24px; }
+  .formula { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .eq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+  .eq b { font-weight: 700; }
+  .tok { padding: 6px 10px; border-radius: 8px; background: var(--control); border: 1px solid var(--border); font-weight: 600; font-size: 13px; }
+  .op { color: var(--ink-3); font-weight: 700; }
+  .bands { display: grid; grid-template-columns: 80fr 20fr 14fr 20fr; margin-top: 16px; border-radius: 10px; overflow: hidden; font-size: 12px; font-weight: 600; }
+  .bands div { padding: 9px 10px; color: #fff; }
+  .bands small { display: block; font-weight: 500; opacity: .9; }
+  .cap { margin-top: 12px; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--warning) 10%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); font-size: 13px; color: var(--ink-2); }
+  .cap b { color: var(--ink); }
+
+  /* Under the hood */
+  .stack { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  .layer { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: start; padding: 12px 14px; border-radius: 10px; background: var(--control); border: 1px solid var(--border); }
+  .layer .k { font-weight: 700; font-size: 13px; color: var(--tone); }
+  .layer .v { font-size: 12.5px; color: var(--ink-2); }
+  .down { text-align: center; color: var(--ink-3); font-size: 12px; line-height: 1; }
+
+  /* Screens */
+  .screens { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .screen { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .screen .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .screen h3 { font-size: 14.5px; }
+  .screen p { font-size: 12.5px; color: var(--ink-2); }
+
+  footer { display: flex; justify-content: space-between; color: var(--ink-3); font-size: 12px; border-top: 1px solid var(--border); padding-top: 16px; }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <!-- Title -->
+  <header>
+    <span class="eyebrow"><span class="dot"></span>StandupHub · Phase 1 · Internal</span>
+    <h1 style="margin-top:10px">End-to-end application flow</h1>
+    <p class="lead">From invitation to the daily standup summary: who does what, how a task moves through its phases, how availability is worked out, and how every change is secured and recorded.</p>
+  </header>
+
+  <!-- Roles -->
+  <section>
+    <h2>Who uses it</h2>
+    <div class="roles">
+      <div class="card role" style="--tone: var(--critical)">
+        <div class="who"><div class="avatar">SA</div><div><h3>System admin</h3><div class="muted small">Global role</div></div></div>
+        <ul class="ticks" style="--tone: var(--critical)">
+          <li>Invites people and sets global roles</li>
+          <li>Creates projects and assigns their Leads</li>
+          <li>Sees everyone, runs the "Everyone" standup</li>
+          <li>Reads the audit log; deletes standups started by mistake</li>
+        </ul>
+      </div>
+      <div class="card role" style="--tone: var(--p2)">
+        <div class="who"><div class="avatar">L</div><div><h3>Lead</h3><div class="muted small">Project admin of a project</div></div></div>
+        <ul class="ticks" style="--tone: var(--p2)">
+          <li>Manages members and invites to the project</li>
+          <li>Creates, assigns and re-estimates tasks</li>
+          <li>Watches the Team Board, starts the project standup</li>
+          <li>Rights stop at their own project's tasks</li>
+        </ul>
+      </div>
+      <div class="card role" style="--tone: var(--p5)">
+        <div class="who"><div class="avatar">M</div><div><h3>Member</h3><div class="muted small">Works on assigned tasks</div></div></div>
+        <ul class="ticks" style="--tone: var(--p5)">
+          <li>Posts the daily update on My Day</li>
+          <li>Moves own tasks through phases; Start / Done</li>
+          <li>Logs own leave and non-project time</li>
+          <li>Raises blockers; sees teammates read-only</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Journey -->
+  <section>
+    <h2>The journey, step by step</h2>
+    <div class="journey">
+      <div class="card step" style="--tone: var(--critical)">
+        <div class="head"><div class="num">1</div><div><h3>Invite &amp; sign in</h3><div class="by">System admin · Lead</div></div></div>
+        <p class="small" style="color:var(--ink-2)">Invite by email with a role and projects. The person signs in with Google (company domain only); their profile is created and the invitation's project access is applied automatically.</p>
+        <div class="meta"><span class="route">/login</span><span class="route">/admin</span></div>
+        <span class="arrow"></span>
+      </div>
+      <div class="card step" style="--tone: var(--p2)">
+        <div class="head"><div class="num">2</div><div><h3>Set up the project</h3><div class="by">System admin · Lead</div></div></div>
+        <p class="small" style="color:var(--ink-2)">Project key and client code, default estimate, stale-after days. Add members and mark Leads. Removing a member asks "Are you sure?" and unassigns their open tasks.</p>
+        <div class="meta"><span class="route">/projects</span><span class="route">/projects/[id]?tab=members</span></div>
+        <span class="arrow"></span>
+      </div>
+      <div class="card step" style="--tone: var(--p3)">
+        <div class="head"><div class="num">3</div><div><h3>Plan tasks</h3><div class="by">Lead</div></div></div>
+        <p class="small" style="color:var(--ink-2)">Add tasks per phase on the Phase board: title, type, assignee, estimate (0.25–999 h), due date. Assigning or re-estimating is refused if it would push the person past the 80% planned limit.</p>
+        <div class="meta"><span class="route">Phase board</span><span class="chip" style="--tone:var(--warning)">80% limit</span></div>
+        <span class="arrow"></span>
+      </div>
+      <div class="card step" style="--tone: var(--p4)">
+        <div class="head"><div class="num">4</div><div><h3>Daily update</h3><div class="by">Member</div></div></div>
+        <p class="small" style="color:var(--ink-2)">On My Day: Yesterday, Today (picked from my open tasks), blockers and status (On track / At risk / Blocked / On leave). See availability today and this week; log leave and non-project time.</p>
+        <div class="meta"><span class="route">/my-day</span></div>
+      </div>
+
+      <div class="row-turn">then, through the day</div>
+
+      <div class="card step" style="--tone: var(--p5)">
+        <div class="head"><div class="num">5</div><div><h3>Work the phases</h3><div class="by">Member · Lead</div></div></div>
+        <p class="small" style="color:var(--ink-2)">Start → Done inside a phase, move to the next phase by drag and drop or ‹ ›, reopen completed tasks. Edit any field inline in the task panel; add comments.</p>
+        <div class="meta"><span class="route">?item=&lt;id&gt;</span><span class="route">My bucket</span></div>
+        <span class="arrow"></span>
+      </div>
+      <div class="card step" style="--tone: var(--critical)">
+        <div class="head"><div class="num">6</div><div><h3>Raise &amp; resolve blockers</h3><div class="by">Anyone who can see the task</div></div></div>
+        <p class="small" style="color:var(--ink-2)">A blocker marks the task Blocked and ages in working days (Friday → Monday = 1). It turns red after 1 day. All open blockers, by project, on one page.</p>
+        <div class="meta"><span class="route">/blockers</span><span class="chip" style="--tone:var(--critical)">Red after 1 day</span></div>
+        <span class="arrow"></span>
+      </div>
+      <div class="card step" style="--tone: var(--p6)">
+        <div class="head"><div class="num">7</div><div><h3>Team Board</h3><div class="by">Lead · System admin</div></div></div>
+        <p class="small" style="color:var(--ink-2)">Who has posted today, people sorted by free hours this week, open blockers with age, stale and overdue tasks. Filter by project; browse any week.</p>
+        <div class="meta"><span class="route">/board</span><span class="route">/people/[id]</span></div>
+        <span class="arrow"></span>
+      </div>
+      <div class="card step" style="--tone: var(--p7)">
+        <div class="head"><div class="num">8</div><div><h3>Standup Mode</h3><div class="by">Lead runs · team joins</div></div></div>
+        <p class="small" style="color:var(--ink-2)">One person at a time with Prev / Next, total and per-person timers ("Over time" in red), attendance, parking lot. End produces a plain-text summary to copy into chat.</p>
+        <div class="meta"><span class="route">/standup/[id]</span><span class="chip" style="--tone:var(--p7)">Summary + Copy</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pipeline -->
+  <section class="card pipeline">
+    <h2 style="margin-bottom:4px">A task's life: 7 phases, 3 statuses</h2>
+    <p class="small muted">Each task sits in one phase and has a status inside it. "Done" completes the task in its phase; it stays visible on the board and can be reopened. Tasks are never deleted.</p>
+    <div class="phases">
+      <div class="phase out" style="--tone: var(--p1)"><div class="t"><span class="n">1</span>Backlog</div><div class="d">Not yet planned</div></div>
+      <div class="phase" style="--tone: var(--p2)"><div class="t"><span class="n">2</span>Requirements</div><div class="d">Scope agreed</div></div>
+      <div class="phase" style="--tone: var(--p3)"><div class="t"><span class="n">3</span>Design</div><div class="d">Solution and UI</div></div>
+      <div class="phase" style="--tone: var(--p4)"><div class="t"><span class="n">4</span>Development</div><div class="d">Build</div></div>
+      <div class="phase" style="--tone: var(--p5)"><div class="t"><span class="n">5</span>Code review</div><div class="d">Peer review</div></div>
+      <div class="phase" style="--tone: var(--p6)"><div class="t"><span class="n">6</span>QA / Testing</div><div class="d">Verify</div></div>
+      <div class="phase" style="--tone: var(--p7)"><div class="t"><span class="n">7</span>UAT</div><div class="d">Client sign-off</div></div>
+    </div>
+    <div class="loadbar"><span class="no">Not in load</span><span class="yes">Phases 2–7: open tasks count toward planned load</span></div>
+    <div class="status-flow">
+      <span class="small muted" style="font-weight:600">Status in a phase:</span>
+      <span class="chip" style="--tone: var(--ink-3)">To do</span><span class="sep">→</span>
+      <span class="chip" style="--tone: var(--info)">In progress</span><span class="sep">→</span>
+      <span class="chip" style="--tone: var(--good)">Done</span>
+      <span class="sep" style="margin-left:6px">↺</span><span class="small muted">Reopen → In progress</span>
+      <span style="flex:1"></span>
+      <span class="small muted">Flags:</span>
+      <span class="chip" style="--tone: var(--critical)">Blocked</span>
+      <span class="chip" style="--tone: var(--critical)">Overdue</span>
+      <span class="chip" style="--tone: var(--warning)">Stale</span>
+      <span class="chip" style="--tone: var(--ink-3)">No estimate</span>
+    </div>
+  </section>
+
+  <!-- Availability + Under the hood -->
+  <section class="split">
+    <div class="card panel">
+      <h2 style="margin-bottom:4px">How availability is worked out</h2>
+      <p class="small muted">Tells a Lead how much more work a person can take. Working days are Mon–Fri minus holidays.</p>
+      <div class="formula">
+        <div class="eq"><b style="width:86px">Capacity</b><span class="op">=</span><span class="tok">9 h/day × working days</span><span class="op">−</span><span class="tok">leave (½ or full day)</span><span class="op">−</span><span class="tok">non-project time</span></div>
+        <div class="eq"><b style="width:86px">Load</b><span class="op">=</span><span class="tok">estimates of open tasks in phases 2–7</span><span class="small muted">(no estimate → project default)</span></div>
+        <div class="eq"><b style="width:86px">Utilisation</b><span class="op">=</span><span class="tok">Load ÷ Capacity</span><span class="op">·</span><b>Free</b><span class="op">=</span><span class="tok">Capacity − Load</span></div>
+      </div>
+      <div class="bands">
+        <div style="background: var(--info)">Free<small>under 80%</small></div>
+        <div style="background: var(--good)">Optimal<small>80–100%</small></div>
+        <div style="background: var(--warning); color: var(--ink)">Stretched<small>100–110%</small></div>
+        <div style="background: var(--critical)">Over<small>over 110%</small></div>
+      </div>
+      <div class="cap"><span class="chip" style="--tone:var(--warning)">80%</span><span><b>Planned limit.</b> A task can't be assigned, re-estimated or reopened if it takes the person past 80% of capacity, leaving 20% free for ad hoc work. Standard week: <b>45 h</b> (9 h × 5) for everyone.</span></div>
+      <p class="small muted" style="margin-top:12px"><b style="color:var(--ink-2)">Week view:</b> tasks due this week, plus undated and overdue tasks. <b style="color:var(--ink-2)">Today view:</b> tasks picked for Today, or tasks due today or overdue until the update is posted.</p>
+    </div>
+
+    <div class="card panel">
+      <h2 style="margin-bottom:4px">Under the hood: every change</h2>
+      <p class="small muted">Security is enforced in the database, not by hiding buttons.</p>
+      <div class="stack">
+        <div class="layer" style="--tone: var(--info)"><span class="k">Browser</span><span class="v">Google sign-in (company domain only). Never writes to the database directly.</span></div>
+        <div class="down">↓</div>
+        <div class="layer" style="--tone: var(--p2)"><span class="k">Server Action</span><span class="v">Input checked with zod, then sent with the user's own session. Expected failures return a clear message; raw database errors are never shown.</span></div>
+        <div class="down">↓</div>
+        <div class="layer" style="--tone: var(--p5)"><span class="k">Postgres RLS</span><span class="v">Row-level security on every table: people see only their projects; other projects' hours appear as masked totals (client code only).</span></div>
+        <div class="down">↓</div>
+        <div class="layer" style="--tone: var(--p7)"><span class="k">Triggers</span><span class="v">Write task history (who, when, before → after) and the audit log automatically, so no code path can skip them. History is append-only.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Screens -->
+  <section>
+    <h2>Screens at a glance</h2>
+    <div class="screens">
+      <div class="card screen"><div class="top"><h3>My Day</h3><span class="route">/my-day</span></div><p>Daily update, my availability today and this week, my bucket by phase, my blockers, leave and non-project time.</p></div>
+      <div class="card screen"><div class="top"><h3>Team Board</h3><span class="route">/board</span></div><p>Updates submitted, people by free hours, open blockers, stale and overdue, week navigator, Start standup.</p></div>
+      <div class="card screen"><div class="top"><h3>Project</h3><span class="route">/projects/[id]</span></div><p>Phase board (open and done, drag or ‹ ›, add per phase), planned hours by member, Members, Settings.</p></div>
+      <div class="card screen"><div class="top"><h3>Task panel</h3><span class="route">?item=&lt;id&gt;</span></div><p>Opens on any page: inline edits, status, blockers, comments, full history timeline.</p></div>
+      <div class="card screen"><div class="top"><h3>Standup</h3><span class="route">/standup/[id]</span></div><p>Member cards, timers, attendance, parking lot, summary with Copy.</p></div>
+      <div class="card screen"><div class="top"><h3>Blockers</h3><span class="route">/blockers</span></div><p>Every open blocker by project, with working-day age.</p></div>
+      <div class="card screen"><div class="top"><h3>Person</h3><span class="route">/people/[id]</span></div><p>A teammate's bucket, update and availability, read-only.</p></div>
+      <div class="card screen"><div class="top"><h3>Admin</h3><span class="route">/admin</span></div><p>Users and roles, invitations, audit log. System admins only.</p></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>StandupHub · Next.js 16 + Supabase (Postgres, Auth) · Mako IT Lab · Internal – do not share outside the company</span>
+    <span>Behaviour as of 3 Dec 2026 (migrations 0001–0022)</span>
+  </footer>
+</main>
+</body>
+</html>
