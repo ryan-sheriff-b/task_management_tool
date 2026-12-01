@@ -112,7 +112,12 @@ export async function overAllocationsByUser(userIds: string[]): Promise<Map<stri
   if (userIds.length === 0) return result;
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("allocation_intervals", { p_user_ids: userIds });
+  const [{ data, error }, settings] = await Promise.all([
+    supabase.rpc("allocation_intervals", { p_user_ids: userIds }),
+    supabase.from("app_settings").select("planned_allocation_cap").eq("id", true).maybeSingle(),
+  ]);
+  // Flag above the planned limit (default 80%), the same rule the database enforces.
+  const limit = Number(settings.data?.planned_allocation_cap ?? 80);
   if (error) fail("allocation totals", error.code);
 
   const byUser = new Map<string, { percent: number; fromDate: string; toDate: string | null }[]>();
@@ -122,7 +127,7 @@ export async function overAllocationsByUser(userIds: string[]): Promise<Map<stri
     byUser.set(row.user_id, list);
   }
   for (const [userId, intervals] of byUser) {
-    const over = findOverAllocations(intervals);
+    const over = findOverAllocations(intervals, limit);
     if (over.length > 0) result.set(userId, over);
   }
   return result;

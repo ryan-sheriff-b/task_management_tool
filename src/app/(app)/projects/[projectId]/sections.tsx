@@ -227,7 +227,7 @@ export function MembersSection({
 }
 
 // ---------------------------------------------------------------------------
-// Allocations (FR-TEAM-02: total over 100% on any day is flagged)
+// Allocations (FR-TEAM-02: totals above the planned limit, default 80%, are refused by the database)
 // ---------------------------------------------------------------------------
 function OverAllocationTag({ periods }: { periods: OverAllocation[] }) {
   const first = periods[0];
@@ -236,7 +236,7 @@ function OverAllocationTag({ periods }: { periods: OverAllocation[] }) {
     : `from ${formatDay(first.fromDate)}`;
   return (
     <span className="flex flex-col items-start gap-1">
-      <Tag tone="critical">Over-allocated: {first.totalPercent}%</Tag>
+      <Tag tone="critical">Above planned limit: {first.totalPercent}%</Tag>
       <span className="text-xs text-ink-3">
         {range}, across all projects
         {periods.length > 1 ? ` (+${periods.length - 1} more period${periods.length > 2 ? "s" : ""})` : ""}
@@ -264,13 +264,13 @@ export function AllocationsSection({
   return (
     <Panel
       title="Allocations"
-      subtitle="Share of each person's time on this project. Totals above 100% across all projects are flagged."
+      subtitle="Share of each person's time on this project. A person can be planned up to 80% across all projects; 20% stays free for ad hoc work. Use the Allocation tab to plan a whole week."
       padded={false}
     >
       {flagged.length > 0 ? (
         <div role="alert" className="tone-critical tint mx-6 mb-5 rounded-[10px] border border-border p-3.5 text-[13px] text-ink">
           <p className="font-medium">
-            {flagged.length === 1 ? "1 person is" : `${flagged.length} people are`} allocated above 100%:
+            {flagged.length === 1 ? "1 person is" : `${flagged.length} people are`} planned above the 80% limit (set before the limit existed):
           </p>
           <ul className="mt-1.5 flex list-disc flex-col gap-0.5 pl-5 text-ink-2">
             {flagged.map((m) => (
@@ -356,7 +356,7 @@ export function AllocationsSection({
                   )}
                   <DataTableCell>
                     <div className="flex flex-col items-start gap-2">
-                      {over ? <OverAllocationTag periods={over} /> : <Tag tone="muted">Within 100%</Tag>}
+                      {over ? <OverAllocationTag periods={over} /> : <Tag tone="muted">Within limit</Tag>}
                       {canEdit ? (
                         <ActionForm id={formId} action={updateAllocation} label={`Save allocation for ${name}`} className="flex flex-wrap gap-2">
                           {/* The inputs in this row's other cells join this form through their `form` attribute. */}

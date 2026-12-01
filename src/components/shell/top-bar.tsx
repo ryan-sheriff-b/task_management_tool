@@ -10,10 +10,12 @@ type TopBarProps = {
   name: string
   email: string
   isSysadmin: boolean
+  /** System admins and project admins see the Allocation tab. */
+  canAllocate: boolean
 }
 
 /** Sticky frosted bar: brand and company on the left; navigation, theme and account on the right. */
-export function TopBar({ name, email, isSysadmin }: TopBarProps) {
+export function TopBar({ name, email, isSysadmin, canAllocate }: TopBarProps) {
   return (
     <header className="sticky top-0 z-20 frosted border-b border-border">
       <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-6 py-3">
@@ -30,7 +32,7 @@ export function TopBar({ name, email, isSysadmin }: TopBarProps) {
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
-          <NavLinks isSysadmin={isSysadmin} />
+          <NavLinks isSysadmin={isSysadmin} canAllocate={canAllocate} />
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <UserMenu name={name} email={email} roleLabel={isSysadmin ? "System admin" : "Member"} />

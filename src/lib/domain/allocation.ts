@@ -7,7 +7,7 @@ export type AllocationInterval = {
   toDate: IsoDate | null;
 };
 
-/** A run of consecutive days on which the total allocation exceeds 100%. */
+/** A run of consecutive days on which the total allocation exceeds the limit (default 100%). */
 export type OverAllocation = {
   fromDate: IsoDate;
   /** Inclusive; null when the over-allocation has no end date. */
@@ -21,7 +21,10 @@ export const MAX_ALLOCATION_PERCENT = 100;
  * Periods where one person's allocations add up to more than 100% (FR-TEAM-02).
  * Pass the intervals of a single person, across every project.
  */
-export function findOverAllocations(intervals: readonly AllocationInterval[]): OverAllocation[] {
+export function findOverAllocations(
+  intervals: readonly AllocationInterval[],
+  limit: number = MAX_ALLOCATION_PERCENT,
+): OverAllocation[] {
   // Each interval contributes from fromDate up to (but excluding) the day after toDate.
   const boundaries = new Set<IsoDate>();
   for (const interval of intervals) {
@@ -35,7 +38,7 @@ export function findOverAllocations(intervals: readonly AllocationInterval[]): O
     const start = points[i];
     const nextStart = points[i + 1] ?? null;
     const total = sumPercentOn(intervals, start);
-    if (total <= MAX_ALLOCATION_PERCENT) continue;
+    if (total <= limit) continue;
 
     const end = nextStart === null ? null : addDaysIso(nextStart, -1);
     const previous = result.at(-1);

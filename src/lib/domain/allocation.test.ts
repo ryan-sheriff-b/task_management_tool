@@ -61,4 +61,14 @@ describe("findOverAllocations (FR-TEAM-02)", () => {
       ]),
     ).toEqual([{ fromDate: "2026-11-30", toDate: "2026-11-30", totalPercent: 110 }]);
   });
+
+  it("flags totals above a custom planned limit such as 80%", () => {
+    const intervals = [
+      { percent: 60, fromDate: "2026-12-01", toDate: null },
+      { percent: 30, fromDate: "2026-12-07", toDate: "2026-12-11" },
+    ];
+    expect(findOverAllocations(intervals)).toEqual([]);
+    expect(findOverAllocations(intervals, 80)).toEqual([{ fromDate: "2026-12-07", toDate: "2026-12-11", totalPercent: 90 }]);
+    expect(findOverAllocations([{ percent: 80, fromDate: "2026-12-01", toDate: null }], 80)).toEqual([]);
+  });
 });

@@ -57,7 +57,7 @@ isOneToOne: false
                   ]
                 },"app_settings": {
                   Row: {
-                    "allowed_email_domains": (string)[],"id": boolean
+                    "allowed_email_domains": (string)[],"id": boolean,"planned_allocation_cap": number
                   }
                   ComputedFields: never
                   Insert: {
@@ -405,7 +405,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "allocation_intervals":
+            "set_week_allocations":
+{ Args: { "p_week_start": string,"p_mode": string,"p_cells": Json }; Returns: number
+                           },
+"allocation_intervals":
 { Args: { "p_user_ids": (string)[] }; Returns: {
               "from_date": string,"percent": number,"to_date": string,"user_id": string
             }[]
