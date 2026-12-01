@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/dash/avatar";
@@ -110,7 +111,21 @@ const STATUS_TONE: Record<SummaryMember["status"], Tone> = {
 
 const SAVE_EVERY_MS = 10_000;
 
+/** How often a running standup re-reads updates, blockers and items from the server. */
+const REFRESH_EVERY_MS = 20_000;
+
 export function StandupRunner(props: StandupRunnerProps) {
+  const router = useRouter();
+  const running = !props.endedAt;
+
+  // Daily updates posted (or changed) after the standup was opened appear without a reload.
+  // router.refresh() re-renders the server data only; timers, attendance and notes keep their state.
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => router.refresh(), REFRESH_EVERY_MS);
+    return () => window.clearInterval(id);
+  }, [running, router]);
+
   if (props.endedAt || !props.canControl) {
     return <ReadOnlyStandup {...props} />;
   }
@@ -126,6 +141,22 @@ function LiveStandup(props: StandupRunnerProps) {
   const cards = useMemo(() => props.cards.filter((c) => !c.onLeave), [props.cards]);
   const skipped = useMemo(() => props.cards.filter((c) => c.onLeave), [props.cards]);
   const [index, setIndex] = useState(0);
+  const router = useRouter();
+  // Follow the person, not the position: a refresh can change the running order (someone is now
+  // on leave), so re-find the current person after new data arrives.
+  const currentId = useRef<string | null>(null);
+  useEffect(() => {
+    const at = currentId.current ? cards.findIndex((c) => c.userId === currentId.current) : -1;
+    if (at >= 0 && at !== index) setIndex(at);
+    else if (at < 0 && index > cards.length - 1) setIndex(Math.max(0, cards.length - 1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the running order changes.
+  }, [cards]);
+  useEffect(() => {
+    currentId.current = cards[index]?.userId ?? null;
+    // Moving to the next person is a good moment to pick up their latest update.
+    router.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run when the current person changes.
+  }, [index]);
   const [attendance, setAttendance] = useState<Record<string, AttendanceState>>(() =>
     Object.fromEntries(cards.map((c) => [c.userId, props.attendance[c.userId] ?? "present"])),
   );
