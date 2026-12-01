@@ -10,7 +10,8 @@ import { getPlannedCap, getPlanningInput } from "@/lib/data/availability";
 import { getItem, type WorkItem } from "@/lib/data/items";
 import { DataError } from "@/lib/data/projects";
 import { todayIn } from "@/lib/domain/dates";
-import { checkPlannedLimit, loadWeekFor, type ItemLoadState } from "@/lib/domain/planned-limit";
+import { checkPlannedLimit, loadWeekFor, loadWeekNote, remainingAfterEstimateChange, type ItemLoadState } from "@/lib/domain/planned-limit";
+import { countsInLoad } from "@/lib/domain/stages";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
 import { dbFailure, NOT_FOUND_OR_DENIED, SIGNED_OUT, type ActionResult } from "@/lib/actions/result";
@@ -180,10 +181,14 @@ export async function updateItemField(input: { itemId: string; field: string; va
       after.status = v.value;
       update = { status: v.value };
       break;
-    case "estimateH":
+    case "estimateH": {
+      // Hours left drives planned load, so it moves with the estimate (progress is kept).
+      const remaining = remainingAfterEstimateChange(current.estimateH, v.value, current.remainingH);
       after.estimateH = v.value;
-      update = { estimate_h: v.value };
+      after.remainingH = remaining;
+      update = { estimate_h: v.value, remaining_h: remaining };
       break;
+    }
     case "remainingH":
       after.remainingH = v.value;
       update = { remaining_h: v.value };
@@ -213,6 +218,14 @@ export async function updateItemField(input: { itemId: string; field: string; va
   if (!data?.length) return NOT_FOUND_OR_DENIED;
 
   refreshAll();
+  if (v.field === "estimateH" && after.remainingH !== current.remainingH && after.remainingH !== null) {
+    return { ok: true, message: `Estimate saved. Hours left is now ${after.remainingH} h.` };
+  }
+  if (v.field === "dueDate" && countsInLoad(after.stage, after.status) && assigneeId) {
+    const profile = await getProfile();
+    const note = loadWeekNote(after.dueDate, todayIn(profile.timezone));
+    return { ok: true, message: `Due date saved. Its hours count in ${note}.` };
+  }
   return { ok: true, message: FIELD_MESSAGE[v.field] };
 }
 

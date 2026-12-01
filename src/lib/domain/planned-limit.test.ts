@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AvailabilityInput, AvailabilityItem } from "./availability";
-import { checkPlannedLimit, loadWeekFor, type ItemLoadState } from "./planned-limit";
+import { checkPlannedLimit, loadWeekFor, loadWeekNote, remainingAfterEstimateChange, type ItemLoadState } from "./planned-limit";
 
 // Week of Mon 7 Dec 2026: 5 days × 8 h = 40 h capacity; 80% limit = 32 h.
 const TODAY = "2026-12-07";
@@ -130,5 +130,34 @@ describe("checkPlannedLimit", () => {
   it("counts overdue and undated items in the current week", () => {
     expect(loadWeekFor(null, TODAY)).toEqual({ from: "2026-12-07", to: "2026-12-11" });
     expect(loadWeekFor("2026-12-01", TODAY)).toEqual({ from: "2026-12-07", to: "2026-12-11" });
+  });
+});
+
+describe("remainingAfterEstimateChange", () => {
+  it("moves hours left by the same amount as the estimate", () => {
+    expect(remainingAfterEstimateChange(2, 6, 2)).toBe(6);
+    expect(remainingAfterEstimateChange(8, 10, 3)).toBe(5);
+    expect(remainingAfterEstimateChange(8, 4, 3)).toBe(0);
+  });
+  it("keeps empty hours left empty (the estimate is then used directly)", () => {
+    expect(remainingAfterEstimateChange(2, 6, null)).toBeNull();
+  });
+  it("leaves hours left alone when the estimate is cleared", () => {
+    expect(remainingAfterEstimateChange(2, null, 1.5)).toBe(1.5);
+  });
+  it("uses the new estimate when there was none and nothing is left", () => {
+    expect(remainingAfterEstimateChange(null, 5, 0)).toBe(5);
+    expect(remainingAfterEstimateChange(null, 5, 2)).toBe(2);
+  });
+});
+
+describe("loadWeekNote", () => {
+  it("says this week for no due date, overdue or due this week", () => {
+    expect(loadWeekNote(null, "2026-12-01")).toBe("this week");
+    expect(loadWeekNote("2026-11-20", "2026-12-01")).toBe("this week");
+    expect(loadWeekNote("2026-12-04", "2026-12-01")).toBe("this week");
+  });
+  it("names the later week a due date falls in", () => {
+    expect(loadWeekNote("2026-12-09", "2026-12-01")).toBe("the week of 7–11 Dec");
   });
 });

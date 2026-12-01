@@ -294,7 +294,11 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
               : []),
           ]}
         />
-        {editable ? <p className="-mt-4 text-xs text-ink-3">Hover a value and click the pencil to edit it.</p> : null}
+        {editable ? <p className="-mt-4 text-xs leading-relaxed text-ink-3">
+            Hover a value and click the pencil to edit it. Hours left counts toward the assignee&apos;s load in the week
+            the task is due (this week if it has no due date or is overdue); changing the estimate moves hours left by
+            the same amount.
+          </p> : null}
 
         <StageStrip segments={segments} />
 
