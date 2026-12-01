@@ -47,6 +47,11 @@ export const myLeaveSchema = z.object({
   portion: z.enum(["0.5", "1"]).transform(Number),
 });
 
+/** Archive or restore a project or a person (migration 0023; system admins only). */
+const archiveFlag = z.enum(["archive", "restore"], { error: "Choose archive or restore." });
+export const projectArchiveSchema = z.object({ projectId: uuid, action: archiveFlag });
+export const userArchiveSchema = z.object({ userId: uuid, action: archiveFlag });
+
 export const globalRoleSchema = z.object({
   userId: uuid,
   role: z.enum(["user", "system_admin"]),

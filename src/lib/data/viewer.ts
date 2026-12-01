@@ -39,15 +39,18 @@ export const getViewer = cache(async (): Promise<Viewer> => {
   };
 });
 
-type ItemRef = { projectId: string; assigneeId: string | null };
+type ItemRef = { projectId: string; assigneeId: string | null; /** Archived project (0023): nobody edits. */ projectArchived?: boolean };
 
 /** Mirrors private.can_manage_item: reassign, rename, full edit. */
 export function canManageItem(viewer: Viewer, item: ItemRef): boolean {
   // "Lead" = project admin (migration 0011), so this is sysadmin or admin of the item's project.
+  // Tasks of an archived project are frozen for everyone (migration 0023).
+  if (item.projectArchived) return false;
   return viewer.isSysadmin || viewer.adminProjectIds.has(item.projectId);
 }
 
 /** Mirrors private.can_edit_item: phase, status, hours, due date, comments. */
 export function canEditItem(viewer: Viewer, item: ItemRef): boolean {
+  if (item.projectArchived) return false;
   return item.assigneeId === viewer.userId || canManageItem(viewer, item);
 }

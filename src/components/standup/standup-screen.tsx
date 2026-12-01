@@ -35,7 +35,7 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
   // Memberships (RLS-visible) of the covered project, or of every project for "everyone".
   const membershipQuery = supabase
     .from("project_members")
-    .select("user_id, project_id, profiles(name), projects(key, name, timebox_min, timezone)");
+    .select("user_id, project_id, profiles(name, archived_at), projects(key, name, timebox_min, timezone, archived_at)");
   const { data: rows, error } = everyone
     ? await membershipQuery
     : await membershipQuery.eq("project_id", session.projectId!);
@@ -47,9 +47,12 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
   const projects = new Map<string, ProjectInfo>();
   const byUser = new Map<string, { name: string; keys: string[] }>();
   for (const r of rows ?? []) {
-    const pr = r.projects as { key: string; name: string; timebox_min: number; timezone: string } | null;
-    const name = (r.profiles as { name: string } | null)?.name;
+    const pr = r.projects as { key: string; name: string; timebox_min: number; timezone: string; archived_at: string | null } | null;
+    const person = r.profiles as { name: string; archived_at: string | null } | null;
+    const name = person?.name;
     if (!pr || !name) continue;
+    // The everyone standup covers active projects and people only (archive, migration 0023).
+    if (everyone && (pr.archived_at || person?.archived_at)) continue;
     projects.set(r.project_id, { id: r.project_id, key: pr.key, name: pr.name, timeboxMin: pr.timebox_min, timezone: pr.timezone });
     const entry = byUser.get(r.user_id) ?? { name, keys: [] };
     entry.keys.push(pr.key);

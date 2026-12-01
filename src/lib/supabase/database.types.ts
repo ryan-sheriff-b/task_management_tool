@@ -237,14 +237,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"email": string,"global_role": Database["public"]['Enums']["global_role"],"hours_per_day": number,"id": string,"location": string | null,"name": string,"timezone": string
+                    "archived_at": string | null,"created_at": string,"email": string,"global_role": Database["public"]['Enums']["global_role"],"hours_per_day": number,"id": string,"location": string | null,"name": string,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"email": string,"global_role"?: Database["public"]['Enums']["global_role"],"hours_per_day"?: number,"id": string,"location"?: string | null,"name": string,"timezone"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"email": string,"global_role"?: Database["public"]['Enums']["global_role"],"hours_per_day"?: number,"id": string,"location"?: string | null,"name": string,"timezone"?: string
                   }
                   Update: {
-                    "created_at"?: string,"email"?: string,"global_role"?: Database["public"]['Enums']["global_role"],"hours_per_day"?: number,"id"?: string,"location"?: string | null,"name"?: string,"timezone"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"email"?: string,"global_role"?: Database["public"]['Enums']["global_role"],"hours_per_day"?: number,"id"?: string,"location"?: string | null,"name"?: string,"timezone"?: string
                   }
                   Relationships: [
                     
@@ -277,14 +277,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "client_code": string,"created_at": string,"created_by": string | null,"default_estimate_h": number,"id": string,"item_seq": number,"key": string,"name": string,"rocketlane_project_id": string | null,"stale_days": number,"standup_time": string,"timebox_min": number,"timezone": string
+                    "archived_at": string | null,"client_code": string,"created_at": string,"created_by": string | null,"default_estimate_h": number,"id": string,"item_seq": number,"key": string,"name": string,"rocketlane_project_id": string | null,"stale_days": number,"standup_time": string,"timebox_min": number,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_code": string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key": string,"name": string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
+                    "archived_at"?: string | null,"client_code": string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key": string,"name": string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
                   }
                   Update: {
-                    "client_code"?: string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key"?: string,"name"?: string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
+                    "archived_at"?: string | null,"client_code"?: string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key"?: string,"name"?: string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
                   }
                   Relationships: [
                     {

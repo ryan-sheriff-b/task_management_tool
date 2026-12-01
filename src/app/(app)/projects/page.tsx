@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PagedDataTable } from "@/components/dash/paged-data-table";
 import { ChevronRightIcon, FolderIcon } from "lucide-react";
 import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
-import { Chip } from "@/components/dash/pill";
+import { Chip, Pill } from "@/components/dash/pill";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
@@ -27,18 +27,45 @@ export default async function ProjectsPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Projects" subtitle="Projects you can see." actions={isSysadmin ? <NewProjectDrawer /> : undefined} />
-      <ProjectList params={params} />
+      <ProjectList params={params} archived={params.view === "archived"} />
     </div>
   );
 }
 
-async function ProjectList({ params }: { params: Record<string, string> }) {
+/** Active / Archived switch (`?view=archived`); keeps no paging params so each view starts at page 1. */
+function ViewTabs({ archived }: { archived: boolean }) {
+  const tab = (active: boolean, href: string, label: string) => (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={
+        active
+          ? "rounded-[6px] bg-card px-2.5 py-1 font-medium text-ink shadow-sm"
+          : "rounded-[6px] px-2.5 py-1 font-medium text-ink-3 hover:text-ink-2"
+      }
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <nav aria-label="Project status" className="inline-flex rounded-[8px] border border-border bg-control p-0.5 text-xs">
+      {tab(!archived, "/projects", "Active")}
+      {tab(archived, "/projects?view=archived", "Archived")}
+    </nav>
+  );
+}
+
+async function ProjectList({ params, archived }: { params: Record<string, string>; archived: boolean }) {
   const supabase = await createClient();
   // RLS limits this to projects the caller is a member of (or every project for a system admin).
-  // Server-side pagination: only the requested page is read.
-  const result = await fetchPage(parsePageRequest(params.page, params.size), (from, to) =>
-    supabase.from("projects").select("id, key, name, client_code", { count: "exact" }).order("name").order("id").range(from, to),
-  );
+  // Archived projects (migration 0023) are listed separately. Server-side pagination.
+  const result = await fetchPage(parsePageRequest(params.page, params.size), (from, to) => {
+    const query = supabase.from("projects").select("id, key, name, client_code", { count: "exact" });
+    return (archived ? query.not("archived_at", "is", null) : query.is("archived_at", null))
+      .order("name")
+      .order("id")
+      .range(from, to);
+  });
 
   if ("error" in result) {
     console.error("[projects] list query failed", { code: result.error.code });
@@ -52,21 +79,31 @@ async function ProjectList({ params }: { params: Record<string, string> }) {
   const page = result.page;
   const projects = page.rows as ProjectRow[];
 
+  const title = archived ? "Archived projects" : "Active projects";
   if (projects.length === 0) {
     return (
-      <Panel title="All projects">
-        <EmptyState
-          title="No projects yet"
-          body="You are not a member of any project. Ask a project lead to add you."
-        />
+      <Panel title={title} actions={<ViewTabs archived={archived} />}>
+        {archived ? (
+          <EmptyState title="No archived projects" body="Archived projects are read-only and appear here." />
+        ) : (
+          <EmptyState
+            title="No projects yet"
+            body="You are not a member of any active project. Ask a project lead to add you."
+          />
+        )}
       </Panel>
     );
   }
 
   return (
     <Panel
-      title="All projects"
-      subtitle={`${page.total} project${page.total === 1 ? "" : "s"} you can see`}
+      title={title}
+      subtitle={
+        archived
+          ? `${page.total} archived project${page.total === 1 ? "" : "s"} · read-only, history kept`
+          : `${page.total} project${page.total === 1 ? "" : "s"} you can see`
+      }
+      actions={<ViewTabs archived={archived} />}
       padded={false}
     >
       <PagedDataTable
@@ -97,6 +134,11 @@ async function ProjectList({ params }: { params: Record<string, string> }) {
                   <FolderIcon aria-hidden="true" className="size-4 text-ink-3" />
                   {project.name}
                 </Link>
+                {archived ? (
+                  <Pill tone="neutral" className="ml-2">
+                    Archived
+                  </Pill>
+                ) : null}
               </DataTableCell>
               <DataTableCell>{project.client_code}</DataTableCell>
               <DataTableCell className="pr-6 text-right">

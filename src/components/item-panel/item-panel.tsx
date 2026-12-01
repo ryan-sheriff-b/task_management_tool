@@ -469,7 +469,8 @@ function BlockersBlock({
           );
         })}
       </ul>
-      {isOpen(item.status) ? (
+      {/* No new blockers on tasks of an archived project (migration 0023); old ones can be resolved. */}
+      {isOpen(item.status) && !item.projectArchived ? (
         <ActionForm action={raiseBlocker} label={`Raise a blocker on ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <input type="hidden" name="itemId" value={item.id} />
           <input type="hidden" name="ownerId" value="" />

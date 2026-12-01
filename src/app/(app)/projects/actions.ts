@@ -13,6 +13,7 @@ import {
   firstIssue,
   formFields,
   projectMemberKeySchema,
+  projectArchiveSchema,
   projectMemberSchema,
   projectSettingsSchema,
 } from "@/lib/validation/setup";
@@ -159,3 +160,36 @@ export async function removeProjectMember(
         : `Member removed. ${n} open task${n === 1 ? " is" : "s are"} now unassigned.`,
   };
 }
+
+/**
+ * Archive or restore a project (migration 0023; system admins only – RLS + guard trigger decide).
+ * Archived: tasks, members and settings are frozen and its open tasks stop counting toward load;
+ * history and completed work stay. Audited by trigger.
+ */
+export async function setProjectArchived(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  if (!(await getSessionUser())) return SIGNED_OUT;
+  const parsed = projectArchiveSchema.safeParse(formFields(formData));
+  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+  const { projectId, action } = parsed.data;
+
+  if ((await getProfile()).global_role !== "system_admin") {
+    return { ok: false, error: "Only system admins can archive or restore a project." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("projects")
+    .update({ archived_at: action === "archive" ? new Date().toISOString() : null })
+    .eq("id", projectId)
+    .select("id");
+  if (error) return dbFailure("setProjectArchived", error);
+  if (!data?.length) return NOT_FOUND_OR_DENIED;
+
+  // Boards, buckets and availability change everywhere.
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message: action === "archive" ? "Project archived. It is now read-only." : "Project restored.",
+  };
+}
+

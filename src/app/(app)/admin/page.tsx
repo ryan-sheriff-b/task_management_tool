@@ -21,7 +21,8 @@ import { flatParams } from "@/components/dash/pager";
 import { fetchPage } from "@/lib/data/paging";
 import { listProfileNames } from "@/lib/data/items";
 import { parsePageRequest } from "@/lib/domain/paging";
-import { setGlobalRole } from "./actions";
+import { setGlobalRole, setUserArchived } from "./actions";
+import { ConfirmActionButton } from "@/components/confirm-action-button";
 import { SubmitButton } from "@/components/submit-button";
 
 // Admin (FR-TEAM-01 users and roles, NFR-06 audit log). People are organised by project: invite
@@ -41,7 +42,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   // Each table reads only its current page (server-side pagination, 10 rows by default).
   const [usersResult, auditResult, invitations, pickers] = await Promise.all([
     fetchPage(usersReq, (from, to) =>
-      supabase.from("profiles").select("id, name, email, global_role", { count: "exact" }).order("name").order("id").range(from, to),
+      supabase.from("profiles").select("id, name, email, global_role, archived_at", { count: "exact" }).order("name").order("id").range(from, to),
     ),
     fetchPage(auditReq, (from, to) =>
       supabase
@@ -147,7 +148,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
               <DataTableRow>
                 <DataTableHead className="pl-6">Name</DataTableHead>
                 <DataTableHead>Email</DataTableHead>
-                <DataTableHead className="pr-6">Role</DataTableHead>
+                <DataTableHead>Role</DataTableHead>
+                <DataTableHead className="pr-6">Status</DataTableHead>
               </DataTableRow>
             </DataTableHeader>
             }
@@ -157,10 +159,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                     <span className="flex items-center gap-2.5 font-medium text-ink">
                       <Avatar name={user.name} size="sm" />
                       {user.name}
+                      {user.archived_at ? <Pill tone="neutral">Archived</Pill> : null}
                     </span>
                   </DataTableCell>
                   <DataTableCell>{user.email}</DataTableCell>
-                  <DataTableCell className="pr-6">
+                  <DataTableCell>
                     {user.id === profile.id ? (
                       <span className="flex items-center gap-2">
                         <Pill tone="info">System admin</Pill>
@@ -181,6 +184,38 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                           Save
                         </SubmitButton>
                       </ActionForm>
+                    )}
+                  </DataTableCell>
+                  <DataTableCell className="pr-6">
+                    {user.id === profile.id ? (
+                      <span className="text-xs text-ink-3">Active</span>
+                    ) : user.archived_at ? (
+                      <ConfirmActionButton
+                        action={setUserArchived}
+                        fields={{ userId: user.id, action: "restore" }}
+                        label="Restore"
+                        ariaLabel={`Restore ${user.name}`}
+                        title={`Restore ${user.name}?`}
+                        description="They can be assigned tasks and added to projects again. Their earlier project memberships are not restored: add them to projects from each project's Members tab."
+                        confirmLabel="Restore person"
+                        pendingLabel="Restoring…"
+                      />
+                    ) : user.global_role === "system_admin" ? (
+                      <span className="text-xs text-ink-3" title="Change the role to User before archiving.">
+                        Active · change role to archive
+                      </span>
+                    ) : (
+                      <ConfirmActionButton
+                        action={setUserArchived}
+                        fields={{ userId: user.id, action: "archive" }}
+                        label="Archive"
+                        ariaLabel={`Archive ${user.name}`}
+                        title={`Archive ${user.name}?`}
+                        description="They are removed from every active project and their open tasks there become Unassigned. Completed tasks, history and audit records are kept. They cannot be assigned tasks or added to projects until restored."
+                        confirmLabel="Archive person"
+                        pendingLabel="Archiving…"
+                        destructive
+                      />
                     )}
                   </DataTableCell>
                 </DataTableRow>

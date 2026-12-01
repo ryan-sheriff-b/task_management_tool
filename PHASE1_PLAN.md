@@ -327,3 +327,9 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - My Day: "My availability · today" panel (plan S1, D4) – Today picks, or tasks due today/overdue until the update is posted.
 - Removing a project member: "Are you sure?" dialog with their open-task count; migration `20261203000022_unassign_on_member_removal.sql` unassigns their open tasks in that project (history records the actor; done tasks keep their assignee). pgTAP: `fixed_day_member_removal.test.sql`; `profiles_admin.test.sql` no longer sets other hours.
 - Not run here (no database): `pnpm db:reset`, `supabase test db`, `pnpm seed`.
+
+**Planned limit as a hard rule; archive projects and people (3 Dec 2026).**
+- Migration `20261203000024_planned_limit_enforced.sql`: AFTER INSERT/UPDATE trigger on `work_items` refuses a change that adds hours for the assignee in the task's load week beyond `planned_allocation_cap` % of capacity (same rules as `src/lib/domain/planned-limit.ts`). The app still checks first for a detailed message. Service role / seed are not checked.
+- Migration `20261203000023_archive_projects_users.sql`: `archived_at` on projects and profiles; system admins archive/restore (audited). Archived project: tasks, members, settings frozen, no new standups or blockers (old blockers can be resolved), open tasks out of the load. Archived person: removed from active projects (open tasks unassigned via 0022), cannot be assigned or added; hidden from the directory, Team Board and Everyone standup. Restoring a person does not re-add memberships.
+- App: Archive / Restore with confirmation on the project header and in Admin → Users (Status column); archived banner and read-only project page; `/projects` Active / Archived tabs; archived projects excluded from buckets, Team Board, invite picker.
+- pgTAP: `archive_planned_limit.test.sql` (20 assertions). Not run here (no database): `pnpm db:reset`, `supabase test db`.

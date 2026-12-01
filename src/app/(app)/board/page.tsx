@@ -90,7 +90,8 @@ function fail(context: string, code: string | undefined): never {
  */
 async function listPeople(): Promise<Person[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("profiles").select("id, name").order("name");
+  // Archived people (migration 0023) are not on the board.
+  const { data, error } = await supabase.from("profiles").select("id, name").is("archived_at", null).order("name");
   if (error) fail("people", error.code);
   return (data ?? []).map((p) => ({ id: p.id, name: p.name }));
 }
@@ -113,7 +114,8 @@ async function Board({
   const [people, membershipsRes, projectsRes, invitesRes] = await Promise.all([
     listPeople(),
     supabase.from("project_members").select("user_id, project_id"),
-    supabase.from("projects").select("id, key, name, standup_time, timebox_min, timezone").order("key"),
+    // Active projects only: archived ones are read-only and cannot run standups (migration 0023).
+    supabase.from("projects").select("id, key, name, standup_time, timebox_min, timezone").is("archived_at", null).order("key"),
     supabase
       .from("invitations")
       .select("id, email, name, created_at, invitation_projects(projects(key))")

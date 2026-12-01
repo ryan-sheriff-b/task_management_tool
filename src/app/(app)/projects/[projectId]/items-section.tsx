@@ -75,7 +75,7 @@ export function PhaseBoardPanel({
         closedLabel: done && i.closedAt ? format(parseISO(dateIn(i.closedAt, timeZone)), "d MMM") : null,
         flags: flagsFor(i, project, today, timeZone),
         daysInPhase: daysInStage(i.stageSince, today, timeZone),
-        editable: canEditItem(viewer, { projectId: i.projectId, assigneeId: i.assigneeId }),
+        editable: canEditItem(viewer, { projectId: i.projectId, assigneeId: i.assigneeId, projectArchived: i.projectArchived }),
         href: `${basePath}?${q.toString()}`,
       };
     });
