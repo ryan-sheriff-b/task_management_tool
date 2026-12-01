@@ -46,4 +46,17 @@ describe("timeInStages (FR-HIST-03)", () => {
       { stage: 1, workingDays: 0, current: true, blockedDays: 0 },
     ]);
   });
+
+  it("ends at completion: an old 'Done' entry or endAt closes the last phase", () => {
+    const entries = [
+      { stage: 4, at: at("2026-11-23") }, // Mon
+      { stage: 8, at: at("2026-11-25") }, // Wed – old history: completed
+    ];
+    expect(timeInStages(entries, "2026-12-04", TZ)).toEqual([
+      { stage: 4, workingDays: 2, current: false, blockedDays: 0 },
+    ]);
+    expect(timeInStages([{ stage: 4, at: at("2026-11-23") }], "2026-12-04", TZ, [], new Set(), at("2026-11-25"))).toEqual([
+      { stage: 4, workingDays: 2, current: true, blockedDays: 0 },
+    ]);
+  });
 });

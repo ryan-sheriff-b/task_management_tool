@@ -1,7 +1,7 @@
 // Availability maths (PHASE1_PLAN.md section 5, spec §8.1, decision D4). Pure functions only.
 //
 //   capacity          = Σ_d [H·(1−leave_d)·(1−holiday_d) − NP_d]   (working days; no allocation %)
-//   load              = Σ effectiveRemaining(item) for items in stages 2–7 that are due in the
+//   load              = Σ effectiveRemaining(item) for unfinished items in phases 2–7 due in the
 //                       period; items with no due date and overdue open items count in the
 //                       current week.
 //   utilisation       = load / capacity;  free = capacity − load
@@ -11,7 +11,7 @@
 //   bands             = Free < 80 ≤ Optimal ≤ 100 < Stretched ≤ 110 < Over
 
 import { addDaysIso, type IsoDate } from "./dates";
-import { countsInLoad } from "./stages";
+import { countsInLoad, type ItemStatus } from "./stages";
 import { isWorkingDay, weekdayOf, workingDaysIn } from "./working-days";
 
 /** Leave on a day: 0 = working, 0.5 = half day, 1 = full day. */
@@ -46,7 +46,10 @@ export type AvailabilityItem = {
   id: string | null;
   projectId: string | null;
   label: string;
+  /** Phase 1–7. */
   stage: number;
+  /** Status in the phase; missing = open. Done items never count. */
+  status?: ItemStatus;
   remainingH: number | null;
   estimateH: number | null;
   defaultEstimateH: number;
@@ -147,11 +150,11 @@ function summarise(capacity: number, load: number): { utilisationPct: number; ba
 
 /** Whether an open item counts in the load of `period` (§8.1 rules). */
 export function countsInPeriod(
-  item: Pick<AvailabilityItem, "stage" | "dueDate">,
+  item: Pick<AvailabilityItem, "stage" | "status" | "dueDate">,
   period: { from: IsoDate; to: IsoDate },
   today: IsoDate,
 ): boolean {
-  if (!countsInLoad(item.stage)) return false;
+  if (!countsInLoad(item.stage, item.status)) return false;
   const dueInPeriod = item.dueDate !== null && item.dueDate >= period.from && item.dueDate <= period.to;
   const periodIncludesToday = period.from <= today && today <= period.to;
   const carriedIntoThisWeek = periodIncludesToday && (item.dueDate === null || item.dueDate < today);
@@ -239,6 +242,7 @@ export function parseAvailabilityInput(data: unknown): AvailabilityInput {
       projectId: str(i.project_id),
       label: String(i.label ?? ""),
       stage: num(i.stage),
+      status: i.status === "todo" || i.status === "in_progress" || i.status === "done" ? i.status : undefined,
       remainingH: numOrNull(i.remaining_h),
       estimateH: numOrNull(i.estimate_h),
       defaultEstimateH: num(i.default_estimate_h, 4),

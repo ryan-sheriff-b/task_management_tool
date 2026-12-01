@@ -76,7 +76,10 @@ const optionalHours = z
   .refine((value) => value === null || (Number.isFinite(value) && value >= 0 && value <= 9999), "Enter hours from 0 to 9999.");
 
 export const itemTypeSchema = z.enum(["story", "bug", "task", "support"]);
-export const stageSchema = z.coerce.number().int().min(1).max(8);
+/** Phase 1–7 (Backlog … UAT). */
+export const stageSchema = z.coerce.number().int().min(1, "Choose a phase.").max(7, "Choose a phase.");
+/** Status inside the phase. */
+export const statusSchema = z.enum(["todo", "in_progress", "done"]);
 
 export const createItemSchema = z.object({
   projectId: uuid,
@@ -87,6 +90,7 @@ export const createItemSchema = z.object({
     .transform((value) => (value === "" ? null : value))
     .pipe(uuid.nullable()),
   stage: stageSchema,
+  status: statusSchema.default("todo"),
   estimateH: optionalHours,
   dueDate: optionalIsoDate,
   externalRef: z
@@ -102,6 +106,8 @@ export const updateItemSchema = createItemSchema.omit({ projectId: true }).exten
 });
 
 export const itemStageSchema = z.object({ itemId: uuid, stage: stageSchema });
+
+export const itemStatusSchema = z.object({ itemId: uuid, status: statusSchema });
 
 export const itemHoursSchema = z.object({
   itemId: uuid,

@@ -7,10 +7,11 @@
 // Local or staging only. Self-contained, erasable TypeScript only (Node strips the types).
 //
 // What it shows (today = the day you run it, Asia/Kolkata):
-//   Project page   stage tiles incl. "piling up" in Development, stale/overdue/no-estimate/blocked
-//                  flags, Done in the last 30 days (+1 older), planned hours by member from tasks
-//   Item panel     full history: created, stage moves, reassign, effort, blockers raised/resolved,
-//                  comments, today picks; time-in-stage strip with blocked days
+//   Project page   phase pipeline with To do / In progress / Done per phase, stale/overdue/
+//                  no-estimate/blocked flags, tasks completed in the last 30 days (+1 older),
+//                  planned hours by member from tasks
+//   Item panel     full history: created, phase moves, started, completed, reassign, effort,
+//                  blockers raised/resolved, comments, today picks; time-in-phase strip
 //   My Day         sign in as rlj-dev1 (Priya Raman): work on RLJ and RTL, non-project time,
 //                  today's update posted, standup countdown
 //   Team Board     RLJ: 4 of 5 updates (Farah pending, Rahul on leave), blockers incl. one raised
@@ -89,14 +90,20 @@ const LAST_FRIDAY = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Work items. stage path 1..stage; createdAgo / inStageAgo in working days before DAY.
+// Work items (migration 0016): `stage` is the PHASE (1 Backlog … 7 UAT), `status` the progress in it.
+// Phase path 1..stage; createdAgo / inStageAgo / closedAgo in working days before DAY.
 // ---------------------------------------------------------------------------
 type ItemSpec = {
   ref: string;
   title: string;
   type: "story" | "bug" | "task" | "support";
   assignee: Who | null;
+  /** Phase 1 Backlog … 7 UAT. */
   stage: number;
+  /** To do / In progress / Done inside the phase (done = completed there). */
+  status: "todo" | "in_progress" | "done";
+  /** Done tasks: working days since completion. */
+  closedAgo?: number;
   estimateH: number | null;
   remainingH: number | null;
   /** Working days from DAY: positive = due later, negative = already overdue; null = no due date. */
@@ -109,39 +116,39 @@ type ItemSpec = {
 
 const ITEMS: ItemSpec[] = [
   // 1 Backlog
-  { ref: "bl1", title: "Bi-directional comment sync", type: "story", assignee: null, stage: 1, estimateH: 12, remainingH: null, due: null, createdAgo: 9, inStageAgo: 9 },
-  { ref: "bl2", title: "Jira Cloud rate-limit dashboard", type: "task", assignee: "dev5", stage: 1, estimateH: null, remainingH: null, due: null, createdAgo: 4, inStageAgo: 4 },
+  { ref: "bl1", title: "Bi-directional comment sync", type: "story", assignee: null, stage: 1, status: "todo", estimateH: 12, remainingH: null, due: null, createdAgo: 9, inStageAgo: 9 },
+  { ref: "bl2", title: "Jira Cloud rate-limit dashboard", type: "task", assignee: "dev5", stage: 1, status: "todo", estimateH: null, remainingH: null, due: null, createdAgo: 4, inStageAgo: 4 },
   // 2 Requirements
-  { ref: "rq1", title: "Field mapping spec: RL tasks to Jira issues", type: "story", assignee: "dev1", stage: 2, estimateH: 6, remainingH: 4, due: 2, createdAgo: 6, inStageAgo: 2 },
+  { ref: "rq1", title: "Field mapping spec: RL tasks to Jira issues", type: "story", assignee: "dev1", stage: 2, status: "in_progress", estimateH: 6, remainingH: 4, due: 2, createdAgo: 6, inStageAgo: 2 },
   // 3 Design
-  { ref: "ds1", title: "Webhook event schema", type: "task", assignee: "dev2", stage: 3, estimateH: 8, remainingH: 6, due: 3, createdAgo: 8, inStageAgo: 2 },
-  { ref: "ds2", title: "OAuth 2.0 (3LO) consent flow design", type: "story", assignee: "dev5", stage: 3, estimateH: 6, remainingH: 6, due: 1, createdAgo: 5, inStageAgo: 1 },
+  { ref: "ds1", title: "Webhook event schema", type: "task", assignee: "dev2", stage: 3, status: "in_progress", estimateH: 8, remainingH: 6, due: 3, createdAgo: 8, inStageAgo: 2 },
+  { ref: "ds2", title: "OAuth 2.0 (3LO) consent flow design", type: "story", assignee: "dev5", stage: 3, status: "todo", estimateH: 6, remainingH: 6, due: 1, createdAgo: 5, inStageAgo: 1 },
   // 4 Development (most open hours: the "piling up" tile)
-  { ref: "dv1", title: "Jira OAuth token refresh", type: "story", assignee: "dev1", stage: 4, estimateH: 16, remainingH: 10, due: -2, createdAgo: 14, inStageAgo: 6 },
-  { ref: "dv2", title: "Issue to task create sync", type: "story", assignee: "dev2", stage: 4, estimateH: 12, remainingH: 8, due: 2, createdAgo: 10, inStageAgo: 3 },
-  { ref: "dv3", title: "Status mapping engine", type: "story", assignee: "dev5", stage: 4, estimateH: 20, remainingH: 14, due: 3, createdAgo: 12, inStageAgo: 4, reassignedFrom: "dev2" },
-  { ref: "dv4", title: "Retry queue with exponential backoff", type: "task", assignee: "dev3", stage: 4, estimateH: 10, remainingH: 6, due: 4, createdAgo: 11, inStageAgo: 3 },
-  { ref: "dv5", title: "Attachment sync", type: "story", assignee: "dev4", stage: 4, estimateH: 8, remainingH: null, due: 4, createdAgo: 7, inStageAgo: 2 },
-  { ref: "dv6", title: "Custom field transformer", type: "task", assignee: "dev5", stage: 4, estimateH: null, remainingH: null, due: 5, createdAgo: 5, inStageAgo: 1 },
+  { ref: "dv1", title: "Jira OAuth token refresh", type: "story", assignee: "dev1", stage: 4, status: "in_progress", estimateH: 16, remainingH: 10, due: -2, createdAgo: 14, inStageAgo: 6 },
+  { ref: "dv2", title: "Issue to task create sync", type: "story", assignee: "dev2", stage: 4, status: "in_progress", estimateH: 12, remainingH: 8, due: 2, createdAgo: 10, inStageAgo: 3 },
+  { ref: "dv3", title: "Status mapping engine", type: "story", assignee: "dev5", stage: 4, status: "in_progress", estimateH: 20, remainingH: 14, due: 3, createdAgo: 12, inStageAgo: 4, reassignedFrom: "dev2" },
+  { ref: "dv4", title: "Retry queue with exponential backoff", type: "task", assignee: "dev3", stage: 4, status: "in_progress", estimateH: 10, remainingH: 6, due: 4, createdAgo: 11, inStageAgo: 3 },
+  { ref: "dv5", title: "Attachment sync", type: "story", assignee: "dev4", stage: 4, status: "in_progress", estimateH: 8, remainingH: null, due: 4, createdAgo: 7, inStageAgo: 2 },
+  { ref: "dv6", title: "Custom field transformer", type: "task", assignee: "dev5", stage: 4, status: "todo", estimateH: null, remainingH: null, due: 5, createdAgo: 5, inStageAgo: 1 },
   // 5 Code review
-  { ref: "cr1", title: "Webhook signature verification", type: "task", assignee: "dev1", stage: 5, estimateH: 8, remainingH: 2, due: 1, createdAgo: 12, inStageAgo: 1 },
-  { ref: "cr2", title: "Project link wizard UI", type: "story", assignee: "dev2", stage: 5, estimateH: 16, remainingH: 9, due: 2, createdAgo: 15, inStageAgo: 5 },
-  { ref: "cr3", title: "Pagination for Jira issue search", type: "bug", assignee: "dev4", stage: 5, estimateH: 12, remainingH: 8, due: 2, createdAgo: 9, inStageAgo: 2 },
-  { ref: "cr4", title: "Audit log for sync runs", type: "task", assignee: "dev5", stage: 5, estimateH: 10, remainingH: 7, due: 3, createdAgo: 10, inStageAgo: 2 },
-  { ref: "cr5", title: "Sync error classification", type: "task", assignee: "dev3", stage: 5, estimateH: 8, remainingH: 6, due: 1, createdAgo: 9, inStageAgo: 1 },
+  { ref: "cr1", title: "Webhook signature verification", type: "task", assignee: "dev1", stage: 5, status: "in_progress", estimateH: 8, remainingH: 2, due: 1, createdAgo: 12, inStageAgo: 1 },
+  { ref: "cr2", title: "Project link wizard UI", type: "story", assignee: "dev2", stage: 5, status: "in_progress", estimateH: 16, remainingH: 9, due: 2, createdAgo: 15, inStageAgo: 5 },
+  { ref: "cr3", title: "Pagination for Jira issue search", type: "bug", assignee: "dev4", stage: 5, status: "in_progress", estimateH: 12, remainingH: 8, due: 2, createdAgo: 9, inStageAgo: 2 },
+  { ref: "cr4", title: "Audit log for sync runs", type: "task", assignee: "dev5", stage: 5, status: "in_progress", estimateH: 10, remainingH: 7, due: 3, createdAgo: 10, inStageAgo: 2 },
+  { ref: "cr5", title: "Sync error classification", type: "task", assignee: "dev3", stage: 5, status: "todo", estimateH: 8, remainingH: 6, due: 1, createdAgo: 9, inStageAgo: 1 },
   // 6 QA / Testing
-  { ref: "qa1", title: "Regression pack: issue create", type: "task", assignee: "qa", stage: 6, estimateH: 12, remainingH: 8, due: 2, createdAgo: 13, inStageAgo: 4 },
-  { ref: "qa2", title: "Sync conflict resolution tests", type: "task", assignee: "qa", stage: 6, estimateH: 8, remainingH: 6, due: 3, createdAgo: 11, inStageAgo: 2 },
-  { ref: "qa3", title: "Rate-limit handling tests", type: "task", assignee: "qa", stage: 6, estimateH: 6, remainingH: 4, due: 1, createdAgo: 8, inStageAgo: 1 },
+  { ref: "qa1", title: "Regression pack: issue create", type: "task", assignee: "qa", stage: 6, status: "in_progress", estimateH: 12, remainingH: 8, due: 2, createdAgo: 13, inStageAgo: 4 },
+  { ref: "qa2", title: "Sync conflict resolution tests", type: "task", assignee: "qa", stage: 6, status: "in_progress", estimateH: 8, remainingH: 6, due: 3, createdAgo: 11, inStageAgo: 2 },
+  { ref: "qa3", title: "Rate-limit handling tests", type: "task", assignee: "qa", stage: 6, status: "in_progress", estimateH: 6, remainingH: 4, due: 1, createdAgo: 8, inStageAgo: 1 },
   // 7 UAT
-  { ref: "ua1", title: "Pilot with client Jira sandbox", type: "support", assignee: "dev1", stage: 7, estimateH: 10, remainingH: 6, due: 3, createdAgo: 18, inStageAgo: 2 },
-  { ref: "ua2", title: "Admin settings page", type: "story", assignee: "dev4", stage: 7, estimateH: 6, remainingH: 2, due: 2, createdAgo: 14, inStageAgo: 1 },
-  // 8 Done (four within 30 days, one older)
-  { ref: "dn1", title: "Jira site connection", type: "story", assignee: "dev1", stage: 8, estimateH: 8, remainingH: 0, due: null, createdAgo: 20, inStageAgo: 3 },
-  { ref: "dn2", title: "Rocketlane API client", type: "story", assignee: "dev2", stage: 8, estimateH: 12, remainingH: 0, due: null, createdAgo: 22, inStageAgo: 7 },
-  { ref: "dn3", title: "Sync scheduler (cron)", type: "task", assignee: "dev5", stage: 8, estimateH: 6, remainingH: 0, due: null, createdAgo: 24, inStageAgo: 12 },
-  { ref: "dn4", title: "Error notification emails", type: "task", assignee: "dev4", stage: 8, estimateH: 4, remainingH: 0, due: null, createdAgo: 26, inStageAgo: 18 },
-  { ref: "dn5", title: "Proof of concept: Jira REST v3", type: "task", assignee: "dev2", stage: 8, estimateH: 6, remainingH: 0, due: null, createdAgo: 40, inStageAgo: 32 },
+  { ref: "ua1", title: "Pilot with client Jira sandbox", type: "support", assignee: "dev1", stage: 7, status: "in_progress", estimateH: 10, remainingH: 6, due: 3, createdAgo: 18, inStageAgo: 2 },
+  { ref: "ua2", title: "Admin settings page", type: "story", assignee: "dev4", stage: 7, status: "todo", estimateH: 6, remainingH: 2, due: 2, createdAgo: 14, inStageAgo: 1 },
+  // Completed (status done) in the phase they finished in: four within 30 days, one older
+  { ref: "dn1", title: "Jira site connection", type: "story", assignee: "dev1", stage: 7, status: "done", closedAgo: 3, estimateH: 8, remainingH: 0, due: null, createdAgo: 20, inStageAgo: 5 },
+  { ref: "dn2", title: "Rocketlane API client", type: "story", assignee: "dev2", stage: 7, status: "done", closedAgo: 7, estimateH: 12, remainingH: 0, due: null, createdAgo: 22, inStageAgo: 9 },
+  { ref: "dn3", title: "Sync scheduler (cron)", type: "task", assignee: "dev5", stage: 4, status: "done", closedAgo: 12, estimateH: 6, remainingH: 0, due: null, createdAgo: 24, inStageAgo: 14 },
+  { ref: "dn4", title: "Error notification emails", type: "task", assignee: "dev4", stage: 6, status: "done", closedAgo: 18, estimateH: 4, remainingH: 0, due: null, createdAgo: 26, inStageAgo: 20 },
+  { ref: "dn5", title: "Proof of concept: Jira REST v3", type: "task", assignee: "dev2", stage: 4, status: "done", closedAgo: 32, estimateH: 6, remainingH: 0, due: null, createdAgo: 40, inStageAgo: 34 },
 ];
 
 function requireEnv(name: string): string {
@@ -326,6 +333,7 @@ async function main(): Promise<void> {
     return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
   };
 
+  const closedAt = (spec: ItemSpec, i: number) => at(workdays(DAY, spec.closedAgo ?? 0), timeOf(i, 3));
   const itemRows = ITEMS.map((spec, i) => {
     const entries = stageEntries(spec);
     const current = entries[entries.length - 1];
@@ -335,13 +343,16 @@ async function main(): Promise<void> {
       type: spec.type,
       assignee_id: spec.assignee ? uid(spec.assignee) : null,
       stage: spec.stage,
+      status: spec.status,
       estimate_h: spec.estimateH,
-      remaining_h: spec.remainingH,
+      remaining_h: spec.status === "done" ? 0 : spec.remainingH,
       due_date: spec.due === null ? null : workdays(DAY, -spec.due),
       external_ref: `RLJ-SEED-${spec.ref}`,
       created_at: at(entries[0].date, timeOf(i)),
       stage_since: at(current.date, timeOf(i, 1)),
-      closed_at: spec.stage === 8 ? at(current.date, timeOf(i, 1)) : null,
+      status_since:
+        spec.status === "done" ? closedAt(spec, i) : at(current.date, spec.status === "in_progress" ? "11:15" : timeOf(i, 1)),
+      closed_at: spec.status === "done" ? closedAt(spec, i) : null,
     };
   });
   const inserted = check(
@@ -464,7 +475,7 @@ async function main(): Promise<void> {
       const actor = to === 2 ? uid("lead") : (assignee ?? uid("lead"));
       events.push({
         work_item_id: item,
-        event_type: to === 8 ? "closed" : "stage_changed",
+        event_type: "stage_changed",
         actor_id: actor,
         at: at(entries[k].date, k === entries.length - 1 ? timeOf(i, 1) : timeOf(i, k + 2)),
         before: { stage: from },
@@ -481,7 +492,30 @@ async function main(): Promise<void> {
         after: { assignee_id: assignee },
       });
     }
-    if (spec.stage >= 4 && spec.stage <= 7 && spec.remainingH !== null) {
+    // Work started: To do → In progress when the task reached its first real phase.
+    if (spec.status !== "todo" && entries.length > 1) {
+      const first = entries[1];
+      events.push({
+        work_item_id: item,
+        event_type: "status_changed",
+        actor_id: assignee ?? uid("lead"),
+        at: at(first.date, "11:15"),
+        before: { status: "todo", stage: first.stage },
+        after: { status: "in_progress", stage: first.stage },
+      });
+    }
+    // Completed in its phase.
+    if (spec.status === "done") {
+      events.push({
+        work_item_id: item,
+        event_type: "closed",
+        actor_id: assignee ?? uid("lead"),
+        at: closedAt(spec, i),
+        before: { status: "in_progress", stage: spec.stage },
+        after: { status: "done", stage: spec.stage },
+      });
+    }
+    if (spec.status !== "done" && spec.stage >= 4 && spec.stage <= 7 && spec.remainingH !== null) {
       events.push({
         work_item_id: item,
         event_type: "remaining_changed",

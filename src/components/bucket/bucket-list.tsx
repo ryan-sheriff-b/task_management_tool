@@ -6,11 +6,14 @@ import { EmptyState } from "@/components/dash/empty-state";
 import type { WorkItem } from "@/lib/data/items";
 import type { IsoDate } from "@/lib/domain/dates";
 import { daysInStage, FLAG_LABEL, flagsFor, type ItemFlag } from "@/lib/domain/flags";
-import { STAGES } from "@/lib/domain/stages";
+import { STAGES, isOpen } from "@/lib/domain/stages";
+import { StatusBadge } from "@/components/dash/stage-badge";
+import { ItemStatusButtons } from "@/components/item-status-buttons";
 
-// A person's bucket grouped by SDLC stage (FR-BKT-01..05): stages that count toward load first
-// (2 → 7), Backlog last and marked "not counted in load". Rows are links to the item panel
-// (`?item=<id>`), where the assignee, lead or PM changes stage and hours (FR-ITEM-02).
+// A person's bucket grouped by phase (FR-BKT-01..05): phases that count toward load first
+// (2 → 7), Backlog last and marked "not counted in load". Each task shows its status (To do /
+// In progress); completed tasks leave the bucket. Rows link to the item panel (`?item=<id>`);
+// people who may edit the task also get one-click Start / Done / Back to To do (FR-ITEM-02).
 
 const FLAG_TONE: Record<ItemFlag, Tone> = {
   blocked: "critical",
@@ -36,13 +39,14 @@ export function formatDue(date: string | null): string {
   return date ? format(parseISO(date), "EEE d MMM") : "No due date";
 }
 
-/** Load stages in order, then Backlog. Done items are not part of a bucket. */
+/** Load phases in order, then Backlog. Completed tasks are not part of a bucket. */
 const BUCKET_ORDER = [...STAGES.filter((s) => s.countsInLoad), ...STAGES.filter((s) => s.id === 1)];
 
 export function BucketList({
   items,
   today,
   timeZone,
+  canEdit,
   itemHref,
   showAssignee = false,
   emptyText = "Nothing here yet.",
@@ -50,21 +54,19 @@ export function BucketList({
   items: WorkItem[];
   today: IsoDate;
   timeZone: string;
-  /**
-   * Who may edit each item. Kept for callers; editing now happens in the item panel, which
-   * shows its own controls for the same rule (RLS enforces it either way).
-   */
+  /** Who may change each task's status here (mirrors RLS for UX; RLS enforces it either way). */
   canEdit?: (item: WorkItem) => boolean;
   /** Link that opens the item panel, e.g. `?item=<id>` on the current page. */
   itemHref: (item: WorkItem) => string;
   showAssignee?: boolean;
   emptyText?: string;
 }) {
-  if (items.length === 0) {
+  const openItems = items.filter((i) => isOpen(i.status));
+  if (openItems.length === 0) {
     return <EmptyState title={emptyText} />;
   }
 
-  const groups = BUCKET_ORDER.map((stage) => ({ stage, items: items.filter((i) => i.stage === stage.id) })).filter(
+  const groups = BUCKET_ORDER.map((stage) => ({ stage, items: openItems.filter((i) => i.stage === stage.id) })).filter(
     (g) => g.items.length > 0,
   );
 
@@ -88,6 +90,7 @@ export function BucketList({
                   href={itemHref(item)}
                   showAssignee={showAssignee}
                   dashed={backlog}
+                  editable={canEdit ? canEdit(item) : false}
                 />
               ))}
             </ul>
@@ -105,6 +108,7 @@ function BucketRow({
   href,
   showAssignee,
   dashed,
+  editable,
 }: {
   item: WorkItem;
   today: IsoDate;
@@ -112,13 +116,14 @@ function BucketRow({
   href: string;
   showAssignee: boolean;
   dashed: boolean;
+  editable: boolean;
 }) {
   const flags = flagsFor(item, { staleDays: item.staleDays }, today, timeZone);
   const days = daysInStage(item.stageSince, today, timeZone);
   const meta = dashed
     ? [item.estimateH !== null ? `est. ${item.estimateH} h` : "no estimate"]
     : [
-        `${days} d in stage`,
+        `${days} d in phase`,
         item.remainingH !== null
           ? `${item.remainingH} h left`
           : item.estimateH !== null
@@ -128,19 +133,21 @@ function BucketRow({
       ].filter(Boolean);
 
   return (
-    <li>
+    <li
+      className={cn(
+        "flex flex-col gap-2 rounded-[10px] border border-border bg-card px-4 py-3 transition-colors hover:border-border-hover hover:bg-row-hover sm:flex-row sm:items-center sm:justify-between sm:gap-4",
+        dashed && "border-dashed",
+      )}
+    >
       <Link
         href={href}
         scroll={false}
-        className={cn(
-          "flex flex-col gap-1.5 rounded-[10px] border border-border bg-card px-4 py-3 transition-colors hover:border-border-hover hover:bg-row-hover sm:flex-row sm:items-center sm:justify-between sm:gap-4",
-          dashed && "border-dashed",
-          "focus-visible:ring-3 focus-visible:ring-focus/40 focus-visible:outline-none",
-        )}
+        className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-md focus-visible:ring-3 focus-visible:ring-focus/40 focus-visible:outline-none sm:flex-row sm:items-center sm:justify-between sm:gap-4"
       >
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
           <span className={cn("font-mono text-[13px] font-semibold", dashed ? "text-ink" : "text-focus")}>{item.key}</span>
           <span className="min-w-0 break-words text-sm leading-snug text-ink">{item.title}</span>
+          <StatusBadge status={item.status} />
           <FlagBadges flags={flags} />
         </span>
         <span className="num shrink-0 text-xs text-ink-3">
@@ -148,6 +155,7 @@ function BucketRow({
           {meta.join(" · ")}
         </span>
       </Link>
+      {editable ? <ItemStatusButtons itemId={item.id} itemKey={item.key} status={item.status} className="shrink-0" /> : null}
     </li>
   );
 }

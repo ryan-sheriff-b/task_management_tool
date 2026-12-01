@@ -75,7 +75,12 @@ type SeedItem = {
   projectKey: string;
   title: string;
   assignee: string | null;
+  /** Phase 1 Backlog … 7 UAT (migration 0016; the old stage 8 "Done" is retired). */
   stage: number;
+  /** Status inside the phase; done = completed in that phase. */
+  status: "todo" | "in_progress" | "done";
+  /** For done items: calendar days since completion (keeps "Done · last 30 days" populated). */
+  closedAgoDays?: number;
   estimateH: number | null;
   remainingH: number | null;
   /** Days from Monday of this week; null = no due date. */
@@ -93,24 +98,32 @@ const ITEM_TITLES = [
 
 function buildItems(): SeedItem[] {
   const items: SeedItem[] = [
-    { ref: 1, projectKey: "PAY", title: "Checkout API", assignee: "dev1", stage: 4, estimateH: 16, remainingH: 14, dueOffset: 3 },
-    { ref: 2, projectKey: "PAY", title: "Checkout UI", assignee: "dev1", stage: 5, estimateH: 8, remainingH: 8, dueOffset: 4 },
-    { ref: 3, projectKey: "RTL", title: "Product grid", assignee: "dev1", stage: 6, estimateH: 10, remainingH: 8, dueOffset: 2 },
+    { ref: 1, projectKey: "PAY", title: "Checkout API", assignee: "dev1", stage: 4, status: "in_progress", estimateH: 16, remainingH: 14, dueOffset: 3 },
+    { ref: 2, projectKey: "PAY", title: "Checkout UI", assignee: "dev1", stage: 5, status: "in_progress", estimateH: 8, remainingH: 8, dueOffset: 4 },
+    { ref: 3, projectKey: "RTL", title: "Product grid", assignee: "dev1", stage: 6, status: "in_progress", estimateH: 10, remainingH: 8, dueOffset: 2 },
     // Stale: 5 working days in Development (project stale_days = 3).
-    { ref: 4, projectKey: "PAY", title: "Ledger reconciliation", assignee: "dev2", stage: 4, estimateH: 12, remainingH: 6, dueOffset: 4, stageAgeDays: 5 },
+    { ref: 4, projectKey: "PAY", title: "Ledger reconciliation", assignee: "dev2", stage: 4, status: "in_progress", estimateH: 12, remainingH: 6, dueOffset: 4, stageAgeDays: 5 },
     // Blocked since last Friday (see BLOCKER below).
-    { ref: 5, projectKey: "RTL", title: "Shipping rates API", assignee: "dev3", stage: 4, estimateH: 6, remainingH: 6, dueOffset: 1 },
+    { ref: 5, projectKey: "RTL", title: "Shipping rates API", assignee: "dev3", stage: 4, status: "in_progress", estimateH: 6, remainingH: 6, dueOffset: 1 },
     // Overdue and without an estimate.
-    { ref: 6, projectKey: "PAY", title: "PCI checklist", assignee: "dev4", stage: 3, estimateH: null, remainingH: null, dueOffset: -3 },
+    { ref: 6, projectKey: "PAY", title: "PCI checklist", assignee: "dev4", stage: 3, status: "todo", estimateH: null, remainingH: null, dueOffset: -3 },
   ];
   const devs = ["dev2", "dev3", "dev4", "dev5", "dev6"];
   for (let n = 0; n < 34; n += 1) {
+    // Spread across phases; every 8th is completed (in UAT), Backlog is To do, a third of the rest
+    // are not started yet.
+    const raw = (n % 8) + 1;
+    const done = raw === 8;
+    const stage = done ? 7 : raw;
+    const status: SeedItem["status"] = done ? "done" : stage === 1 || n % 3 === 0 ? "todo" : "in_progress";
     items.push({
       ref: 7 + n,
       projectKey: n % 3 === 0 ? "RTL" : "PAY",
       title: `${ITEM_TITLES[n % ITEM_TITLES.length]}${n >= ITEM_TITLES.length ? " (phase 2)" : ""}`,
       assignee: n % 7 === 6 ? null : devs[n % devs.length],
-      stage: (n % 8) + 1,
+      stage,
+      status,
+      closedAgoDays: done ? (n % 20) + 1 : undefined,
       estimateH: n % 5 === 4 ? null : 2 + (n % 4) * 2,
       remainingH: n % 5 === 4 ? null : 1 + (n % 3),
       dueOffset: n % 4 === 3 ? null : (n % 10) - 2,
@@ -323,11 +336,18 @@ async function main(): Promise<void> {
         type: "task" as const,
         assignee_id: item.assignee ? idOf(item.assignee) : null,
         stage: item.stage,
+        status: item.status,
         estimate_h: item.estimateH,
-        remaining_h: item.stage === 8 ? 0 : item.remainingH,
+        remaining_h: item.status === "done" ? 0 : item.remainingH,
+        closed_at:
+          item.status === "done" ? new Date(now - (item.closedAgoDays ?? 1) * 86_400_000).toISOString() : null,
         due_date: item.dueOffset === null ? null : isoPlusDays(monday, item.dueOffset),
         external_ref: `SEED-${item.ref}`,
         stage_since: new Date(now - ageDays * 86_400_000).toISOString(),
+        status_since:
+          item.status === "done"
+            ? new Date(now - (item.closedAgoDays ?? 1) * 86_400_000).toISOString()
+            : new Date(now - ageDays * 86_400_000).toISOString(),
       };
     });
   if (toInsert.length > 0) {

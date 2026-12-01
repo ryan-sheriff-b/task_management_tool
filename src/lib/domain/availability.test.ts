@@ -96,7 +96,7 @@ const example82: AvailabilityInput = {
     item({ projectId: "rtl", label: "RTL", remainingH: 8 }),
     // Not counted: Backlog, Done, due next week.
     item({ stage: 1, remainingH: 50 }),
-    item({ stage: 8, remainingH: 50 }),
+    item({ stage: 4, status: "done", remainingH: 50 }),
     item({ remainingH: 50, dueDate: "2026-12-09" }),
   ],
   hasUpdateToday: false,

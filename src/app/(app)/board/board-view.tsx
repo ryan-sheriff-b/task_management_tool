@@ -43,7 +43,7 @@ export type BoardSession = {
   ended: boolean;
 };
 
-/** Short stage names for the compact "Dev 2 · Review 1" summary. */
+/** Short phase names for the compact "Dev 2 · Review 1" summary (open tasks only). */
 const SHORT_STAGE: Record<number, string> = { 1: "Backlog", 2: "Req", 3: "Design", 4: "Dev", 5: "Review", 6: "QA", 7: "UAT" };
 
 // ---------------------------------------------------------------------------
@@ -245,7 +245,7 @@ export async function BoardView({
             )
           }
         />
-        <StatTile label="Stale items" value={staleItems.length} meta={`Same stage > ${staleLimit} working days`} />
+        <StatTile label="Stale items" value={staleItems.length} meta={`Same phase > ${staleLimit} working days`} />
         <StatTile
           label="Overdue items"
           value={overdueItems.length}
@@ -278,7 +278,7 @@ export async function BoardView({
                     <DataTableHead className="pl-6">Member</DataTableHead>
                     <DataTableHead>Update</DataTableHead>
                     <DataTableHead>Availability (h)</DataTableHead>
-                    <DataTableHead>Items by stage</DataTableHead>
+                    <DataTableHead>Open tasks by phase</DataTableHead>
                     <DataTableHead className="pr-6">Flags</DataTableHead>
                   </DataTableRow>
                 </DataTableHeader>
@@ -492,7 +492,7 @@ export async function BoardView({
                       {isOverdue ? (
                         <span className="shrink-0 text-xs font-medium text-critical">due {formatDue(item.dueDate)}</span>
                       ) : (
-                        <span className="shrink-0 text-xs font-medium text-warning">{days} d in stage</span>
+                        <span className="shrink-0 text-xs font-medium text-warning">{days} d in phase</span>
                       )}
                     </li>
                   );

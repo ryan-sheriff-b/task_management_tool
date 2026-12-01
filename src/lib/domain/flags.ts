@@ -1,9 +1,10 @@
-// Item flags (FR-BKT-03, FR-SDLC-04): overdue, stale, no estimate, blocked.
+// Item flags (FR-BKT-03, FR-SDLC-04): overdue, stale, no estimate, blocked. Only for open tasks
+// (status To do / In progress); a completed task has no flags.
 
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import type { IsoDate } from "./dates";
-import { DONE_STAGE } from "./stages";
+import { isOpen, type ItemStatus } from "./stages";
 import { workingDaysBetween } from "./working-days";
 
 export type ItemFlag = "overdue" | "stale" | "no_estimate" | "blocked";
@@ -16,7 +17,10 @@ export const FLAG_LABEL: Record<ItemFlag, string> = {
 };
 
 export type FlaggableItem = {
+  /** Phase 1–7. */
   stage: number;
+  /** Missing = treated as open (older callers). */
+  status?: ItemStatus;
   /** ISO timestamp (timestamptz). */
   stageSince: string;
   dueDate: IsoDate | null;
@@ -30,7 +34,7 @@ export function dateIn(timestamp: string, timeZone: string): IsoDate {
   return format(new TZDate(new Date(timestamp), timeZone), "yyyy-MM-dd");
 }
 
-/** Working days the item has been in its current stage (FR-SDLC-04). */
+/** Working days the item has been in its current phase (FR-SDLC-04). */
 export function daysInStage(
   stageSince: string,
   today: IsoDate,
@@ -47,11 +51,11 @@ export function flagsFor(
   timeZone: string,
   holidays: ReadonlySet<IsoDate> = new Set(),
 ): ItemFlag[] {
-  if (item.stage === DONE_STAGE) return [];
+  if (item.status !== undefined && !isOpen(item.status)) return [];
   const flags: ItemFlag[] = [];
   if (item.isBlocked) flags.push("blocked");
   if (item.dueDate !== null && item.dueDate < today) flags.push("overdue");
-  // Backlog items wait by design; staleness applies once work has started.
+  // Backlog items wait by design; staleness = too long in a planned phase while not done.
   if (item.stage > 1 && daysInStage(item.stageSince, today, timeZone, holidays) > project.staleDays) {
     flags.push("stale");
   }

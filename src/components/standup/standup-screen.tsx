@@ -3,7 +3,6 @@ import Link from "next/link";
 import { forbidden } from "next/navigation";
 import { AvailabilityDetail } from "@/components/dash/availability-detail";
 import { PageHeader } from "@/components/dash/page-header";
-import type { StageNumber } from "@/components/dash/stage-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { StandupRunner, type StandupCard } from "@/components/standup/standup-runner";
 import { getAvailability, getPlannedCap } from "@/lib/data/availability";
@@ -12,7 +11,7 @@ import type { StandupSession } from "@/lib/data/standups";
 import { listFullDayLeave } from "@/lib/data/standups";
 import { DataError } from "@/lib/data/projects";
 import { createClient } from "@/lib/supabase/server";
-import { getViewer } from "@/lib/data/viewer";
+import { canEditItem, getViewer } from "@/lib/data/viewer";
 import { BAND_LABEL, effectiveRemaining, roundHours, roundPct } from "@/lib/domain/availability";
 import { todayIn } from "@/lib/domain/dates";
 import { blockerAgeDays, daysInStage } from "@/lib/domain/flags";
@@ -118,7 +117,7 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
       onLeave: update?.status === "on_leave" || onLeaveToday.has(m.userId),
       yesterday: update?.yesterday ?? "",
       blockersText: update?.blockersText ?? "",
-      todayItems: visiblePicks.map((i) => ({ id: i.id, key: i.key, title: i.title, stage: i.stage as StageNumber })),
+      todayItems: visiblePicks.map((i) => ({ id: i.id, key: i.key, title: i.title, stage: i.stage, status: i.status })),
       hiddenTodayCount: picks.length - visiblePicks.length,
       openItems: items
         .filter((i) => i.assigneeId === m.userId)
@@ -126,7 +125,9 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
           id: i.id,
           key: i.key,
           title: i.title,
-          stage: i.stage as StageNumber,
+          stage: i.stage,
+          status: i.status,
+          canEdit: canEditItem(viewer, i),
           hoursLeft: roundHours(
             effectiveRemaining({ remainingH: i.remainingH, estimateH: i.estimateH, defaultEstimateH: i.defaultEstimateH })
               .hours,

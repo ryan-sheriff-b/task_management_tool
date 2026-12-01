@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { DataError } from "@/lib/data/projects";
+import type { ItemStatus } from "@/lib/domain/stages";
 
 // Server-only reads for work items, history, blockers and daily updates. RLS decides visibility:
 // the caller sees items of projects they are a member of (system admins see all).
@@ -17,8 +18,12 @@ export type WorkItem = {
   type: "story" | "bug" | "task" | "support";
   assigneeId: string | null;
   assigneeName: string | null;
+  /** Phase 1–7 (Backlog … UAT). */
   stage: number;
   stageSince: string;
+  /** Status inside the phase; "done" = completed. */
+  status: ItemStatus;
+  statusSince: string;
   estimateH: number | null;
   remainingH: number | null;
   dueDate: string | null;
@@ -74,7 +79,7 @@ function fail(context: string, code: string | undefined): never {
 }
 
 const ITEM_COLUMNS =
-  "id, key, project_id, title, type, assignee_id, stage, stage_since, estimate_h, remaining_h, due_date, " +
+  "id, key, project_id, title, type, assignee_id, stage, stage_since, status, status_since, estimate_h, remaining_h, due_date, " +
   "external_ref, is_blocked, closed_at, created_at, updated_at, " +
   "projects(key, name, default_estimate_h, stale_days), assignee:profiles!work_items_assignee_id_fkey(name)";
 
@@ -87,6 +92,8 @@ type ItemRowRaw = {
   assignee_id: string | null;
   stage: number;
   stage_since: string;
+  status: ItemStatus;
+  status_since: string;
   estimate_h: number | null;
   remaining_h: number | null;
   due_date: string | null;
@@ -114,6 +121,8 @@ function toItem(row: ItemRowRaw): WorkItem {
     assigneeName: row.assignee?.name ?? null,
     stage: row.stage,
     stageSince: row.stage_since,
+    status: row.status ?? "todo",
+    statusSince: row.status_since ?? row.stage_since,
     estimateH: row.estimate_h === null ? null : Number(row.estimate_h),
     remainingH: row.remaining_h === null ? null : Number(row.remaining_h),
     dueDate: row.due_date,
@@ -125,16 +134,16 @@ function toItem(row: ItemRowRaw): WorkItem {
   };
 }
 
-/** All items of a project (open first, then the 100 most recently closed). */
+/** All items of a project (open first, then the 100 most recently completed). */
 export async function listProjectItems(projectId: string): Promise<WorkItem[]> {
   const supabase = await createClient();
   const [open, closed] = await Promise.all([
-    supabase.from("work_items").select(ITEM_COLUMNS).eq("project_id", projectId).lt("stage", 8).order("stage").order("key"),
+    supabase.from("work_items").select(ITEM_COLUMNS).eq("project_id", projectId).neq("status", "done").order("stage").order("key"),
     supabase
       .from("work_items")
       .select(ITEM_COLUMNS)
       .eq("project_id", projectId)
-      .eq("stage", 8)
+      .eq("status", "done")
       .order("closed_at", { ascending: false })
       .limit(100),
   ]);
@@ -150,7 +159,7 @@ export async function listOpenItemsFor(userId: string): Promise<WorkItem[]> {
     .from("work_items")
     .select(ITEM_COLUMNS)
     .eq("assignee_id", userId)
-    .lt("stage", 8)
+    .neq("status", "done")
     .order("stage")
     .order("due_date", { ascending: true, nullsFirst: false });
   if (error) fail("bucket", error.code);
@@ -165,7 +174,7 @@ export async function listOpenItemsForUsers(userIds: string[]): Promise<WorkItem
     .from("work_items")
     .select(ITEM_COLUMNS)
     .in("assignee_id", userIds)
-    .lt("stage", 8)
+    .neq("status", "done")
     .order("stage");
   if (error) fail("team items", error.code);
   return (data ?? []).map((r) => toItem(r as unknown as ItemRowRaw));
@@ -350,10 +359,18 @@ export async function listProfileNames(ids: string[]): Promise<Map<string, strin
   return new Map((data ?? []).map((row) => [row.id, row.name]));
 }
 
-export type StageMove = { itemId: string; itemKey: string; eventType: "stage_changed" | "closed"; toStage: number; at: string };
+export type StageMove = {
+  itemId: string;
+  itemKey: string;
+  eventType: "stage_changed" | "status_changed" | "closed";
+  toStage: number;
+  /** Status after the event (status_changed / closed); null for older events. */
+  toStatus: string | null;
+  at: string;
+};
 
 /**
- * The person's own stage moves since `sinceIso` (oldest first), for pre-filling "Yesterday"
+ * The person's own phase moves, starts and completions since `sinceIso` (oldest first), for pre-filling "Yesterday"
  * (FR-UPD-02). RLS limits rows to items the caller can see.
  */
 export async function listMyStageMovesSince(userId: string, sinceIso: string): Promise<StageMove[]> {
@@ -362,7 +379,7 @@ export async function listMyStageMovesSince(userId: string, sinceIso: string): P
     .from("item_events")
     .select("work_item_id, event_type, after, at, work_items(key)")
     .eq("actor_id", userId)
-    .in("event_type", ["stage_changed", "closed"])
+    .in("event_type", ["stage_changed", "status_changed", "closed"])
     .gte("at", sinceIso)
     .order("at", { ascending: true })
     .limit(100);
@@ -375,6 +392,7 @@ export async function listMyStageMovesSince(userId: string, sinceIso: string): P
       itemKey: item?.key ?? "",
       eventType: row.event_type as StageMove["eventType"],
       toStage: Number(after.stage ?? 0),
+      toStatus: typeof after.status === "string" ? after.status : null,
       at: row.at,
     };
   });

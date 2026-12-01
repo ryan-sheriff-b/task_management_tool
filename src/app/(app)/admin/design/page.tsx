@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
 import { Chip, Dot, Pill, Tag, type Tone } from "@/components/dash/pill";
 import { Segmented } from "@/components/dash/segmented";
-import { STAGES, StageBadge } from "@/components/dash/stage-badge";
+import { STAGES, STATUS_META, StageBadge, StatusBadge } from "@/components/dash/stage-badge";
 import { StatTile } from "@/components/dash/stat-tile";
 import { Button, buttonVariants } from "@/components/ui/button";
 
@@ -97,7 +97,7 @@ export default async function DesignSystemPage() {
       </Panel>
 
       <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Panel title="Tags" subtitle="Smaller tinted labels for flags and stages.">
+        <Panel title="Tags" subtitle="Smaller tinted labels for flags, phases and statuses.">
           <div className="flex flex-wrap items-center gap-2">
             {TONES.map(({ tone, name }) => (
               <Tag key={tone} tone={tone}>
@@ -192,11 +192,18 @@ export default async function DesignSystemPage() {
       </Panel>
 
       <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Panel title="Stage badges" subtitle="The eight SDLC stages. Tone follows the stage; the number and name carry the meaning.">
-          <div className="flex flex-wrap items-center gap-2">
-            {STAGES.map((s) => (
-              <StageBadge key={s.n} stage={s.n} />
-            ))}
+        <Panel title="Phase and status badges" subtitle="The seven phases, then the status inside a phase. Tone follows the value; the text carries the meaning.">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {STAGES.map((s) => (
+                <StageBadge key={s.n} stage={s.n} />
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {(Object.keys(STATUS_META) as (keyof typeof STATUS_META)[]).map((status) => (
+                <StatusBadge key={status} status={status} />
+              ))}
+            </div>
           </div>
         </Panel>
 
@@ -226,7 +233,7 @@ export default async function DesignSystemPage() {
         <DefinitionList
           items={[
             { label: "Assignee", value: "Arun Kumar" },
-            { label: "Stage", value: "Development (3 working days)" },
+            { label: "Phase", value: "Development · In progress (3 working days)" },
             { label: "Estimate / left", value: <span className="num">6 h / 4.5 h</span> },
             { label: "Due", value: "Fri 4 Dec" },
           ]}
@@ -256,7 +263,7 @@ export default async function DesignSystemPage() {
             <DataTableRow>
               <DataTableHead className="pl-6">Project</DataTableHead>
               <DataTableHead>Client</DataTableHead>
-              <DataTableHead>Stage</DataTableHead>
+              <DataTableHead>Phase</DataTableHead>
               <DataTableHead numeric>Hours left</DataTableHead>
               <DataTableHead className="pr-6">Flags</DataTableHead>
             </DataTableRow>
@@ -285,7 +292,7 @@ export default async function DesignSystemPage() {
                 <span className="flex items-center gap-2"><Chip className="font-mono text-[11px]">OPS</Chip> Internal ops</span>
               </DataTableCell>
               <DataTableCell>Makoitlab</DataTableCell>
-              <DataTableCell><StageBadge stage={8} /></DataTableCell>
+              <DataTableCell><span className="flex gap-1.5"><StageBadge stage={7} /><StatusBadge status="done" /></span></DataTableCell>
               <DataTableCell numeric>–</DataTableCell>
               <DataTableCell className="pr-6"><Tag tone="muted">No estimate</Tag></DataTableCell>
             </DataTableRow>

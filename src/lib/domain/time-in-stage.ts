@@ -1,4 +1,6 @@
-// Time in each SDLC stage (FR-HIST-03). Pure: the caller passes the item's stage history.
+// Time in each phase (FR-HIST-03). Pure: the caller passes the item's phase history.
+// Phases are 1–7. Old history may contain the retired stage 8 "Done": such an entry is the moment
+// the task was completed, so it ends the previous segment and has no segment of its own.
 
 import type { IsoDate } from "./dates";
 import { dateIn } from "./flags";
@@ -38,17 +40,22 @@ export function timeInStages(
   timeZone: string,
   blocked: readonly BlockedInterval[] = [],
   holidays: ReadonlySet<IsoDate> = new Set(),
+  /** When the task was completed (closed_at): the last phase stops counting then. */
+  endAt: string | null = null,
 ): StageSegment[] {
   const sorted = [...entries].sort((a, b) => a.at.localeCompare(b.at));
+  const end = endAt ? dateIn(endAt, timeZone) : today;
   const intervals = blocked.map((b) => ({
     from: dateIn(b.raisedAt, timeZone),
     to: b.resolvedAt ? dateIn(b.resolvedAt, timeZone) : today,
   }));
 
-  return sorted.map((entry, index) => {
+  const segments: StageSegment[] = [];
+  sorted.forEach((entry, index) => {
+    if (entry.stage < 1 || entry.stage > 7) return; // retired "Done" stage: only a boundary
     const next = sorted[index + 1];
     const from = dateIn(entry.at, timeZone);
-    const to = next ? dateIn(next.at, timeZone) : today;
+    const to = next ? minDate(dateIn(next.at, timeZone), end) : end;
     const workingDays = workingDaysBetween(from, to, holidays);
 
     // Blocked days: the largest overlap of a single blocker with this segment. Overlapping blockers are
@@ -60,6 +67,13 @@ export function timeInStages(
       if (end > start) blockedDays = Math.max(blockedDays, workingDaysBetween(start, end, holidays));
     }
 
-    return { stage: entry.stage, workingDays, current: !next, blockedDays: Math.min(blockedDays, workingDays) };
+    segments.push({
+      stage: entry.stage,
+      workingDays,
+      // The phase it is in now: the last real phase, unless an old "Done" entry follows it.
+      current: !next,
+      blockedDays: Math.min(blockedDays, workingDays),
+    });
   });
+  return segments;
 }

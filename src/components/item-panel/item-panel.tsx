@@ -12,7 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DefinitionList } from "@/components/dash/definition-list";
 import { Chip, Dot, Tag, type Tone } from "@/components/dash/pill";
-import { StageBadge, type StageNumber } from "@/components/dash/stage-badge";
+import { StageBadge, StatusBadge } from "@/components/dash/stage-badge";
+import { ItemStatusButtons } from "@/components/item-status-buttons";
 import { EmptyState } from "@/components/dash/empty-state";
 import {
   getItem,
@@ -29,13 +30,14 @@ import { todayIn } from "@/lib/domain/dates";
 import { blockerAgeDays, dateIn, daysInStage, flagsFor } from "@/lib/domain/flags";
 import { timeInStages, type StageSegment } from "@/lib/domain/time-in-stage";
 import { workingDaysBetween } from "@/lib/domain/working-days";
-import { STAGES, stageName } from "@/lib/domain/stages";
+import { STAGES, isOpen, stageName, statusName } from "@/lib/domain/stages";
 import {
   addItemComment,
   raiseBlocker,
   resolveBlocker,
   setItemRemaining,
   setItemStage,
+  setItemStatus,
   updateItem,
 } from "@/app/(app)/items/actions";
 import { ItemSheet, ItemSheetSkeleton } from "./item-sheet";
@@ -49,7 +51,7 @@ const BLOCKER_CATEGORIES = ["dependency", "environment", "access", "requirement"
 // History filters (`?hist=`), kept alongside `?item=` and the page's own parameters.
 export const HISTORY_FILTERS = {
   all: { label: "All", types: null },
-  stage: { label: "Stage", types: ["created", "stage_changed", "closed", "reopened"] },
+  stage: { label: "Phase & status", types: ["created", "stage_changed", "status_changed", "closed", "reopened"] },
   effort: { label: "Effort", types: ["estimate_changed", "remaining_changed", "due_changed"] },
   blockers: { label: "Blockers", types: ["blocker_raised", "blocker_resolved"] },
   assignee: { label: "Assignee", types: ["assignee_changed", "picked_today"] },
@@ -136,20 +138,25 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
   const days = daysInStage(item.stageSince, today, viewer.timezone);
   const openBlockers = blockers.filter((b) => b.resolvedAt === null);
 
-  // Stage history, oldest first: the created stage, then every move (FR-HIST-03).
+  // Phase history, oldest first: the created phase, then every move (FR-HIST-03). Completing a
+  // task ends its current segment (8 = boundary only); reopening starts a new one in its phase.
   const chronological = [...events].reverse();
   const stageEntries = chronological.flatMap((e) =>
-    e.eventType === "created" || e.eventType === "stage_changed" || e.eventType === "closed" || e.eventType === "reopened"
-      ? [{ stage: Number(e.after?.stage ?? (e.eventType === "closed" ? 8 : 1)), at: e.at }]
-      : [],
+    e.eventType === "created" || e.eventType === "stage_changed" || e.eventType === "reopened"
+      ? [{ stage: Number(e.after?.stage ?? 1), at: e.at }]
+      : e.eventType === "closed"
+        ? [{ stage: 8, at: e.at }]
+        : [],
   );
-  // History older than the 200 loaded events: start the strip at the current stage.
+  // History older than the 200 loaded events: start the strip at the current phase.
   const entries = stageEntries.length > 0 ? stageEntries : [{ stage: item.stage, at: item.stageSince }];
   const segments = timeInStages(
     entries,
     today,
     viewer.timezone,
     blockers.map((b) => ({ raisedAt: b.raisedAt, resolvedAt: b.resolvedAt })),
+    undefined,
+    isOpen(item.status) ? null : item.closedAt,
   );
 
   const filter = HISTORY_FILTERS[hist];
@@ -162,7 +169,7 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
   };
 
   return (
-    <ItemSheet title={`${item.key} ${item.title}`} description={`${item.projectName} · ${stageName(item.stage)}`}>
+    <ItemSheet title={`${item.key} ${item.title}`} description={`${item.projectName} · ${stageName(item.stage)} · ${statusName(item.status)}`}>
       <div className="flex flex-col gap-7 p-6">
         {!editable ? (
           <p role="note" className="flex items-start gap-2.5 rounded-[10px] border border-border bg-control p-3.5 text-[13px] text-ink-2">
@@ -176,9 +183,11 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
 
         <div className="flex flex-wrap items-center gap-2">
           <Chip className="font-mono text-xs">{item.key}</Chip>
-          <StageBadge stage={item.stage as StageNumber} />
+          <StageBadge stage={item.stage} />
+          <StatusBadge status={item.status} />
           <FlagBadges flags={flags} />
         </div>
+        {editable ? <ItemStatusButtons itemId={item.id} itemKey={item.key} status={item.status} /> : null}
 
         <DefinitionList
           items={[
@@ -190,7 +199,9 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
               value: <span className="num">{item.estimateH ?? "–"} h / {item.remainingH ?? "–"} h</span>,
             },
             { label: "Due", value: formatDue(item.dueDate) },
-            { label: "Days in stage", value: `${days} working day${days === 1 ? "" : "s"}` },
+            isOpen(item.status)
+              ? { label: "Days in phase", value: `${days} working day${days === 1 ? "" : "s"}` }
+              : { label: "Completed", value: item.closedAt ? format(new TZDate(item.closedAt, viewer.timezone), "d MMM yyyy") : "–" },
             ...(item.externalRef ? [{ label: "External ref", value: item.externalRef }] : []),
           ]}
         />
@@ -226,18 +237,18 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Time in each SDLC stage (FR-HIST-03)
+// Time in each phase (FR-HIST-03)
 // ---------------------------------------------------------------------------
 function StageStrip({ segments }: { segments: StageSegment[] }) {
   if (segments.length === 0) return null;
   return (
     <section className="flex flex-col gap-3">
-      <SectionLabel>Time in each SDLC stage (working days)</SectionLabel>
-      <ol aria-label="Time in each stage, oldest first" className="flex flex-wrap gap-1">
+      <SectionLabel>Time in each phase (working days)</SectionLabel>
+      <ol aria-label="Time in each phase, oldest first" className="flex flex-wrap gap-1">
         {segments.map((segment, index) => (
           <li
             key={index}
-            // Width follows the days spent (at least one day's worth so short stages stay readable).
+            // Width follows the days spent (at least one day's worth so short phases stay readable).
             style={{ flexGrow: Math.max(segment.workingDays, 1), flexBasis: "5.5rem" }}
             className={
               segment.current
@@ -297,19 +308,28 @@ function QuickControls({ item }: { item: WorkItem }) {
     <section className="flex flex-col gap-3">
       <SectionLabel>Quick update</SectionLabel>
       <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
-        <ActionForm action={setItemStage} label={`Stage of ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+        <ActionForm action={setItemStage} label={`Phase of ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <input type="hidden" name="itemId" value={item.id} />
-          <Field label="Stage">
+          <Field label="Phase">
             <NativeSelect name="stage" defaultValue={String(item.stage)}>
               {STAGES.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name}
+                  {s.id} · {s.name}
                 </option>
               ))}
             </NativeSelect>
           </Field>
           <SubmitButton size="default">
-            Set stage
+            Set phase
+          </SubmitButton>
+        </ActionForm>
+        <ActionForm action={setItemStatus} label={`Status of ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+          <input type="hidden" name="itemId" value={item.id} />
+          <Field label="Status">
+            <StatusSelect defaultValue={item.status} />
+          </Field>
+          <SubmitButton variant="outline">
+            Set status
           </SubmitButton>
         </ActionForm>
         <ActionForm action={setItemRemaining} label={`Hours left on ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
@@ -353,14 +373,17 @@ function FullEditForm({ item, members }: { item: WorkItem; members: { userId: st
             ))}
           </NativeSelect>
         </Field>
-        <Field label="Stage">
+        <Field label="Phase">
           <NativeSelect name="stage" defaultValue={String(item.stage)}>
             {STAGES.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name}
+                {s.id} · {s.name}
               </option>
             ))}
           </NativeSelect>
+        </Field>
+        <Field label="Status">
+          <StatusSelect defaultValue={item.status} />
         </Field>
         <Field label="Estimate (h)">
           <Input name="estimateH" type="number" min="0" step="0.25" defaultValue={item.estimateH ?? ""} />
@@ -427,7 +450,7 @@ function BlockersBlock({
           );
         })}
       </ul>
-      {item.stage < 8 ? (
+      {isOpen(item.status) ? (
         <ActionForm action={raiseBlocker} label={`Raise a blocker on ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <input type="hidden" name="itemId" value={item.id} />
           <input type="hidden" name="ownerId" value="" />
@@ -475,10 +498,16 @@ function isStageEvent(e: ItemEvent): boolean {
   return ["created", "stage_changed", "closed", "reopened"].includes(e.eventType);
 }
 
+/** Phase a status event happened in: `after.stage`, except old closes into the retired stage 8. */
+function phaseOf(b: Record<string, unknown>, a: Record<string, unknown>): string {
+  const after = Number(a.stage);
+  return stageName(after >= 1 && after <= 7 ? after : Number(b.stage));
+}
+
 type SentenceContext = {
   names: Map<string, string>;
   timeZone: string;
-  /** When the item entered the stage it is leaving at `at`. */
+  /** When the item entered the phase it is leaving at `at`. */
   stageEntryBefore: (at: string) => string | null;
   blockerRaisedAt: (blockerId: string) => string | null;
 };
@@ -498,7 +527,7 @@ function daysLabel(n: number): string {
   return `${n} working day${n === 1 ? "" : "s"}`;
 }
 
-/** How one history row reads (FR-HIST-04). Tone: stage moves blue, raised red, resolved green, others grey. */
+/** How one history row reads (FR-HIST-04). Tone: phase moves blue, completed/resolved green, raised red, others grey. */
 export function eventView(e: ItemEvent, ctx: SentenceContext): EventView {
   const b = e.before ?? {};
   const a = e.after ?? {};
@@ -513,18 +542,32 @@ export function eventView(e: ItemEvent, ctx: SentenceContext): EventView {
       if (a.due_date) parts.push(`due ${shortDate(a.due_date)}`);
       return { tone: "muted", verb: "created the item", detail: parts.join(" · ") };
     }
-    case "stage_changed":
-    case "closed":
-    case "reopened": {
+    case "stage_changed": {
       const spent = daysSince(ctx.stageEntryBefore(e.at));
       return {
-        tone: e.eventType === "closed" ? "good" : e.eventType === "reopened" ? "warning" : "info",
-        verb: e.eventType === "closed" ? "closed the item" : e.eventType === "reopened" ? "reopened the item" : "moved stage",
+        tone: "info",
+        verb: "moved phase",
         from: stageName(Number(b.stage)),
-        to: e.eventType === "closed" ? "Done" : stageName(Number(a.stage)),
+        to: stageName(Number(a.stage)),
         detail: spent !== null ? `after ${daysLabel(spent)}` : undefined,
       };
     }
+    case "status_changed":
+      return {
+        tone: "info",
+        verb: a.status === "in_progress" ? "started the task" : a.status === "todo" ? "moved back to To do" : "changed the status",
+        detail: phaseOf(b, a),
+      };
+    case "closed": {
+      const spent = daysSince(ctx.stageEntryBefore(e.at));
+      return {
+        tone: "good",
+        verb: `completed the task in ${phaseOf(b, a)}`,
+        detail: spent !== null ? `after ${daysLabel(spent)} in the phase` : undefined,
+      };
+    }
+    case "reopened":
+      return { tone: "warning", verb: "reopened the task", detail: stageName(Number(a.stage)) };
     case "assignee_changed":
       return {
         tone: "muted",
@@ -601,5 +644,15 @@ function Timeline({ events, context }: { events: ItemEvent[]; context: SentenceC
         );
       })}
     </ol>
+  );
+}
+
+function StatusSelect({ defaultValue }: { defaultValue: string }) {
+  return (
+    <NativeSelect name="status" defaultValue={defaultValue}>
+      <option value="todo">To do</option>
+      <option value="in_progress">In progress</option>
+      <option value="done">Done</option>
+    </NativeSelect>
   );
 }

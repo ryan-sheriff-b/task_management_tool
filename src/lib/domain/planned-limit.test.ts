@@ -108,7 +108,7 @@ describe("checkPlannedLimit", () => {
       today: TODAY,
       capPct: 80,
       personName: "Arun",
-      change: { itemId: "a", before: state({ remainingH: 30 }), after: state({ stage: 8, remainingH: 0 }) },
+      change: { itemId: "a", before: state({ remainingH: 30 }), after: state({ status: "done", remainingH: 0 }) },
     });
     expect(done.ok).toBe(true);
   });

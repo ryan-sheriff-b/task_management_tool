@@ -59,8 +59,9 @@ describe("flagsFor", () => {
     expect(flags).toEqual(["blocked", "overdue", "no_estimate"]);
   });
 
-  it("never flags a Done item, and never flags Backlog as stale", () => {
-    expect(flagsFor({ ...base, stage: 8, dueDate: "2026-01-01" }, project, "2026-12-30", TZ)).toEqual([]);
+  it("never flags a completed task, and never flags Backlog as stale", () => {
+    expect(flagsFor({ ...base, status: "done", dueDate: "2026-01-01" }, project, "2026-12-30", TZ)).toEqual([]);
+    expect(flagsFor({ ...base, status: "in_progress", dueDate: "2026-01-01" }, project, "2026-12-30", TZ)).toContain("overdue");
     expect(flagsFor({ ...base, stage: 1 }, project, "2026-12-30", TZ)).not.toContain("stale");
   });
 });

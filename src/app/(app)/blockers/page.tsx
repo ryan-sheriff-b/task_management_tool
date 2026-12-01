@@ -193,7 +193,7 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
         <Panel
           padded={false}
           title={filters.view === "open" ? `Open blockers (${rows.length})` : `Resolved in the last ${RESOLVED_WINDOW_DAYS} days (${rows.length})`}
-          subtitle="Open an item to resolve its blocker, reassign or change its stage."
+          subtitle="Open an item to resolve its blocker, reassign it or change its phase or status."
           actions={
             <form method="get" action="/blockers" aria-label="Filter blockers" className="flex flex-wrap items-center gap-2">
               {item ? <input type="hidden" name="item" value={item} /> : null}

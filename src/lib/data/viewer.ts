@@ -47,7 +47,7 @@ export function canManageItem(viewer: Viewer, item: ItemRef): boolean {
   return viewer.isSysadmin || viewer.adminProjectIds.has(item.projectId);
 }
 
-/** Mirrors private.can_edit_item: stage, hours, due date, comments. */
+/** Mirrors private.can_edit_item: phase, status, hours, due date, comments. */
 export function canEditItem(viewer: Viewer, item: ItemRef): boolean {
   return item.assigneeId === viewer.userId || canManageItem(viewer, item);
 }

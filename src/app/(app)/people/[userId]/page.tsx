@@ -92,14 +92,14 @@ async function Person({ userId, searchParams }: { userId: string; searchParams: 
       ) : null}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
-        <Panel title="Bucket" subtitle="Open items, grouped by SDLC stage">
+        <Panel title="Bucket" subtitle="Open tasks by phase, with their status">
           <BucketList
             items={items}
             today={today}
             timeZone={viewer.timezone}
             canEdit={(item) => canEditItem(viewer, item)}
             itemHref={(item) => `?item=${item.id}`}
-            emptyText="No open items you can see."
+            emptyText="No open tasks you can see."
           />
         </Panel>
 

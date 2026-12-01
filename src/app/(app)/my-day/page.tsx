@@ -23,7 +23,7 @@ import {
 import { DataError, listUpcomingLeave } from "@/lib/data/projects";
 import { canEditItem, getViewer } from "@/lib/data/viewer";
 import { addDaysIso, todayIn, type IsoDate } from "@/lib/domain/dates";
-import { stageName } from "@/lib/domain/stages";
+import { isOpen, stageName } from "@/lib/domain/stages";
 import { isWorkingDay, minutesUntilTimeToday, standupCountdownLabel, workWeekOf } from "@/lib/domain/working-days";
 import { getMyStandup } from "./my-standup";
 
@@ -113,15 +113,23 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
 
   const todayUpdate = updates[0] ?? null;
 
-  // Yesterday pre-fill (FR-UPD-02): the latest move per item since the previous working day.
+  // Yesterday pre-fill (FR-UPD-02): the latest phase move / start / completion per item since the
+  // previous working day. Moving a task back to To do is not news, so it is left out.
   const latestMove = new Map<string, (typeof moves)[number]>();
   for (const m of moves) latestMove.set(m.itemId, m);
   const yesterdayPrefill = [...latestMove.values()]
-    .map((m) => (m.eventType === "closed" ? `Closed ${m.itemKey}.` : `Moved ${m.itemKey} to ${stageName(m.toStage)}.`))
+    .map((m) => {
+      if (m.eventType === "closed") {
+        return m.toStage >= 1 && m.toStage <= 7 ? `Completed ${m.itemKey} in ${stageName(m.toStage)}.` : `Completed ${m.itemKey}.`;
+      }
+      if (m.eventType === "status_changed") return m.toStatus === "in_progress" ? `Started ${m.itemKey}.` : null;
+      return `Moved ${m.itemKey} to ${stageName(m.toStage)}.`;
+    })
+    .filter(Boolean)
     .join(" ");
   const prefillHint =
     !todayUpdate && yesterdayPrefill
-      ? `Pre-filled from items whose stage changed since ${format(parseISO(previousDay), "EEEE")}`
+      ? `Pre-filled from tasks you moved, started or completed since ${format(parseISO(previousDay), "EEEE")}`
       : null;
 
   // Bucket project filter (?project=<id>), limited to projects present in the bucket.
@@ -156,7 +164,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
         <div className="flex flex-col gap-6">
           <Panel title="Daily update">
             <UpdateForm
-              items={items}
+              items={items.filter((i) => isOpen(i.status))}
               todayUpdate={todayUpdate}
               yesterdayPrefill={yesterdayPrefill}
               prefillHint={prefillHint}
@@ -189,7 +197,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
           </Panel>
 
           <Panel
-            title="My bucket · by SDLC stage"
+            title="My bucket · by phase"
             actions={
               projects.length > 1 ? (
                 <form method="get" action="/my-day" aria-label="Filter bucket by project" className="flex items-center gap-2">
@@ -225,7 +233,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
               timeZone={viewer.timezone}
               canEdit={(item) => canEditItem(viewer, item)}
               itemHref={(item) => itemQuery(item.id)}
-              emptyText={projectFilter ? "No open items in this project." : "No open items are assigned to you."}
+              emptyText={projectFilter ? "No open tasks in this project." : "No open tasks are assigned to you."}
             />
           </Panel>
         </div>

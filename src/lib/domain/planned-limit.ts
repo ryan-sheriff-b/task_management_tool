@@ -15,11 +15,15 @@ import {
   type AvailabilityInput,
 } from "./availability";
 import type { IsoDate } from "./dates";
+import type { ItemStatus } from "./stages";
 import { workWeekOf } from "./working-days";
 
 /** The load-relevant fields of one item. */
 export type ItemLoadState = {
+  /** Phase 1–7. */
   stage: number;
+  /** Status in the phase; a done task adds no load. Missing = open. */
+  status?: ItemStatus;
   remainingH: number | null;
   estimateH: number | null;
   defaultEstimateH: number;

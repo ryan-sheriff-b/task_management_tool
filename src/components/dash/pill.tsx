@@ -48,7 +48,7 @@ export function Pill({ tone = "neutral", icon, children, className }: PillProps)
   )
 }
 
-/** Smaller tinted label for stages and inline metadata. */
+/** Smaller tinted label for phases, statuses and inline metadata. */
 export function Tag({ tone = "neutral", icon, children, className }: PillProps) {
   return (
     <span

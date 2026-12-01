@@ -20,7 +20,7 @@ import { MembersSection, SettingsSection } from "./sections";
 import { PlannedHoursByMember, ItemsSection, StageCounts, parseItemFilters, type ItemFilters } from "./items-section";
 import { ProjectTabs, parseProjectTab, type ProjectTab } from "./project-tabs";
 
-// S4 Project screen, in tabs (`?tab=`): work items with stage counts and filters (FR-ITEM-01,
+// S4 Project screen, in tabs (`?tab=`): work items with the phase pipeline and filters (FR-ITEM-01,
 // FR-SDLC-05), members (FR-TEAM-02), settings. Leave is logged by each person on My Day. Planned load comes from task hours.
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -46,7 +46,7 @@ export default async function ProjectPage({
     detail = await ProjectDetail({
       projectId: parsedId.data,
       tab: parseProjectTab(first(sp.tab)),
-      filters: parseItemFilters(first(sp.stage), first(sp.assignee)),
+      filters: parseItemFilters(first(sp.phase) ?? first(sp.stage), first(sp.status), first(sp.assignee)),
     });
   } catch (error) {
     if (!(error instanceof DataError)) throw error;

@@ -8,7 +8,9 @@ import { Avatar } from "@/components/dash/avatar";
 import { EmptyState } from "@/components/dash/empty-state";
 import { Panel } from "@/components/dash/panel";
 import { Chip, Dot, Pill, Tag, type Tone } from "@/components/dash/pill";
-import { StageBadge, type StageNumber } from "@/components/dash/stage-badge";
+import { StageBadge, StatusBadge } from "@/components/dash/stage-badge";
+import { ItemStatusButtons } from "@/components/item-status-buttons";
+import type { ItemStatus } from "@/lib/domain/stages";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,7 +40,7 @@ export type StandupCard = {
   status: SummaryMember["status"];
   yesterday: string;
   blockersText: string;
-  todayItems: { id: string; key: string; title: string; stage: StageNumber }[];
+  todayItems: { id: string; key: string; title: string; stage: number; status: ItemStatus }[];
   /** Picked items on projects the viewer cannot see (counted, not named). */
   hiddenTodayCount: number;
   /** On leave today: skipped in the running order and the per-person budget. */
@@ -47,9 +49,13 @@ export type StandupCard = {
     id: string;
     key: string;
     title: string;
-    stage: StageNumber;
+    stage: number;
+    status: ItemStatus;
+    /** The viewer may change this task's status (mirrors RLS; RLS enforces it). */
+    canEdit: boolean;
     hoursLeft: number;
     dueDate: string | null;
+    /** Working days in the current phase. */
     daysInStage: number;
     overdue: boolean;
   }[];
@@ -507,7 +513,9 @@ function MemberCard({
   freeHint?: string | null;
 }) {
   const [quickItem, setQuickItem] = useState(card.openItems[0]?.id ?? "");
-  const groups = STAGES.map((stage) => ({ stage, items: card.openItems.filter((i) => i.stage === stage.n) })).filter(
+  // Phases 2–7 first, Backlog last (as in the bucket).
+  const phaseOrder = [...STAGES.filter((s) => s.n !== 1), ...STAGES.filter((s) => s.n === 1)];
+  const groups = phaseOrder.map((stage) => ({ stage, items: card.openItems.filter((i) => i.stage === stage.n) })).filter(
     (g) => g.items.length > 0,
   );
   return (
@@ -564,7 +572,10 @@ function MemberCard({
             <ul className="flex flex-col gap-2.5">
               {card.todayItems.map((i) => (
                 <li key={i.id} className="flex min-w-0 flex-col items-start gap-1.5">
-                  <StageBadge stage={i.stage} />
+                  <span className="flex flex-wrap gap-1.5">
+                    <StageBadge stage={i.stage} />
+                    <StatusBadge status={i.status} />
+                  </span>
                   <Link
                     href={`?item=${i.id}`}
                     scroll={false}
@@ -576,7 +587,9 @@ function MemberCard({
                 </li>
               ))}
               {card.hiddenTodayCount > 0 ? (
-                <li className="text-sm text-ink-3">{card.hiddenTodayCount} item(s) on projects you are not in</li>
+                <li className="text-sm text-ink-3">
+                  {card.hiddenTodayCount} other item(s): completed, or on projects you are not in
+                </li>
               ) : null}
             </ul>
           )}
@@ -603,37 +616,42 @@ function MemberCard({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <section aria-label="Items by SDLC stage" className="flex min-w-0 flex-col gap-4 rounded-[10px] border border-border p-5">
-          <h3 className="text-lg font-semibold text-ink">Items by SDLC stage</h3>
+        <section aria-label="Open tasks by phase" className="flex min-w-0 flex-col gap-4 rounded-[10px] border border-border p-5">
+          <h3 className="text-lg font-semibold text-ink">Open tasks by phase</h3>
           {groups.length === 0 ? <p className="text-base text-ink-3">No open items you can see.</p> : null}
           {groups.map(({ stage, items }) => (
             <div key={stage.n} className="flex flex-col gap-2">
               <h4 className="label-caps">
-                {stage.name} · {items.length}
+                {stage.n} · {stage.name} · {items.length}
               </h4>
               <ul className="flex flex-col gap-2">
                 {items.map((i) => (
-                  <li key={i.id}>
+                  <li
+                    key={i.id}
+                    className={cn(
+                      "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[10px] border border-border px-4 py-3 transition-colors hover:border-border-hover",
+                      i.overdue && "tone-critical tint",
+                    )}
+                  >
                     <Link
                       href={`?item=${i.id}`}
                       scroll={false}
-                      className={cn(
-                        "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[10px] border border-border px-4 py-3 transition-colors hover:border-border-hover",
-                        i.overdue && "tone-critical tint",
-                      )}
+                      className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md focus-visible:ring-3 focus-visible:ring-focus/40 focus-visible:outline-none"
                     >
                       <span className="flex min-w-0 flex-wrap items-center gap-2.5">
                         <span className="font-mono text-base font-semibold text-ink">{i.key}</span>
                         <span className="min-w-0 text-base text-ink">{i.title}</span>
+                        <StatusBadge status={i.status} />
                         {i.overdue && i.dueDate ? (
                           <Tag tone="critical">Overdue · due {formatShortDate(i.dueDate)}</Tag>
                         ) : null}
                       </span>
                       <span className="num text-sm text-ink-3">
-                        {i.daysInStage} d in stage · {i.hoursLeft} h left
+                        {i.daysInStage} d in phase · {i.hoursLeft} h left
                         {i.dueDate && !i.overdue ? ` · due ${formatShortDate(i.dueDate)}` : ""}
                       </span>
                     </Link>
+                    {i.canEdit ? <ItemStatusButtons itemId={i.id} itemKey={i.key} status={i.status} /> : null}
                   </li>
                 ))}
               </ul>

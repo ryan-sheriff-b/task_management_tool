@@ -3,7 +3,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmptyState } from "@/components/dash/empty-state";
 import type { Tone } from "@/components/dash/pill";
 import type { DailyUpdate, WorkItem } from "@/lib/data/items";
-import { countsInLoad } from "@/lib/domain/stages";
+import { countsInLoad, isOpen, stageName, statusName } from "@/lib/domain/stages";
 import { cn } from "@/lib/utils";
 import { saveDailyUpdate } from "@/app/(app)/my-day/actions";
 import { SubmitButton } from "@/components/submit-button";
@@ -50,16 +50,19 @@ export function UpdateForm({
 }: {
   items: WorkItem[];
   todayUpdate: DailyUpdate | null;
-  /** Text built from the person's own stage moves since the previous working day (FR-UPD-02). */
+  /** Text built from the person's own phase moves, starts and completions since the previous working day (FR-UPD-02). */
   yesterdayPrefill: string;
-  /** e.g. "Pre-filled from items whose stage changed since Friday"; null when nothing was pre-filled. */
+  /** e.g. "Pre-filled from tasks you moved, started or completed since Friday"; null when nothing was pre-filled. */
   prefillHint: string | null;
 }) {
   const picked = new Set(todayUpdate?.todayItemIds ?? []);
-  // Items that count toward load first (stages 2–7), then Backlog.
-  const ordered = [...items].sort(
-    (a, b) => Number(countsInLoad(b.stage)) - Number(countsInLoad(a.stage)) || a.stage - b.stage,
-  );
+  // Open tasks only (done tasks cannot be picked): phases 2–7 first, then Backlog.
+  const ordered = items
+    .filter((i) => isOpen(i.status))
+    .sort(
+      (a, b) =>
+        Number(countsInLoad(b.stage, b.status)) - Number(countsInLoad(a.stage, a.status)) || a.stage - b.stage,
+    );
   const status = todayUpdate?.status ?? "on_track";
 
   return (
@@ -85,7 +88,7 @@ export function UpdateForm({
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-[13px] font-semibold text-ink">Today · pick from your bucket</legend>
         {ordered.length === 0 ? (
-          <EmptyState title="No open items assigned to you." className="py-6" />
+          <EmptyState title="No open tasks assigned to you." className="py-6" />
         ) : (
           <ul className="flex flex-col gap-2">
             {ordered.map((item) => (
@@ -108,7 +111,9 @@ export function UpdateForm({
                   <span className="min-w-0 break-words text-[13px] leading-snug text-ink">
                     <span className="font-mono text-xs font-medium">{item.key}</span> {item.title}
                   </span>
-                  <span className="num shrink-0 text-xs text-ink-3">{hoursLabel(item)}</span>
+                  <span className="num shrink-0 text-xs text-ink-3">
+                    {stageName(item.stage)} · {statusName(item.status)} · {hoursLabel(item)}
+                  </span>
                 </label>
               </li>
             ))}

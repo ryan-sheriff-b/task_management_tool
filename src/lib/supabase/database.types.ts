@@ -331,14 +331,14 @@ isOneToOne: false
                   ]
                 },"work_items": {
                   Row: {
-                    "assignee_id": string | null,"closed_at": string | null,"created_at": string,"created_by": string | null,"due_date": string | null,"estimate_h": number | null,"external_ref": string | null,"id": string,"is_blocked": boolean,"key": string | null,"last_synced_at": string | null,"project_id": string,"remaining_h": number | null,"rocketlane_task_id": string | null,"stage": number,"stage_since": string,"title": string,"type": Database["public"]['Enums']["item_type"],"updated_at": string
+                    "assignee_id": string | null,"closed_at": string | null,"created_at": string,"created_by": string | null,"due_date": string | null,"estimate_h": number | null,"external_ref": string | null,"id": string,"is_blocked": boolean,"key": string | null,"last_synced_at": string | null,"project_id": string,"remaining_h": number | null,"rocketlane_task_id": string | null,"stage": number,"stage_since": string,"status": Database["public"]['Enums']["item_status"],"status_since": string,"title": string,"type": Database["public"]['Enums']["item_type"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "assignee_id"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_date"?: string | null,"estimate_h"?: number | null,"external_ref"?: string | null,"id"?: string,"is_blocked"?: boolean,"key"?: string | null,"last_synced_at"?: string | null,"project_id": string,"remaining_h"?: number | null,"rocketlane_task_id"?: string | null,"stage"?: number,"stage_since"?: string,"title": string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string
+                    "assignee_id"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_date"?: string | null,"estimate_h"?: number | null,"external_ref"?: string | null,"id"?: string,"is_blocked"?: boolean,"key"?: string | null,"last_synced_at"?: string | null,"project_id": string,"remaining_h"?: number | null,"rocketlane_task_id"?: string | null,"stage"?: number,"stage_since"?: string,"status"?: Database["public"]['Enums']["item_status"],"status_since"?: string,"title": string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string
                   }
                   Update: {
-                    "assignee_id"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_date"?: string | null,"estimate_h"?: number | null,"external_ref"?: string | null,"id"?: string,"is_blocked"?: boolean,"key"?: string | null,"last_synced_at"?: string | null,"project_id"?: string,"remaining_h"?: number | null,"rocketlane_task_id"?: string | null,"stage"?: number,"stage_since"?: string,"title"?: string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string
+                    "assignee_id"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_date"?: string | null,"estimate_h"?: number | null,"external_ref"?: string | null,"id"?: string,"is_blocked"?: boolean,"key"?: string | null,"last_synced_at"?: string | null,"project_id"?: string,"remaining_h"?: number | null,"rocketlane_task_id"?: string | null,"stage"?: number,"stage_since"?: string,"status"?: Database["public"]['Enums']["item_status"],"status_since"?: string,"title"?: string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -402,7 +402,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "blocker_category": "dependency"|"environment"|"access"|"requirement"|"client"|"technical"|"other","daily_status": "on_track"|"at_risk"|"blocked"|"on_leave","global_role": "user"|"system_admin","item_event_type": "created"|"stage_changed"|"assignee_changed"|"estimate_changed"|"remaining_changed"|"due_changed"|"title_changed"|"closed"|"reopened"|"blocker_raised"|"blocker_resolved"|"picked_today"|"comment"|"synced","item_type": "story"|"bug"|"task"|"support","np_category": "training"|"pre_sales"|"internal_meeting"|"interview"|"other","project_role": "admin"|"member"
+            "blocker_category": "dependency"|"environment"|"access"|"requirement"|"client"|"technical"|"other","daily_status": "on_track"|"at_risk"|"blocked"|"on_leave","global_role": "user"|"system_admin","item_event_type": "created"|"stage_changed"|"assignee_changed"|"estimate_changed"|"remaining_changed"|"due_changed"|"title_changed"|"closed"|"reopened"|"blocker_raised"|"blocker_resolved"|"picked_today"|"comment"|"synced"|"status_changed","item_status": "todo"|"in_progress"|"done","item_type": "story"|"bug"|"task"|"support","np_category": "training"|"pre_sales"|"internal_meeting"|"interview"|"other","project_role": "admin"|"member"
           }
           CompositeTypes: {
             [_ in never]: never
