@@ -2,51 +2,67 @@ import { format, parseISO } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { BucketList } from "@/components/bucket/bucket-list";
 import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
-import { NonProjectTime } from "@/components/my-day/non-project-time";
 import { OpenBlockers } from "@/components/my-day/open-blockers";
 import { STATUS_LABEL, STATUS_TONE, UpdateForm } from "@/components/my-day/update-form";
-import { AvailabilityDetail } from "@/components/dash/availability-detail";
-import { formatHours, toneForBand } from "@/components/dash/availability-bar";
+import { WeekAvailability } from "@/components/my-day/week-availability";
+import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
 import { Pill } from "@/components/dash/pill";
-import { StatTile } from "@/components/dash/stat-tile";
+import { Button } from "@/components/ui/button";
 import { getAvailability } from "@/lib/data/availability";
 import {
-  getPreviousUpdate,
   listDailyUpdates,
+  listMyStageMovesSince,
   listNonProjectTime,
   listOpenBlockersForItems,
   listOpenItemsFor,
+  listProjectLabels,
 } from "@/lib/data/items";
 import { DataError } from "@/lib/data/projects";
 import { canEditItem, getViewer } from "@/lib/data/viewer";
-import { BAND_LABEL, roundPct } from "@/lib/domain/availability";
-import { todayIn } from "@/lib/domain/dates";
-import { blockerAgeDays } from "@/lib/domain/flags";
-import { minutesUntilTimeToday, standupCountdownLabel, workWeekOf } from "@/lib/domain/working-days";
-import { NativeSelect } from "@/components/native-select";
-import { Button } from "@/components/ui/button";
+import { addDaysIso, todayIn, type IsoDate } from "@/lib/domain/dates";
+import { stageName } from "@/lib/domain/stages";
+import { isWorkingDay, minutesUntilTimeToday, standupCountdownLabel, workWeekOf } from "@/lib/domain/working-days";
 import { getMyTeam } from "./my-team";
 
-// S1 My Day (FR-UPD-01/03, FR-ITEM-02, FR-BKT-01..04, FR-AVL-01/02, FR-BLK-01).
+// S1 My Day (FR-UPD-01/02/03, FR-ITEM-02, FR-BKT-01..04, FR-AVL-01/02, FR-BLK-01).
+// Layout: daily update on the left; week availability and the bucket on the right.
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function MyDayPage({ searchParams }: { searchParams: SearchParams }) {
+  // Awaited in the try (not rendered as <MyDay/>) so a DataError is caught; JSX is built after.
+  let page: Awaited<ReturnType<typeof MyDay>> | null = null;
+  let loadError: string | null = null;
   try {
-    return await MyDay({ searchParams });
+    page = await MyDay({ searchParams });
   } catch (error) {
-    if (error instanceof DataError) {
-      return <p className="text-sm text-ink">{error.message} Please refresh.</p>;
-    }
-    throw error;
+    if (!(error instanceof DataError)) throw error;
+    loadError = error.message;
   }
+  if (loadError) {
+    return <p className="text-sm text-ink">{loadError} Please refresh.</p>;
+  }
+  return page;
 }
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
+}
+
+/** The working day before `date` (Friday for a Monday). */
+function previousWorkingDay(date: IsoDate): IsoDate {
+  let day = addDaysIso(date, -1);
+  while (!isWorkingDay(day)) day = addDaysIso(day, -1);
+  return day;
+}
+
+/** Start of a calendar date in a time zone, as an ISO timestamp. */
+function startOfDayIso(date: IsoDate, timeZone: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new TZDate(y, m - 1, d, 0, 0, 0, 0, timeZone).toISOString();
 }
 
 async function MyDay({ searchParams }: { searchParams: SearchParams }) {
@@ -54,17 +70,29 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
   const viewer = await getViewer();
   const today = todayIn(viewer.timezone);
   const week = workWeekOf(today);
+  const previousDay = previousWorkingDay(today);
   const firstName = viewer.name.split(" ")[0] || viewer.name;
   const hour = new TZDate(new Date(), viewer.timezone).getHours();
   const dayPart = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
 
-  const [items, updates, previous, availability, nonProject, team] = await Promise.all([
+  const [items, updates, availability, nonProject, team, moves] = await Promise.all([
     listOpenItemsFor(viewer.userId),
     listDailyUpdates([viewer.userId], today),
-    getPreviousUpdate(viewer.userId, today),
     getAvailability([viewer.userId], today),
     listNonProjectTime(viewer.userId, week.from),
     getMyTeam(viewer.userId),
+    listMyStageMovesSince(viewer.userId, startOfDayIso(previousDay, viewer.timezone)),
+  ]);
+  const mine = availability.get(viewer.userId);
+  const visibleProjectIds = [
+    ...new Set([
+      ...items.map((i) => i.projectId),
+      ...(mine?.week.byProject.map((p) => p.projectId).filter((id): id is string => id !== null) ?? []),
+    ]),
+  ];
+  const [blockers, projectInfo] = await Promise.all([
+    listOpenBlockersForItems(items.map((i) => i.id)),
+    listProjectLabels(visibleProjectIds),
   ]);
 
   // "Standup at 10:00 IST (in 25 min)" in the team's time zone; left out when there is no team.
@@ -81,6 +109,19 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
     .filter(Boolean)
     .join(" · ");
 
+  const todayUpdate = updates[0] ?? null;
+
+  // Yesterday pre-fill (FR-UPD-02): the latest move per item since the previous working day.
+  const latestMove = new Map<string, (typeof moves)[number]>();
+  for (const m of moves) latestMove.set(m.itemId, m);
+  const yesterdayPrefill = [...latestMove.values()]
+    .map((m) => (m.eventType === "closed" ? `Closed ${m.itemKey}.` : `Moved ${m.itemKey} to ${stageName(m.toStage)}.`))
+    .join(" ");
+  const prefillHint =
+    !todayUpdate && yesterdayPrefill
+      ? `Pre-filled from items whose stage changed since ${format(parseISO(previousDay), "EEEE")}`
+      : null;
+
   // Bucket project filter (?project=<id>), limited to projects present in the bucket.
   const projects = [...new Map(items.map((i) => [i.projectId, `${i.projectKey} · ${i.projectName}`])).entries()].sort(
     (a, b) => a[1].localeCompare(b[1]),
@@ -90,132 +131,98 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
   const bucketItems = projectFilter ? items.filter((i) => i.projectId === projectFilter) : items;
   const itemParam = first(sp.item);
   const itemQuery = (id: string) => `?${projectFilter ? `project=${projectFilter}&` : ""}item=${id}`;
-  const blockers = await listOpenBlockersForItems(items.map((i) => i.id));
-  const todayUpdate = updates[0] ?? null;
-  const titleById = new Map(items.map((i) => [i.id, `${i.key} ${i.title}`]));
-  const previousPickTitles = (previous?.todayItemIds ?? [])
-    .map((id) => titleById.get(id))
-    .filter((t): t is string => Boolean(t));
-  const mine = availability.get(viewer.userId);
-  const projectCount = new Set(items.map((i) => i.projectId)).size;
-  const olderBlockers = blockers.filter((b) => blockerAgeDays(b.raisedAt, today, viewer.timezone) >= 1).length;
-  const weekPct = mine ? roundPct(mine.week.utilisationPct) : null;
+
+  const projectLabels = new Map(
+    [...projectInfo.entries()].map(([id, p]) => [id, `${p.key} · ${p.clientCode}`]),
+  );
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         eyebrow={eyebrow}
         title={`Good ${dayPart}, ${firstName}`}
-        subtitle={
-          todayUpdate
-            ? "Your update for today is posted. You can change it until the end of the day."
-            : "You have not posted today's update yet."
+        actions={
+          todayUpdate ? (
+            <Pill tone={STATUS_TONE[todayUpdate.status]}>Update submitted · {STATUS_LABEL[todayUpdate.status]}</Pill>
+          ) : (
+            <Pill tone="warning">Update not submitted yet</Pill>
+          )
         }
       />
 
-      <section aria-label="Key metrics" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile
-          label="Open items"
-          value={items.length}
-          meta={`Across ${projectCount} project${projectCount === 1 ? "" : "s"}`}
-        />
-        <StatTile
-          label="Hours free this week"
-          value={mine ? formatHours(mine.week.free) : "–"}
-          unit={mine ? "h" : undefined}
-          meta={mine ? `${formatHours(mine.week.capacity)} h capacity` : "No capacity data yet"}
-          note={
-            mine
-              ? {
-                  tone: toneForBand(mine.week.band),
-                  text: `${BAND_LABEL[mine.week.band]} · ${weekPct === null ? "" : `${weekPct}% used`}`,
-                }
-              : undefined
-          }
-        />
-        <StatTile
-          label="Open blockers"
-          value={blockers.length}
-          meta={blockers.length === 0 ? "Nothing waiting on anyone" : "Raised from the item panel"}
-          note={
-            olderBlockers > 0
-              ? { tone: "critical", text: `${olderBlockers} older than 1 working day` }
-              : undefined
-          }
-        />
-        <StatTile
-          label="Today's update"
-          value={
-            todayUpdate ? (
-              <Pill tone={STATUS_TONE[todayUpdate.status]}>Posted · {STATUS_LABEL[todayUpdate.status]}</Pill>
-            ) : (
-              <Pill tone="muted">Not posted</Pill>
-            )
-          }
-          meta={todayUpdate ? "You can change it until the end of the day" : "Post it before the standup"}
-        />
-      </section>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <div className="flex flex-col gap-6">
+          <Panel title="Daily update">
+            <UpdateForm
+              items={items}
+              todayUpdate={todayUpdate}
+              yesterdayPrefill={yesterdayPrefill}
+              prefillHint={prefillHint}
+            />
+          </Panel>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
-        <Panel
-          title="My bucket"
-          subtitle="Your open items, grouped by SDLC stage"
-          actions={
-            projects.length > 1 ? (
-              <form method="get" action="/my-day" aria-label="Filter bucket by project" className="flex items-center gap-1.5">
-                {itemParam ? <input type="hidden" name="item" value={itemParam} /> : null}
-                <NativeSelect name="project" defaultValue={projectFilter ?? ""} aria-label="Project" className="h-8 w-44 text-xs">
-                  <option value="">All projects</option>
-                  {projects.map(([id, label]) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </NativeSelect>
-                <Button type="submit" variant="outline" size="sm">
-                  Show
-                </Button>
-              </form>
-            ) : null
-          }
-        >
-          <BucketList
-            items={bucketItems}
-            today={today}
-            timeZone={viewer.timezone}
-            canEdit={(item) => canEditItem(viewer, item)}
-            itemHref={(item) => itemQuery(item.id)}
-            emptyText={projectFilter ? "No open items in this project." : "No open items are assigned to you."}
-          />
-        </Panel>
+          {blockers.length > 0 ? (
+            <Panel title="My open blockers" subtitle="Working days since each was raised">
+              <OpenBlockers blockers={blockers} today={today} timeZone={viewer.timezone} />
+            </Panel>
+          ) : null}
+        </div>
 
         <div className="flex flex-col gap-6">
-          <Panel title="Availability" subtitle="Capacity against the remaining hours of your items">
+          <Panel title="My availability · this week">
             {mine ? (
-              <div className="flex flex-col gap-5">
-                <AvailabilityDetail title="Today" availability={mine.day} />
-                <div className="border-t border-border pt-5">
-                  <AvailabilityDetail title="This week" availability={mine.week} showProjects />
-                </div>
-              </div>
+              <WeekAvailability
+                availability={mine.week}
+                input={mine.input}
+                week={week}
+                today={today}
+                projectLabels={projectLabels}
+                nonProject={nonProject}
+              />
             ) : (
               <EmptyState title="No availability data yet." />
             )}
           </Panel>
 
           <Panel
-            title="Today's update"
-            subtitle={todayUpdate ? "Posted. Edit and save to change it." : "Pick what you will work on today"}
+            title="My bucket · by SDLC stage"
+            actions={
+              projects.length > 1 ? (
+                <form method="get" action="/my-day" aria-label="Filter bucket by project" className="flex items-center gap-2">
+                  {itemParam ? <input type="hidden" name="item" value={itemParam} /> : null}
+                  <label htmlFor="bucket-project" className="text-xs text-ink-3">
+                    Project
+                  </label>
+                  <AutoSubmitSelect
+                    id="bucket-project"
+                    name="project"
+                    defaultValue={projectFilter ?? ""}
+                    className="h-9 w-44 text-[13px]"
+                  >
+                    <option value="">All projects</option>
+                    {projects.map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </AutoSubmitSelect>
+                  <noscript>
+                    <Button type="submit" variant="outline" size="sm">
+                      Show
+                    </Button>
+                  </noscript>
+                </form>
+              ) : null
+            }
           >
-            <UpdateForm items={items} todayUpdate={todayUpdate} previousPickTitles={previousPickTitles} />
-          </Panel>
-
-          <Panel title="My open blockers" subtitle="Working days are counted from the day you raised them">
-            <OpenBlockers blockers={blockers} today={today} timeZone={viewer.timezone} />
-          </Panel>
-
-          <Panel title="Non-project time" subtitle="Training, pre-sales, meetings and interviews reduce your project capacity">
-            <NonProjectTime entries={nonProject} />
+            <BucketList
+              items={bucketItems}
+              today={today}
+              timeZone={viewer.timezone}
+              canEdit={(item) => canEditItem(viewer, item)}
+              itemHref={(item) => itemQuery(item.id)}
+              emptyText={projectFilter ? "No open items in this project." : "No open items are assigned to you."}
+            />
           </Panel>
         </div>
       </div>

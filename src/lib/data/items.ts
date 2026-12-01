@@ -349,3 +349,44 @@ export async function listProfileNames(ids: string[]): Promise<Map<string, strin
   if (error) fail("names", error.code);
   return new Map((data ?? []).map((row) => [row.id, row.name]));
 }
+
+export type StageMove = { itemId: string; itemKey: string; eventType: "stage_changed" | "closed"; toStage: number; at: string };
+
+/**
+ * The person's own stage moves since `sinceIso` (oldest first), for pre-filling "Yesterday"
+ * (FR-UPD-02). RLS limits rows to items the caller can see.
+ */
+export async function listMyStageMovesSince(userId: string, sinceIso: string): Promise<StageMove[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("item_events")
+    .select("work_item_id, event_type, after, at, work_items(key)")
+    .eq("actor_id", userId)
+    .in("event_type", ["stage_changed", "closed"])
+    .gte("at", sinceIso)
+    .order("at", { ascending: true })
+    .limit(100);
+  if (error) fail("recent stage moves", error.code);
+  return (data ?? []).map((row) => {
+    const after = (row.after as Record<string, unknown> | null) ?? {};
+    const item = row.work_items as { key: string | null } | null;
+    return {
+      itemId: row.work_item_id,
+      itemKey: item?.key ?? "",
+      eventType: row.event_type as StageMove["eventType"],
+      toStage: Number(after.stage ?? 0),
+      at: row.at,
+    };
+  });
+}
+
+/** Key and client code for projects the caller can see (labels such as "PAY · C-014"). */
+export async function listProjectLabels(projectIds: string[]): Promise<Map<string, { key: string; clientCode: string }>> {
+  const result = new Map<string, { key: string; clientCode: string }>();
+  if (projectIds.length === 0) return result;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("projects").select("id, key, client_code").in("id", projectIds);
+  if (error) fail("project labels", error.code);
+  for (const row of data ?? []) result.set(row.id, { key: row.key, clientCode: row.client_code });
+  return result;
+}

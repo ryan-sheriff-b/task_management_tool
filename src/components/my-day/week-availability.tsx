@@ -1,0 +1,159 @@
+import { Meter } from "@/components/dash/meter";
+import { toneClass, type Tone } from "@/components/dash/pill";
+import { toneForBand, formatHours } from "@/components/dash/availability-bar";
+import { NonProjectTime } from "@/components/my-day/non-project-time";
+import type { NonProjectEntry } from "@/lib/data/items";
+import { BAND_LABEL, projectKey, roundPct, type Availability, type AvailabilityInput, type Band } from "@/lib/domain/availability";
+import type { IsoDate } from "@/lib/domain/dates";
+import { weekdayOf, workingDaysIn } from "@/lib/domain/working-days";
+import { cn } from "@/lib/utils";
+
+// "My availability · this week" (FR-AVL-01/02): free hours, planned vs capacity, the band, and a
+// per-project table (masked projects show only their client code, NFR-08). Band colour is always
+// paired with its text label.
+
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function BandText({ band, pct, className }: { band: Band; pct: number; className?: string }) {
+  const tone: Tone = toneForBand(band);
+  return (
+    <span className={cn(toneClass(tone), "font-semibold text-(--tone)", className)}>
+      {Number.isFinite(pct) ? `${roundPct(pct)}%` : "No capacity ·"} {BAND_LABEL[band]}
+    </span>
+  );
+}
+
+/** "4 working days · 1 day leave (Wed)" for the week. */
+function weekSummary(input: AvailabilityInput, week: { from: IsoDate; to: IsoDate }): string {
+  const days = workingDaysIn(week.from, week.to, new Set(input.holidays));
+  const leave = input.leave.filter((l) => days.includes(l.date) && l.portion > 0);
+  const leaveDays = leave.reduce((sum, l) => sum + (l.portion >= 1 ? 1 : 0.5), 0);
+  const working = days.length - leaveDays;
+  const parts = [`${formatHours(working)} working day${working === 1 ? "" : "s"}`];
+  if (leaveDays > 0) {
+    const when = leave.map((l) => `${WEEKDAY_SHORT[weekdayOf(l.date)]}${l.portion < 1 ? " ½" : ""}`).join(", ");
+    parts.push(`${formatHours(leaveDays)} day${leaveDays === 1 ? "" : "s"} leave (${when})`);
+  }
+  return parts.join(" · ");
+}
+
+/** Hours of non-project time that fall in this week (dated entries + weekly ones once each). */
+function nonProjectHours(entries: NonProjectEntry[], week: { from: IsoDate; to: IsoDate }): number {
+  return entries.reduce(
+    (sum, e) => sum + (e.weekday !== null || (e.date !== null && e.date >= week.from && e.date <= week.to) ? e.hours : 0),
+    0,
+  );
+}
+
+export function WeekAvailability({
+  availability,
+  input,
+  week,
+  today,
+  projectLabels,
+  nonProject,
+}: {
+  availability: Availability;
+  input: AvailabilityInput;
+  week: { from: IsoDate; to: IsoDate };
+  today: IsoDate;
+  /** projectId → "PAY · C-014" for projects the viewer can see. */
+  projectLabels: Map<string, string>;
+  nonProject: NonProjectEntry[];
+}) {
+  const { capacity, load, free, utilisationPct, band } = availability;
+  const tone = toneForBand(band);
+  const npHours = nonProjectHours(nonProject, week);
+
+  // Allocation % per project today (falls back to the week start when today is outside the week).
+  const day = today >= week.from && today <= week.to ? today : week.from;
+  const allocationPct = new Map<string, number>();
+  for (const a of input.allocations) {
+    if (a.fromDate <= day && (a.toDate === null || a.toDate >= day)) {
+      allocationPct.set(projectKey(a), (allocationPct.get(projectKey(a)) ?? 0) + a.percent);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <p className="-mt-2 text-xs text-ink-3">{weekSummary(input, week)}</p>
+
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span
+          className={cn(
+            "num text-4xl leading-none font-semibold tracking-[-0.02em]",
+            free < 0 ? cn(toneClass("critical"), "text-(--tone)") : "text-ink",
+          )}
+        >
+          {free >= 0 ? `${formatHours(free)} h free` : `${formatHours(-free)} h over`}
+        </span>
+        <span className="text-sm text-ink-2">
+          <span className="num">
+            {formatHours(load)} of {formatHours(capacity)} h planned
+          </span>{" "}
+          · <BandText band={band} pct={utilisationPct} />
+        </span>
+      </div>
+
+      <Meter
+        value={Number.isFinite(utilisationPct) ? utilisationPct : 150}
+        max={125}
+        tone={tone}
+        markers={[100]}
+        label={`Utilisation ${Number.isFinite(utilisationPct) ? roundPct(utilisationPct) : "over"} percent, ${BAND_LABEL[band]}`}
+        className="h-2.5"
+      />
+
+      {availability.byProject.length > 0 ? (
+        <table className="w-full text-[13px]">
+          <thead>
+            <tr className="border-b border-border text-left text-xs text-ink-3">
+              <th scope="col" className="py-2 pr-3 font-medium">Project</th>
+              <th scope="col" className="py-2 pr-3 font-medium">Allocation</th>
+              <th scope="col" className="py-2 pr-3 font-medium">Capacity</th>
+              <th scope="col" className="py-2 pr-3 font-medium">Load</th>
+              <th scope="col" className="py-2 font-medium">Utilisation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {availability.byProject.map((p) => (
+              <tr key={p.key} className="border-b border-border last:border-b-0">
+                <td className="py-2.5 pr-3 text-ink">
+                  {p.projectId ? (projectLabels.get(p.projectId) ?? p.label) : p.label}
+                </td>
+                <td className="num py-2.5 pr-3 text-ink">{formatHours(allocationPct.get(p.key) ?? 0)}%</td>
+                <td className="num py-2.5 pr-3 text-ink">{formatHours(p.capacity)} h</td>
+                <td className="num py-2.5 pr-3 text-ink">{formatHours(p.load)} h</td>
+                <td className="py-2.5">
+                  <BandText band={p.band} pct={p.utilisationPct} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      {availability.estimateMissingCount > 0 ? (
+        <p className="text-xs text-ink-3">
+          {availability.estimateMissingCount} item{availability.estimateMissingCount === 1 ? "" : "s"} without an estimate
+          counted at the project default.
+        </p>
+      ) : null}
+
+      <details className="group border-t border-border pt-4">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+          <span className="text-[13px] text-ink-2">
+            Non-project time this week: <span className="num font-medium text-ink">{formatHours(npHours)} h</span>
+          </span>
+          <span className="inline-flex h-9 items-center rounded-[9px] border border-border bg-background px-3.5 text-[13px] font-medium text-ink transition-colors group-open:bg-control hover:bg-control">
+            <span className="group-open:hidden">+ Log non-project time</span>
+            <span className="hidden group-open:inline">Close</span>
+          </span>
+        </summary>
+        <div className="mt-4">
+          <NonProjectTime entries={nonProject} />
+        </div>
+      </details>
+    </div>
+  );
+}
