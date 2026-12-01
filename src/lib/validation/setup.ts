@@ -100,19 +100,21 @@ export const createItemSchema = z.object({
     .transform((value) => (value === "" ? null : value)),
 });
 
-export const updateItemSchema = createItemSchema.omit({ projectId: true }).extend({
-  itemId: uuid,
-  remainingH: optionalHours,
-});
-
-export const itemStageSchema = z.object({ itemId: uuid, stage: stageSchema });
+/** One field edited inline in the item panel. The database decides who may change which column. */
+export const itemFieldSchema = z.discriminatedUnion("field", [
+  z.object({ itemId: uuid, field: z.literal("title"), value: createItemSchema.shape.title }),
+  z.object({ itemId: uuid, field: z.literal("type"), value: itemTypeSchema }),
+  z.object({ itemId: uuid, field: z.literal("assigneeId"), value: createItemSchema.shape.assigneeId }),
+  z.object({ itemId: uuid, field: z.literal("stage"), value: stageSchema }),
+  z.object({ itemId: uuid, field: z.literal("status"), value: statusSchema }),
+  z.object({ itemId: uuid, field: z.literal("estimateH"), value: optionalHours }),
+  z.object({ itemId: uuid, field: z.literal("remainingH"), value: optionalHours }),
+  z.object({ itemId: uuid, field: z.literal("dueDate"), value: optionalIsoDate }),
+  z.object({ itemId: uuid, field: z.literal("externalRef"), value: createItemSchema.shape.externalRef }),
+]);
+export type ItemField = z.infer<typeof itemFieldSchema>["field"];
 
 export const itemStatusSchema = z.object({ itemId: uuid, status: statusSchema });
-
-export const itemHoursSchema = z.object({
-  itemId: uuid,
-  remainingH: optionalHours,
-});
 
 export const itemCommentSchema = z.object({
   itemId: uuid,

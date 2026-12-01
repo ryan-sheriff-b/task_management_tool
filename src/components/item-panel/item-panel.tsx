@@ -10,7 +10,7 @@ import { NativeSelect } from "@/components/native-select";
 import { FlagBadges, formatDue } from "@/components/bucket/bucket-list";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { DefinitionList } from "@/components/dash/definition-list";
+import { InlineFields } from "@/components/item-panel/inline-fields";
 import { Chip, Dot, Tag, type Tone } from "@/components/dash/pill";
 import { StageBadge, StatusBadge } from "@/components/dash/stage-badge";
 import { ItemStatusButtons } from "@/components/item-status-buttons";
@@ -35,10 +35,6 @@ import {
   addItemComment,
   raiseBlocker,
   resolveBlocker,
-  setItemRemaining,
-  setItemStage,
-  setItemStatus,
-  updateItem,
 } from "@/app/(app)/items/actions";
 import { ItemSheet, ItemSheetSkeleton } from "./item-sheet";
 import { SubmitButton } from "@/components/submit-button";
@@ -189,27 +185,117 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
         </div>
         {editable ? <ItemStatusButtons itemId={item.id} itemKey={item.key} status={item.status} /> : null}
 
-        <DefinitionList
-          items={[
-            { label: "Project", value: `${item.projectKey} · ${item.projectName}` },
-            { label: "Assignee", value: item.assigneeName ?? "Unassigned" },
-            { label: "Type", value: <span className="capitalize">{item.type}</span> },
+        <InlineFields
+          itemId={item.id}
+          rows={[
+            ...(manageable
+              ? [{ key: "title", label: "Title", display: item.title, field: "title" as const, value: item.title, input: { kind: "text" as const, maxLength: 300, required: true } }]
+              : []),
+            { key: "project", label: "Project", display: `${item.projectKey} · ${item.projectName}` },
             {
-              label: "Estimate / remaining",
-              value: <span className="num">{item.estimateH ?? "–"} h / {item.remainingH ?? "–"} h</span>,
+              key: "assignee",
+              label: "Assignee",
+              display: item.assigneeName ?? "Unassigned",
+              ...(manageable
+                ? {
+                    field: "assigneeId" as const,
+                    value: item.assigneeId ?? "",
+                    input: {
+                      kind: "select" as const,
+                      options: [{ value: "", label: "Unassigned" }, ...members.map((m) => ({ value: m.userId, label: m.name }))],
+                    },
+                  }
+                : {}),
             },
-            { label: "Due", value: formatDue(item.dueDate) },
+            {
+              key: "type",
+              label: "Type",
+              display: <span className="capitalize">{item.type}</span>,
+              ...(manageable
+                ? {
+                    field: "type" as const,
+                    value: item.type,
+                    input: {
+                      kind: "select" as const,
+                      options: [
+                        { value: "story", label: "Story" },
+                        { value: "bug", label: "Bug" },
+                        { value: "task", label: "Task" },
+                        { value: "support", label: "Support" },
+                      ],
+                    },
+                  }
+                : {}),
+            },
+            {
+              key: "stage",
+              label: "Phase",
+              display: <StageBadge stage={item.stage} />,
+              ...(editable
+                ? {
+                    field: "stage" as const,
+                    value: String(item.stage),
+                    input: { kind: "select" as const, options: STAGES.map((st) => ({ value: String(st.id), label: `${st.id} · ${st.name}` })) },
+                  }
+                : {}),
+            },
+            {
+              key: "status",
+              label: "Status",
+              display: <StatusBadge status={item.status} />,
+              ...(editable
+                ? {
+                    field: "status" as const,
+                    value: item.status,
+                    input: {
+                      kind: "select" as const,
+                      options: [
+                        { value: "todo", label: "To do" },
+                        { value: "in_progress", label: "In progress" },
+                        { value: "done", label: "Done" },
+                      ],
+                    },
+                  }
+                : {}),
+            },
+            {
+              key: "estimate",
+              label: "Estimate",
+              display: <span className="num">{item.estimateH === null ? "–" : `${item.estimateH} h`}</span>,
+              ...(editable ? { field: "estimateH" as const, value: item.estimateH === null ? "" : String(item.estimateH), input: { kind: "number" as const } } : {}),
+            },
+            {
+              key: "remaining",
+              label: "Hours left",
+              display: <span className="num">{item.remainingH === null ? "– (uses estimate)" : `${item.remainingH} h`}</span>,
+              ...(editable ? { field: "remainingH" as const, value: item.remainingH === null ? "" : String(item.remainingH), input: { kind: "number" as const } } : {}),
+            },
+            {
+              key: "due",
+              label: "Due",
+              display: formatDue(item.dueDate),
+              ...(editable ? { field: "dueDate" as const, value: item.dueDate ?? "", input: { kind: "date" as const } } : {}),
+            },
             isOpen(item.status)
-              ? { label: "Days in phase", value: `${days} working day${days === 1 ? "" : "s"}` }
-              : { label: "Completed", value: item.closedAt ? format(new TZDate(item.closedAt, viewer.timezone), "d MMM yyyy") : "–" },
-            ...(item.externalRef ? [{ label: "External ref", value: item.externalRef }] : []),
+              ? { key: "days", label: "Days in phase", display: `${days} working day${days === 1 ? "" : "s"}` }
+              : { key: "completed", label: "Completed", display: item.closedAt ? format(new TZDate(item.closedAt, viewer.timezone), "d MMM yyyy") : "–" },
+            ...(manageable || item.externalRef
+              ? [
+                  {
+                    key: "externalRef",
+                    label: "External ref",
+                    display: item.externalRef ?? "–",
+                    ...(manageable
+                      ? { field: "externalRef" as const, value: item.externalRef ?? "", input: { kind: "text" as const, maxLength: 100 } }
+                      : {}),
+                  },
+                ]
+              : []),
           ]}
         />
+        {editable ? <p className="-mt-4 text-xs text-ink-3">Hover a value and click the pencil to edit it.</p> : null}
 
         <StageStrip segments={segments} />
-
-        {editable && !manageable ? <QuickControls item={item} /> : null}
-        {manageable ? <FullEditForm item={item} members={members} /> : null}
 
         <BlockersBlock item={item} blockers={blockers} open={openBlockers} today={today} timeZone={viewer.timezone} />
 
@@ -300,108 +386,6 @@ function SectionLabel({ children }: { children: ReactNode }) {
       <span>{children}</span>
       <span aria-hidden="true" className="h-px flex-1 bg-border" />
     </h3>
-  );
-}
-
-function QuickControls({ item }: { item: WorkItem }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <SectionLabel>Quick update</SectionLabel>
-      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
-        <ActionForm action={setItemStage} label={`Phase of ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-          <input type="hidden" name="itemId" value={item.id} />
-          <Field label="Phase">
-            <NativeSelect name="stage" defaultValue={String(item.stage)}>
-              {STAGES.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.id} · {s.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <SubmitButton size="default">
-            Set phase
-          </SubmitButton>
-        </ActionForm>
-        <ActionForm action={setItemStatus} label={`Status of ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-          <input type="hidden" name="itemId" value={item.id} />
-          <Field label="Status">
-            <StatusSelect defaultValue={item.status} />
-          </Field>
-          <SubmitButton variant="outline">
-            Set status
-          </SubmitButton>
-        </ActionForm>
-        <ActionForm action={setItemRemaining} label={`Hours left on ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-          <input type="hidden" name="itemId" value={item.id} />
-          <Field label="Hours left">
-            <Input name="remainingH" type="number" min="0" step="0.25" defaultValue={item.remainingH ?? ""} />
-          </Field>
-          <SubmitButton variant="outline">
-            Save hours
-          </SubmitButton>
-        </ActionForm>
-      </div>
-    </section>
-  );
-}
-
-function FullEditForm({ item, members }: { item: WorkItem; members: { userId: string; name: string }[] }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <SectionLabel>Edit item</SectionLabel>
-      <ActionForm action={updateItem} label={`Edit ${item.key}`} className="grid grid-cols-2 items-end gap-3">
-        <input type="hidden" name="itemId" value={item.id} />
-        <Field label="Title" className="col-span-2">
-          <Input name="title" defaultValue={item.title} required maxLength={300} />
-        </Field>
-        <Field label="Type">
-          <NativeSelect name="type" defaultValue={item.type}>
-            <option value="story">Story</option>
-            <option value="bug">Bug</option>
-            <option value="task">Task</option>
-            <option value="support">Support</option>
-          </NativeSelect>
-        </Field>
-        <Field label="Assignee">
-          <NativeSelect name="assigneeId" defaultValue={item.assigneeId ?? ""}>
-            <option value="">Unassigned</option>
-            {members.map((m) => (
-              <option key={m.userId} value={m.userId}>
-                {m.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field label="Phase">
-          <NativeSelect name="stage" defaultValue={String(item.stage)}>
-            {STAGES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.id} · {s.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field label="Status">
-          <StatusSelect defaultValue={item.status} />
-        </Field>
-        <Field label="Estimate (h)">
-          <Input name="estimateH" type="number" min="0" step="0.25" defaultValue={item.estimateH ?? ""} />
-        </Field>
-        <Field label="Hours left">
-          <Input name="remainingH" type="number" min="0" step="0.25" defaultValue={item.remainingH ?? ""} />
-        </Field>
-        <Field label="Due date">
-          <Input name="dueDate" type="date" defaultValue={item.dueDate ?? ""} />
-        </Field>
-        <Field label="External ref">
-          <Input name="externalRef" defaultValue={item.externalRef ?? ""} maxLength={100} />
-        </Field>
-        <SubmitButton className="col-span-2 mt-1">
-          Save item
-        </SubmitButton>
-      </ActionForm>
-    </section>
   );
 }
 
@@ -644,15 +628,5 @@ function Timeline({ events, context }: { events: ItemEvent[]; context: SentenceC
         );
       })}
     </ol>
-  );
-}
-
-function StatusSelect({ defaultValue }: { defaultValue: string }) {
-  return (
-    <NativeSelect name="status" defaultValue={defaultValue}>
-      <option value="todo">To do</option>
-      <option value="in_progress">In progress</option>
-      <option value="done">Done</option>
-    </NativeSelect>
   );
 }
