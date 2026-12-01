@@ -23,3 +23,17 @@ export function addDaysIso(date: IsoDate, days: number): IsoDate {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
+
+/** Latest due date we accept: two years ahead (catches typos such as 2062 for 2026). */
+export const MAX_DUE_DAYS_AHEAD = 730;
+
+/**
+ * Validates a due date against today (in the user's time zone). Empty is fine (no due date).
+ * Returns an error message, or null when the date is allowed.
+ */
+export function dueDateError(dueDate: IsoDate | null, today: IsoDate): string | null {
+  if (dueDate === null) return null;
+  if (dueDate < today) return "The due date cannot be in the past.";
+  if (dueDate > addDaysIso(today, MAX_DUE_DAYS_AHEAD)) return "Choose a due date within the next 2 years.";
+  return null;
+}

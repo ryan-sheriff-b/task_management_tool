@@ -124,11 +124,7 @@ function BucketRow({
     ? [item.estimateH !== null ? `est. ${item.estimateH} h` : "no estimate"]
     : [
         `${days} d in phase`,
-        item.remainingH !== null
-          ? `${item.remainingH} h left`
-          : item.estimateH !== null
-            ? `est. ${item.estimateH} h`
-            : null,
+        item.estimateH !== null ? `${item.estimateH} h` : "no estimate",
         item.dueDate ? `due ${format(parseISO(item.dueDate), "d MMM")}` : null,
       ].filter(Boolean);
 

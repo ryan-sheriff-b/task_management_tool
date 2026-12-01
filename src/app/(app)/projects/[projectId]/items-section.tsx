@@ -70,7 +70,7 @@ export function StageCounts({
   return (
     <Panel
       title="Phase pipeline"
-      subtitle="Tasks by status in each phase and the hours left on open ones. Done = completed in the last 30 days. Phases 2–7 count toward load."
+      subtitle="Tasks by status in each phase and the estimated hours of open ones. Done = completed in the last 30 days. Phases 2–7 count toward load."
     >
       <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
         {rows.map(({ stage, todo, inProgress, done, hours }) => {
@@ -98,7 +98,7 @@ export function StageCounts({
                   <Meter
                     value={loadHours > 0 ? (hours / loadHours) * 100 : 0}
                     tone={tone}
-                    label={`${stage.name}: ${roundHours(hours)} hours left`}
+                    label={`${stage.name}: ${roundHours(hours)} hours open`}
                   />
                   <span className="num text-xs text-ink-3">
                     {roundHours(hours)} h open{piling ? <span className="font-semibold text-ink"> · piling up</span> : null}
@@ -188,7 +188,7 @@ export function ItemsSection({
       title="Work items"
       subtitle="Open a task to change its phase, status or hours and to see its history. Mark a task Done to complete it in its phase; tasks are never deleted."
       padded={false}
-      actions={canCreate ? <AddItemDrawer projectId={project.id} members={members} /> : undefined}
+      actions={canCreate ? <AddItemDrawer projectId={project.id} members={members} today={today} /> : undefined}
     >
       <FilterToolbar
         projectId={project.id}
@@ -259,7 +259,7 @@ function ItemTable({
           <DataTableHead>Phase</DataTableHead>
           <DataTableHead>Status</DataTableHead>
           <DataTableHead>Due</DataTableHead>
-          <DataTableHead numeric>Hours left</DataTableHead>
+          <DataTableHead numeric>Estimate (h)</DataTableHead>
           <DataTableHead className="pr-6">Flags</DataTableHead>
         </DataTableRow>
       </DataTableHeader>
@@ -296,7 +296,7 @@ function ItemTable({
                 <StatusBadge status={item.status} />
               </DataTableCell>
               <DataTableCell>{formatDue(item.dueDate)}</DataTableCell>
-              <DataTableCell numeric>{isOpen(item.status) ? (item.remainingH ?? item.estimateH ?? "–") : "–"}</DataTableCell>
+              <DataTableCell numeric>{item.estimateH ?? "–"}</DataTableCell>
               <DataTableCell className="pr-6 whitespace-normal">
                 <FlagBadges flags={flagsFor(item, project, today, timeZone)} />
               </DataTableCell>
@@ -418,7 +418,7 @@ export function PlannedHoursByMember({
     .sort((a, b) => b.hours - a.hours || a.name.localeCompare(b.name));
 
   return (
-    <Panel title="Planned hours by member" subtitle="Hours left on open tasks in Requirements to UAT.">
+    <Panel title="Planned hours by member" subtitle="Estimated hours of open tasks in Requirements to UAT.">
       {rows.length === 0 ? (
         <p className="text-[13px] text-ink-3">No planned work on open items.</p>
       ) : (

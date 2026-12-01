@@ -29,9 +29,7 @@ export const STATUS_TONE: Record<DailyUpdate["status"], Tone> = {
 const STATUSES = Object.keys(STATUS_LABEL) as DailyUpdate["status"][];
 
 function hoursLabel(item: WorkItem): string {
-  if (item.remainingH !== null) return `${item.remainingH} h left`;
-  if (item.estimateH !== null) return `est. ${item.estimateH} h`;
-  return "no estimate";
+  return item.estimateH !== null ? `${item.estimateH} h` : "no estimate";
 }
 
 function SectionLabel({ children, htmlFor }: { children: React.ReactNode; htmlFor?: string }) {

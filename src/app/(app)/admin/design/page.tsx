@@ -274,7 +274,7 @@ export default async function DesignSystemPage() {
               <DataTableHead className="pl-6">Project</DataTableHead>
               <DataTableHead>Client</DataTableHead>
               <DataTableHead>Phase</DataTableHead>
-              <DataTableHead numeric>Hours left</DataTableHead>
+              <DataTableHead numeric>Estimate (h)</DataTableHead>
               <DataTableHead className="pr-6">Flags</DataTableHead>
             </DataTableRow>
           </DataTableHeader>

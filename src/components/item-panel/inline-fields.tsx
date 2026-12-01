@@ -13,7 +13,7 @@ import type { ItemField } from "@/lib/validation/setup";
 type FieldInput =
   | { kind: "text"; maxLength: number; required?: boolean }
   | { kind: "number" }
-  | { kind: "date" }
+  | { kind: "date"; min?: string }
   | { kind: "select"; options: { value: string; label: string }[] };
 
 export type InlineFieldDef = {
@@ -127,7 +127,10 @@ function EditRow({ itemId, row, onClose }: { itemId: string; row: InlineFieldDef
               onChange={(e) => setValue(e.target.value)}
               type={input.kind}
               {...(input.kind === "text" ? { maxLength: input.maxLength, required: input.required } : {})}
-              {...(input.kind === "number" ? { min: "0", step: "0.25", inputMode: "decimal" as const, placeholder: "Empty" } : {})}
+              {...(input.kind === "number"
+                ? { min: "0.25", max: "999", step: "0.25", inputMode: "decimal" as const, placeholder: "Empty = no estimate" }
+                : {})}
+              {...(input.kind === "date" && input.min ? { min: input.min } : {})}
             />
           )}
         </div>

@@ -107,21 +107,6 @@ export function checkPlannedLimit(args: {
   return { ok, plannedPct, limitPct, plannedH, capacityH, week, message };
 }
 
-/**
- * Hours left after the estimate changes. Hours left drives planned load, so it moves by the same
- * amount as the estimate (never below 0) and keeps any progress already logged. Empty hours left
- * stays empty (the estimate is used directly); clearing the estimate leaves hours left alone.
- */
-export function remainingAfterEstimateChange(
-  oldEstimate: number | null,
-  newEstimate: number | null,
-  remaining: number | null,
-): number | null {
-  if (remaining === null || newEstimate === null) return remaining;
-  if (oldEstimate === null) return remaining === 0 ? newEstimate : remaining;
-  return Math.max(0, Math.round((remaining + (newEstimate - oldEstimate)) * 100) / 100);
-}
-
 /** Where a task's hours count after a due-date change: "this week" or e.g. "the week of 7–11 Dec". */
 export function loadWeekNote(dueDate: IsoDate | null, today: IsoDate): string {
   const week = loadWeekFor(dueDate, today);

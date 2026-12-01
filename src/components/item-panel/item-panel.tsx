@@ -157,7 +157,9 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
   );
 
   const filter = HISTORY_FILTERS[hist];
-  const shown = filter.types ? events.filter((e) => (filter.types as readonly string[]).includes(e.eventType)) : events;
+  // One hours field: "remaining" changes mirror estimate changes (or Done/Reopen), so they are not listed.
+  const visible = events.filter((e) => e.eventType !== "remaining_changed");
+  const shown = filter.types ? visible.filter((e) => (filter.types as readonly string[]).includes(e.eventType)) : visible;
   const context: SentenceContext = {
     names,
     timeZone: viewer.timezone,
@@ -262,20 +264,18 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
             {
               key: "estimate",
               label: "Estimate",
-              display: <span className="num">{item.estimateH === null ? "–" : `${item.estimateH} h`}</span>,
+              display: (
+                <span className="num">
+                  {item.estimateH === null ? `– (project default ${item.defaultEstimateH} h used)` : `${item.estimateH} h`}
+                </span>
+              ),
               ...(editable ? { field: "estimateH" as const, value: item.estimateH === null ? "" : String(item.estimateH), input: { kind: "number" as const } } : {}),
-            },
-            {
-              key: "remaining",
-              label: "Hours left",
-              display: <span className="num">{item.remainingH === null ? "– (uses estimate)" : `${item.remainingH} h`}</span>,
-              ...(editable ? { field: "remainingH" as const, value: item.remainingH === null ? "" : String(item.remainingH), input: { kind: "number" as const } } : {}),
             },
             {
               key: "due",
               label: "Due",
               display: formatDue(item.dueDate),
-              ...(editable ? { field: "dueDate" as const, value: item.dueDate ?? "", input: { kind: "date" as const } } : {}),
+              ...(editable ? { field: "dueDate" as const, value: item.dueDate ?? "", input: { kind: "date" as const, min: today } } : {}),
             },
             isOpen(item.status)
               ? { key: "days", label: "Days in phase", display: `${days} working day${days === 1 ? "" : "s"}` }
@@ -295,9 +295,8 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
           ]}
         />
         {editable ? <p className="-mt-4 text-xs leading-relaxed text-ink-3">
-            Hover a value and click the pencil to edit it. Hours left counts toward the assignee&apos;s load in the week
-            the task is due (this week if it has no due date or is overdue); changing the estimate moves hours left by
-            the same amount.
+            Hover a value and click the pencil to edit it. The estimate counts toward the assignee&apos;s load in the week
+            the task is due (this week if it has no due date or is overdue), and drops to 0 when the task is Done.
           </p> : null}
 
         <StageStrip segments={segments} />

@@ -9,8 +9,8 @@ import { getProfile, getSessionUser } from "@/lib/auth/guards";
 import { getPlannedCap, getPlanningInput } from "@/lib/data/availability";
 import { getItem, type WorkItem } from "@/lib/data/items";
 import { DataError } from "@/lib/data/projects";
-import { todayIn } from "@/lib/domain/dates";
-import { checkPlannedLimit, loadWeekFor, loadWeekNote, remainingAfterEstimateChange, type ItemLoadState } from "@/lib/domain/planned-limit";
+import { dueDateError, todayIn } from "@/lib/domain/dates";
+import { checkPlannedLimit, loadWeekFor, loadWeekNote, type ItemLoadState } from "@/lib/domain/planned-limit";
 import { countsInLoad } from "@/lib/domain/stages";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
@@ -84,6 +84,8 @@ export async function createItem(_prev: ActionResult, formData: FormData): Promi
   const parsed = createItemSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   const v = parsed.data;
+  const dueError = dueDateError(v.dueDate, todayIn((await getProfile()).timezone));
+  if (dueError) return { ok: false, error: dueError };
 
   const supabase = await createClient();
   if (v.assigneeId && v.stage >= 2 && v.stage <= 7 && v.status !== "done") {
@@ -136,7 +138,6 @@ const FIELD_MESSAGE: Record<string, string> = {
   stage: "Phase updated.",
   status: "Status updated.",
   estimateH: "Estimate saved.",
-  remainingH: "Hours updated.",
   dueDate: "Due date saved.",
   externalRef: "External ref saved.",
 };
@@ -179,24 +180,24 @@ export async function updateItemField(input: { itemId: string; field: string; va
     case "status":
       if (current.status === v.value) return { ok: true, message: FIELD_MESSAGE.status };
       after.status = v.value;
+      // Reopening restores the estimate as planned hours (the database does the same).
+      if (current.status === "done" && v.value !== "done") after.remainingH = current.estimateH;
       update = { status: v.value };
       break;
-    case "estimateH": {
-      // Hours left drives planned load, so it moves with the estimate (progress is kept).
-      const remaining = remainingAfterEstimateChange(current.estimateH, v.value, current.remainingH);
+    case "estimateH":
+      // One hours field: the database keeps hours left equal to the estimate on open tasks
+      // (migration 0019), so planned load follows the estimate.
       after.estimateH = v.value;
-      after.remainingH = remaining;
-      update = { estimate_h: v.value, remaining_h: remaining };
-      break;
-    }
-    case "remainingH":
       after.remainingH = v.value;
-      update = { remaining_h: v.value };
+      update = { estimate_h: v.value };
       break;
-    case "dueDate":
+    case "dueDate": {
+      const dueError = dueDateError(v.value, todayIn((await getProfile()).timezone));
+      if (dueError) return { ok: false, error: dueError };
       after.dueDate = v.value;
       update = { due_date: v.value };
       break;
+    }
   }
 
   if (v.field !== "title" && v.field !== "type" && v.field !== "externalRef") {
@@ -218,9 +219,6 @@ export async function updateItemField(input: { itemId: string; field: string; va
   if (!data?.length) return NOT_FOUND_OR_DENIED;
 
   refreshAll();
-  if (v.field === "estimateH" && after.remainingH !== current.remainingH && after.remainingH !== null) {
-    return { ok: true, message: `Estimate saved. Hours left is now ${after.remainingH} h.` };
-  }
   if (v.field === "dueDate" && countsInLoad(after.stage, after.status) && assigneeId) {
     const profile = await getProfile();
     const note = loadWeekNote(after.dueDate, todayIn(profile.timezone));
@@ -255,7 +253,8 @@ export async function setItemStatus(_prev: ActionResult, formData: FormData): Pr
       assigneeId: current.assigneeId,
       itemId: current.id,
       before: stateOf(current),
-      after: { ...stateOf(current), status },
+      // Reopening restores the estimate as planned hours (migration 0019).
+      after: { ...stateOf(current), status, remainingH: current.estimateH },
     });
     if (limit) return limit;
   }

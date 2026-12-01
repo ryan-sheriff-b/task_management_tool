@@ -23,7 +23,7 @@ type Member = { userId: string; name: string };
  * On success the drawer closes; the form is unmounted with it, so it is empty next time.
  * The planned limit and permissions are checked by the action and by RLS, as before.
  */
-export function AddItemDrawer({ projectId, members }: { projectId: string; members: Member[] }) {
+export function AddItemDrawer({ projectId, members, today }: { projectId: string; members: Member[]; today: string }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -41,14 +41,25 @@ export function AddItemDrawer({ projectId, members }: { projectId: string; membe
               planned load.
             </SheetDescription>
           </SheetHeader>
-          <AddItemForm projectId={projectId} members={members} onDone={() => setOpen(false)} />
+          <AddItemForm projectId={projectId} members={members} today={today} onDone={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
     </>
   );
 }
 
-function AddItemForm({ projectId, members, onDone }: { projectId: string; members: Member[]; onDone: () => void }) {
+function AddItemForm({
+  projectId,
+  members,
+  today,
+  onDone,
+}: {
+  projectId: string;
+  members: Member[];
+  /** The user's today (YYYY-MM-DD): earliest due date offered. The server checks it too. */
+  today: string;
+  onDone: () => void;
+}) {
   const [state, formAction, pending] = useActionState(async (previous: ActionResult, formData: FormData) => {
     const result = await createItem(previous, formData);
     if (result?.ok) onDone();
@@ -98,10 +109,10 @@ function AddItemForm({ projectId, members, onDone }: { projectId: string; member
             </NativeSelect>
           </Field>
           <Field label="Estimate (h)">
-            <Input name="estimateH" type="number" min="0" step="0.25" inputMode="decimal" />
+            <Input name="estimateH" type="number" min="0.25" max="999" step="0.25" inputMode="decimal" placeholder="e.g. 4" />
           </Field>
           <Field label="Due date">
-            <Input name="dueDate" type="date" />
+            <Input name="dueDate" type="date" min={today} />
           </Field>
         </div>
         <Field label="External ref">

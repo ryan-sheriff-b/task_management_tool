@@ -647,7 +647,7 @@ function MemberCard({
                         ) : null}
                       </span>
                       <span className="num text-sm text-ink-3">
-                        {i.daysInStage} d in phase · {i.hoursLeft} h left
+                        {i.daysInStage} d in phase · {i.hoursLeft} h
                         {i.dueDate && !i.overdue ? ` · due ${formatShortDate(i.dueDate)}` : ""}
                       </span>
                     </Link>

@@ -69,11 +69,17 @@ export function firstIssue(error: z.ZodError): string {
 // ---------------------------------------------------------------------------
 // Blocks 3–6: items, updates, blockers, standups
 // ---------------------------------------------------------------------------
-const optionalHours = z
+/**
+ * A task estimate: empty (no estimate; the project default is used) or 0.25–999 hours in
+ * quarter hours. The database enforces the same range (migration 0019).
+ */
+export const estimateHours = z
   .string()
   .trim()
   .transform((value) => (value === "" ? null : Number(value)))
-  .refine((value) => value === null || (Number.isFinite(value) && value >= 0 && value <= 9999), "Enter hours from 0 to 9999.");
+  .refine((value) => value === null || Number.isFinite(value), "Enter the estimate as a number of hours, e.g. 1.5.")
+  .refine((value) => value === null || (value >= 0.25 && value <= 999), "Enter an estimate from 0.25 to 999 hours.")
+  .refine((value) => value === null || Number.isInteger(value * 4), "Use quarter hours, e.g. 1, 1.25, 1.5 or 1.75.");
 
 export const itemTypeSchema = z.enum(["story", "bug", "task", "support"]);
 /** Phase 1–7 (Backlog … UAT). */
@@ -91,7 +97,7 @@ export const createItemSchema = z.object({
     .pipe(uuid.nullable()),
   stage: stageSchema,
   status: statusSchema.default("todo"),
-  estimateH: optionalHours,
+  estimateH: estimateHours,
   dueDate: optionalIsoDate,
   externalRef: z
     .string()
@@ -107,8 +113,7 @@ export const itemFieldSchema = z.discriminatedUnion("field", [
   z.object({ itemId: uuid, field: z.literal("assigneeId"), value: createItemSchema.shape.assigneeId }),
   z.object({ itemId: uuid, field: z.literal("stage"), value: stageSchema }),
   z.object({ itemId: uuid, field: z.literal("status"), value: statusSchema }),
-  z.object({ itemId: uuid, field: z.literal("estimateH"), value: optionalHours }),
-  z.object({ itemId: uuid, field: z.literal("remainingH"), value: optionalHours }),
+  z.object({ itemId: uuid, field: z.literal("estimateH"), value: estimateHours }),
   z.object({ itemId: uuid, field: z.literal("dueDate"), value: optionalIsoDate }),
   z.object({ itemId: uuid, field: z.literal("externalRef"), value: createItemSchema.shape.externalRef }),
 ]);
