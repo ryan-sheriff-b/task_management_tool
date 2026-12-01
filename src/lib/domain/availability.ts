@@ -226,7 +226,7 @@ export function parseAvailabilityInput(data: unknown): AvailabilityInput {
   const str = (v: unknown) => (typeof v === "string" ? v : null);
 
   return {
-    hoursPerDay: num(d.hours_per_day, 8),
+    hoursPerDay: num(d.hours_per_day, 9),
     leave: list(d.leave).map((l) => ({ date: String(l.date), portion: num(l.portion) })),
     nonProject: list(d.non_project).map((n) => ({
       date: str(n.date),

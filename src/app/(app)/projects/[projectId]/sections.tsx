@@ -262,7 +262,7 @@ export function LeaveSection({
           <DataTableBody>
             {leave.map((entry) => {
               const member = memberById.get(entry.userId);
-              const hoursPerDay = member?.hoursPerDay ?? 8;
+              const hoursPerDay = member?.hoursPerDay ?? 9;
               const capacity = dayCapacity({
                 hoursPerDay,
                 leavePortion: entry.portion as LeavePortion,

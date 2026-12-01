@@ -72,7 +72,7 @@ export async function listProjectMembers(projectId: string): Promise<ProjectMemb
       role: row.project_role,
       name: row.profiles?.name ?? "Unknown",
       email: row.profiles?.email ?? "",
-      hoursPerDay: Number(row.profiles?.hours_per_day ?? 8),
+      hoursPerDay: Number(row.profiles?.hours_per_day ?? 9),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
