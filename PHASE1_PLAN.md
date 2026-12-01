@@ -315,3 +315,8 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - Project page: the Members tab is "Members"; the Work items side panel shows "Planned hours by member".
 - Seeds no longer write allocations; dev1 still reproduces the 8.2 load from task hours (PAY 22 h + RTL 8 h, 1 leave day).
 - Not run here (no database): `pnpm db:reset`, `supabase test db`, `pnpm seed`, `pnpm seed:rlj`.
+
+**Functional re-check fixes (3 Dec 2026).**
+- Migration `20261203000020_item_access_project_scoped.sql`: a member of project A who is Lead of project B could edit and manage A's items assigned to someone also in B (cross-project `is_team_lead_of` inside `can_edit_item`/`can_manage_item`). Both helpers now follow the item's own project only, matching `canEditItem`/`canManageItem`. pgTAP: `item_access_project_scoped.test.sql`.
+- Team Board: Leads were given the company directory, so people from other projects showed as "Not on a project", "Not submitted" and "—", and their person page was forbidden. The board now lists the profiles RLS lets the viewer see; "Not on a project" is offered only when it can contain someone.
+- Not run here (no database): `pnpm db:reset`, `supabase test db`.
