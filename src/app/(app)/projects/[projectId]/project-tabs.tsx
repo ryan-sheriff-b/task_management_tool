@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 export const PROJECT_TABS = [
   { key: "items", label: "Work items" },
-  { key: "members", label: "Members & allocation" },
+  { key: "members", label: "Members" },
   { key: "leave", label: "Leave & non-project time" },
   { key: "settings", label: "Settings" },
 ] as const;

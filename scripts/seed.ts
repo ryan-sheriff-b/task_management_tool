@@ -60,21 +60,6 @@ const MEMBERSHIPS: SeedMembership[] = [
   { projectKey: "SEC", local: "dev6", role: "member" },
 ];
 
-// Allocations from Monday of the current week (FR-TEAM-02).
-// dev1 matches spec 8.2 (PAY 60 / RTL 40). dev2 is deliberately over-allocated (70 + 40 = 110%).
-const ALLOCATIONS: Array<{ local: string; projectKey: string; percent: number }> = [
-  { local: "dev1", projectKey: "PAY", percent: 60 },
-  { local: "dev1", projectKey: "RTL", percent: 40 },
-  { local: "dev2", projectKey: "PAY", percent: 70 },
-  { local: "dev2", projectKey: "RTL", percent: 40 },
-  { local: "dev3", projectKey: "PAY", percent: 100 },
-  { local: "dev4", projectKey: "RTL", percent: 100 },
-  { local: "dev5", projectKey: "PAY", percent: 50 },
-  { local: "dev5", projectKey: "RTL", percent: 50 },
-  { local: "dev6", projectKey: "SEC", percent: 50 },
-  { local: "dev6", projectKey: "PAY", percent: 50 },
-];
-
 // Leave this week (FR-TEAM-03): dev1 has 1 full day (spec 8.2), dev3 has a half day.
 const LEAVE: Array<{ local: string; weekdayOffset: number; portion: 0.5 | 1 }> = [
   { local: "dev1", weekdayOffset: 2, portion: 1 },
@@ -301,21 +286,9 @@ async function main(): Promise<void> {
     return id;
   };
 
-  // 5. Allocations: replace the seeded developers' allocations so reruns stay exact.
+  // 5. Planned load comes from task hours (no allocation %). dev1 reproduces spec 8.2 from its
+  //    items below: PAY 22 h + RTL 8 h this week, with 1 day of leave.
   const monday = mondayOfThisWeek();
-  const allocatedIds = [...new Set(ALLOCATIONS.map((a) => idOf(a.local)))];
-  const { error: allocationDeleteError } = await admin.from("allocations").delete().in("user_id", allocatedIds);
-  if (allocationDeleteError) throw new Error(`allocation reset failed: ${allocationDeleteError.message}`);
-
-  const { error: allocationError } = await admin.from("allocations").insert(
-    ALLOCATIONS.map((a) => {
-      const projectId = projectIds.get(a.projectKey);
-      if (!projectId) throw new Error(`allocation refers to unknown project: ${a.projectKey}`);
-      return { user_id: idOf(a.local), project_id: projectId, percent: a.percent, from_date: isoPlusDays(monday, 0) };
-    }),
-  );
-  if (allocationError) throw new Error(`allocation insert failed: ${allocationError.message}`);
-  console.log(`  allocations: ${ALLOCATIONS.length} (dev2 is over-allocated at 110% on purpose)`);
 
   // 6. Leave, keyed on (user_id, date).
   const { error: leaveError } = await admin.from("leave").upsert(

@@ -87,10 +87,6 @@ function item(overrides: Partial<AvailabilityItem>): AvailabilityItem {
 
 const example82: AvailabilityInput = {
   hoursPerDay: 8,
-  allocations: [
-    { projectId: "pay", label: "PAY", percent: 60, fromDate: "2026-11-01", toDate: null },
-    { projectId: "rtl", label: "RTL", percent: 40, fromDate: "2026-11-01", toDate: null },
-  ],
   leave: [{ date: "2026-12-02", portion: 1 }],
   nonProject: [],
   holidays: [],
@@ -106,12 +102,12 @@ const example82: AvailabilityInput = {
   hasUpdateToday: false,
 };
 
-describe("periodAvailability – spec 8.2 worked example", () => {
+describe("periodAvailability – task-hour capacity (allocation % removed)", () => {
   const result = periodAvailability(example82, WEEK, TODAY);
   const pay = result.byProject.find((p) => p.projectId === "pay")!;
   const rtl = result.byProject.find((p) => p.projectId === "rtl")!;
 
-  it("capacity 32, load 30, free 2", () => {
+  it("capacity 32 (5 days × 8 h, 1 leave day), load 30, free 2", () => {
     expect(result.capacity).toBeCloseTo(32, 9);
     expect(result.load).toBe(30);
     expect(result.free).toBeCloseTo(2, 9);
@@ -122,18 +118,12 @@ describe("periodAvailability – spec 8.2 worked example", () => {
     expect(result.band).toBe("optimal");
   });
 
-  it("PAY 19.2 / 22 = 115% Over", () => {
-    expect(pay.capacity).toBeCloseTo(19.2, 9);
+  it("per project: planned hours and share of the week (PAY 22 h = 69%, RTL 8 h = 25%)", () => {
     expect(pay.load).toBe(22);
-    expect(roundPct(pay.utilisationPct)).toBe(115);
-    expect(pay.band).toBe("over");
-  });
-
-  it("RTL 12.8 / 8 = 63% Free", () => {
-    expect(rtl.capacity).toBeCloseTo(12.8, 9);
+    expect(roundPct(pay.sharePct)).toBe(69);
     expect(rtl.load).toBe(8);
-    expect(roundPct(rtl.utilisationPct)).toBe(63);
-    expect(rtl.band).toBe("free");
+    expect(roundPct(rtl.sharePct)).toBe(25);
+    expect(result.byProject.map((p) => p.label)).toEqual(["PAY", "RTL"]);
   });
 
   it("2 h of non-project time brings capacity to 30", () => {
@@ -198,7 +188,6 @@ describe("parseAvailabilityInput", () => {
   it("parses the RPC shape including masked projects", () => {
     const parsed = parseAvailabilityInput({
       hours_per_day: "7.5",
-      allocations: [{ project_id: null, label: "C-099", percent: "50", from_date: "2026-11-01", to_date: null }],
       leave: [{ date: "2026-12-02", portion: "0.5" }],
       non_project: [{ date: null, weekday: 1, hours: "1" }],
       holidays: ["2026-12-25"],
@@ -206,7 +195,6 @@ describe("parseAvailabilityInput", () => {
       has_update_today: true,
     });
     expect(parsed.hoursPerDay).toBe(7.5);
-    expect(parsed.allocations[0]).toMatchObject({ projectId: null, label: "C-099", percent: 50 });
     expect(parsed.items[0]).toMatchObject({ estimateH: 3, remainingH: null, projectId: null });
     expect(parsed.hasUpdateToday).toBe(true);
   });

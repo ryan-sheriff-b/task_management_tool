@@ -4,7 +4,6 @@ import { usePathname } from "next/navigation";
 import {
   OctagonAlert,
   FolderKanban,
-  PieChart,
   LayoutDashboard,
   LayoutGrid,
   ShieldCheck,
@@ -34,13 +33,6 @@ const LINKS = [
     icon: <FolderKanban />,
   },
   {
-    key: "allocation",
-    label: "Allocation",
-    href: "/allocation",
-    icon: <PieChart />,
-    allocatorOnly: true,
-  },
-  {
     key: "admin",
     label: "Admin",
     href: "/admin",
@@ -50,12 +42,11 @@ const LINKS = [
 ] as const;
 
 /** Main navigation. The active item follows the pathname (and stays active on nested routes). */
-export function NavLinks({ isSysadmin, canAllocate }: { isSysadmin: boolean; canAllocate: boolean }) {
+export function NavLinks({ isSysadmin }: { isSysadmin: boolean }) {
   const pathname = usePathname();
 
   const items: SegmentedItem[] = LINKS.filter(
-    (link) =>
-      (!("sysadminOnly" in link) || isSysadmin) && (!("allocatorOnly" in link) || canAllocate),
+    (link) => !("sysadminOnly" in link) || isSysadmin,
   ).map((link) => ({
     key: link.key,
     label: link.label,

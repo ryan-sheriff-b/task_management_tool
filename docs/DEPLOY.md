@@ -50,7 +50,7 @@ needs **IT Security sign-off** before production.
       Permissions-Policy (`curl -sI https://<staging-domain>/login`).
 - [ ] No secrets in the browser bundle:
       `grep -rlE "service_role|SUPABASE_SERVICE_ROLE_KEY|sb_secret_" .next/static` finds nothing.
-- [ ] Audit log shows sign-ins, role changes, allocation and leave changes.
+- [ ] Audit log shows sign-ins, role changes, membership and leave changes.
 - [ ] Mock standup with 6 seeded members (local) finishes in under 15 minutes and the summary copies.
 - [ ] IT Security sign-off recorded for D1 (Vercel + Supabase instead of AWS).
 

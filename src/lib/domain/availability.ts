@@ -1,10 +1,13 @@
 // Availability maths (PHASE1_PLAN.md section 5, spec §8.1, decision D4). Pure functions only.
 //
-//   capacity(project) = Σ_d [H·(1−leave_d)·(1−holiday_d) − NP_d] · alloc_d(project)
+//   capacity          = Σ_d [H·(1−leave_d)·(1−holiday_d) − NP_d]   (working days; no allocation %)
 //   load              = Σ effectiveRemaining(item) for items in stages 2–7 that are due in the
 //                       period; items with no due date and overdue open items count in the
 //                       current week.
 //   utilisation       = load / capacity;  free = capacity − load
+//   byProject         = each project's planned hours and share of the week's capacity
+//   (Allocation % was removed on 1 Dec 2026: planned load comes from task hours. The planned
+//    limit – default 80% – is checked by planned-limit.ts.)
 //   bands             = Free < 80 ≤ Optimal ≤ 100 < Stretched ≤ 110 < Over
 
 import { addDaysIso, type IsoDate } from "./dates";
@@ -39,15 +42,6 @@ export function leaveLabel(portion: number): string {
 // ---------------------------------------------------------------------------
 // Inputs (shape of the availability_inputs RPC, already parsed)
 // ---------------------------------------------------------------------------
-export type AvailabilityAllocation = {
-  /** null when the viewer is not a member of the project (masked, NFR-08). */
-  projectId: string | null;
-  label: string;
-  percent: number;
-  fromDate: IsoDate;
-  toDate: IsoDate | null;
-};
-
 export type AvailabilityItem = {
   id: string | null;
   projectId: string | null;
@@ -62,7 +56,6 @@ export type AvailabilityItem = {
 
 export type AvailabilityInput = {
   hoursPerDay: number;
-  allocations: AvailabilityAllocation[];
   leave: { date: IsoDate; portion: number }[];
   /** Either a specific date or a recurring weekday (1 = Monday … 5 = Friday). */
   nonProject: { date: IsoDate | null; weekday: number | null; hours: number }[];
@@ -108,16 +101,6 @@ export function effectiveRemaining(item: Pick<AvailabilityItem, "remainingH" | "
   return { hours: item.defaultEstimateH, estimateMissing: true };
 }
 
-function allocationOn(allocations: readonly AvailabilityAllocation[], day: IsoDate, key: string | null) {
-  let total = 0;
-  for (const a of allocations) {
-    if (a.fromDate <= day && (a.toDate === null || a.toDate >= day) && (key === null || projectKey(a) === key)) {
-      total += a.percent / 100;
-    }
-  }
-  return total;
-}
-
 /** Projects are grouped by id when visible, otherwise by their masked label. */
 export function projectKey(x: { projectId: string | null; label: string }): string {
   return x.projectId ?? `masked:${x.label}`;
@@ -141,10 +124,10 @@ export type ProjectAvailability = {
   key: string;
   projectId: string | null;
   label: string;
-  capacity: number;
+  /** Planned hours on this project in the period. */
   load: number;
-  utilisationPct: number;
-  band: Band;
+  /** load ÷ the person's total capacity × 100 (Infinity when there is no capacity). */
+  sharePct: number;
 };
 
 export type Availability = {
@@ -162,6 +145,51 @@ function summarise(capacity: number, load: number): { utilisationPct: number; ba
   return { utilisationPct, band: band(utilisationPct) };
 }
 
+/** Whether an open item counts in the load of `period` (§8.1 rules). */
+export function countsInPeriod(
+  item: Pick<AvailabilityItem, "stage" | "dueDate">,
+  period: { from: IsoDate; to: IsoDate },
+  today: IsoDate,
+): boolean {
+  if (!countsInLoad(item.stage)) return false;
+  const dueInPeriod = item.dueDate !== null && item.dueDate >= period.from && item.dueDate <= period.to;
+  const periodIncludesToday = period.from <= today && today <= period.to;
+  const carriedIntoThisWeek = periodIncludesToday && (item.dueDate === null || item.dueDate < today);
+  return dueInPeriod || carriedIntoThisWeek;
+}
+
+/** Capacity (hours) over the working days of a period: leave, holidays and non-project time removed. */
+export function periodCapacity(input: AvailabilityInput, period: { from: IsoDate; to: IsoDate }): number {
+  // Weekdays only; a holiday is visited too and contributes 0 through capacityDayFor.
+  return workingDaysIn(period.from, period.to).reduce((sum, day) => sum + dayCapacity(capacityDayFor(input, day)), 0);
+}
+
+function build(capacity: number, items: readonly AvailabilityItem[]): Availability {
+  const loadByKey = new Map<string, { projectId: string | null; label: string; load: number }>();
+  let estimateMissingCount = 0;
+  for (const item of items) {
+    const { hours, estimateMissing } = effectiveRemaining(item);
+    if (estimateMissing) estimateMissingCount += 1;
+    const key = projectKey(item);
+    const entry = loadByKey.get(key) ?? { projectId: item.projectId, label: item.label, load: 0 };
+    entry.load += hours;
+    loadByKey.set(key, entry);
+  }
+  const byProject: ProjectAvailability[] = [...loadByKey.entries()]
+    .map(([key, p]) => ({
+      key,
+      projectId: p.projectId,
+      label: p.label,
+      load: p.load,
+      sharePct: capacity > 0 ? (p.load / capacity) * 100 : p.load > 0 ? Infinity : 0,
+    }))
+    .filter((p) => p.load > 0)
+    .sort((a, b) => b.load - a.load || a.label.localeCompare(b.label));
+
+  const load = byProject.reduce((sum, p) => sum + p.load, 0);
+  return { capacity, load, free: capacity - load, ...summarise(capacity, load), estimateMissingCount, byProject };
+}
+
 /**
  * Week (or any period) view, §8.1. `today` decides which items count "in the current week"
  * (no due date, or overdue and still open).
@@ -171,47 +199,10 @@ export function periodAvailability(
   period: { from: IsoDate; to: IsoDate },
   today: IsoDate,
 ): Availability {
-  const periodIncludesToday = period.from <= today && today <= period.to;
-
-  // Capacity per project key.
-  const keys = new Map<string, { projectId: string | null; label: string }>();
-  for (const a of input.allocations) keys.set(projectKey(a), { projectId: a.projectId, label: a.label });
-  for (const i of input.items) if (!keys.has(projectKey(i))) keys.set(projectKey(i), { projectId: i.projectId, label: i.label });
-
-  // Weekdays only; a holiday is visited too and contributes 0 through capacityDayFor.
-  const capacityByKey = new Map<string, number>();
-  for (const day of workingDaysIn(period.from, period.to)) {
-    const dayCap = dayCapacity(capacityDayFor(input, day));
-    for (const key of keys.keys()) {
-      capacityByKey.set(key, (capacityByKey.get(key) ?? 0) + dayCap * allocationOn(input.allocations, day, key));
-    }
-  }
-
-  // Load per project key.
-  const loadByKey = new Map<string, number>();
-  let estimateMissingCount = 0;
-  for (const item of input.items) {
-    if (!countsInLoad(item.stage)) continue;
-    const dueInPeriod = item.dueDate !== null && item.dueDate >= period.from && item.dueDate <= period.to;
-    const carriedIntoThisWeek = periodIncludesToday && (item.dueDate === null || item.dueDate < today);
-    if (!dueInPeriod && !carriedIntoThisWeek) continue;
-    const { hours, estimateMissing } = effectiveRemaining(item);
-    if (estimateMissing) estimateMissingCount += 1;
-    loadByKey.set(projectKey(item), (loadByKey.get(projectKey(item)) ?? 0) + hours);
-  }
-
-  const byProject: ProjectAvailability[] = [...keys.entries()]
-    .map(([key, meta]) => {
-      const capacity = capacityByKey.get(key) ?? 0;
-      const load = loadByKey.get(key) ?? 0;
-      return { key, ...meta, capacity, load, ...summarise(capacity, load) };
-    })
-    .filter((p) => p.capacity > 0 || p.load > 0)
-    .sort((a, b) => a.label.localeCompare(b.label));
-
-  const capacity = byProject.reduce((sum, p) => sum + p.capacity, 0);
-  const load = byProject.reduce((sum, p) => sum + p.load, 0);
-  return { capacity, load, free: capacity - load, ...summarise(capacity, load), estimateMissingCount, byProject };
+  return build(
+    periodCapacity(input, period),
+    input.items.filter((item) => countsInPeriod(item, period, today)),
+  );
 }
 
 /**
@@ -219,34 +210,11 @@ export function periodAvailability(
  * With no update yet, falls back to open items due today or overdue.
  */
 export function todayAvailability(input: AvailabilityInput, today: IsoDate): Availability {
-  const capDay = isWorkingDay(today, new Set(input.holidays)) ? dayCapacity(capacityDayFor(input, today)) : 0;
-  const keys = new Map<string, { projectId: string | null; label: string }>();
-  for (const a of input.allocations) keys.set(projectKey(a), { projectId: a.projectId, label: a.label });
-  for (const i of input.items) if (!keys.has(projectKey(i))) keys.set(projectKey(i), { projectId: i.projectId, label: i.label });
-
+  const capacity = isWorkingDay(today, new Set(input.holidays)) ? dayCapacity(capacityDayFor(input, today)) : 0;
   const counted = input.items.filter((item) =>
     input.hasUpdateToday ? item.pickedToday : item.dueDate !== null && item.dueDate <= today,
   );
-  const loadByKey = new Map<string, number>();
-  let estimateMissingCount = 0;
-  for (const item of counted) {
-    const { hours, estimateMissing } = effectiveRemaining(item);
-    if (estimateMissing) estimateMissingCount += 1;
-    loadByKey.set(projectKey(item), (loadByKey.get(projectKey(item)) ?? 0) + hours);
-  }
-
-  const byProject = [...keys.entries()]
-    .map(([key, meta]) => {
-      const capacity = capDay * allocationOn(input.allocations, today, key);
-      const load = loadByKey.get(key) ?? 0;
-      return { key, ...meta, capacity, load, ...summarise(capacity, load) };
-    })
-    .filter((p) => p.capacity > 0 || p.load > 0)
-    .sort((a, b) => a.label.localeCompare(b.label));
-
-  const capacity = byProject.reduce((sum, p) => sum + p.capacity, 0);
-  const load = byProject.reduce((sum, p) => sum + p.load, 0);
-  return { capacity, load, free: capacity - load, ...summarise(capacity, load), estimateMissingCount, byProject };
+  return build(capacity, counted);
 }
 
 /** Parses one row of the availability_inputs RPC. Unknown shapes become empty lists. */
@@ -259,13 +227,6 @@ export function parseAvailabilityInput(data: unknown): AvailabilityInput {
 
   return {
     hoursPerDay: num(d.hours_per_day, 8),
-    allocations: list(d.allocations).map((a) => ({
-      projectId: str(a.project_id),
-      label: String(a.label ?? ""),
-      percent: num(a.percent),
-      fromDate: String(a.from_date),
-      toDate: str(a.to_date),
-    })),
     leave: list(d.leave).map((l) => ({ date: String(l.date), portion: num(l.portion) })),
     nonProject: list(d.non_project).map((n) => ({
       date: str(n.date),

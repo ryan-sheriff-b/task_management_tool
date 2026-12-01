@@ -5,7 +5,12 @@
 // Comments are the one exception the plan allows (item_events rows of type 'comment').
 
 import { revalidatePath } from "next/cache";
-import { getSessionUser } from "@/lib/auth/guards";
+import { getProfile, getSessionUser } from "@/lib/auth/guards";
+import { getPlannedCap, getPlanningInput } from "@/lib/data/availability";
+import { getItem, type WorkItem } from "@/lib/data/items";
+import { DataError } from "@/lib/data/projects";
+import { todayIn } from "@/lib/domain/dates";
+import { checkPlannedLimit, loadWeekFor, type ItemLoadState } from "@/lib/domain/planned-limit";
 import { createClient } from "@/lib/supabase/server";
 import { dbFailure, NOT_FOUND_OR_DENIED, SIGNED_OUT, type ActionResult } from "@/lib/actions/result";
 import {
@@ -25,6 +30,52 @@ function refreshAll() {
   revalidatePath("/", "layout");
 }
 
+function stateOf(item: WorkItem): ItemLoadState {
+  return {
+    stage: item.stage,
+    remainingH: item.remainingH,
+    estimateH: item.estimateH,
+    defaultEstimateH: item.defaultEstimateH,
+    dueDate: item.dueDate,
+  };
+}
+
+/**
+ * Planned-load limit (default 80%, 20% kept free for ad hoc work), checked BEFORE a change that
+ * adds hours to the assignee's week. Returns an error result to send back, or null to go ahead.
+ * Changes that do not add load (fewer hours, Backlog, Done) are never blocked.
+ */
+async function plannedLimitError(args: {
+  assigneeId: string | null;
+  itemId: string | null;
+  before: ItemLoadState | null;
+  after: ItemLoadState;
+}): Promise<ActionResult> {
+  const { assigneeId, itemId, before, after } = args;
+  if (!assigneeId || after.stage < 2 || after.stage > 7) return null;
+  try {
+    const profile = await getProfile();
+    const today = todayIn(profile.timezone);
+    const [cap, planning] = await Promise.all([getPlannedCap(), getPlanningInput(assigneeId, loadWeekFor(after.dueDate, today))]);
+    if (!planning) {
+      // The caller cannot see this person's load; the database's own rules still apply to the write.
+      console.warn("[action] planned limit skipped: assignee not visible", { itemId });
+      return null;
+    }
+    const result = checkPlannedLimit({
+      input: planning.input,
+      today: planning.today,
+      capPct: cap,
+      personName: planning.name,
+      change: { itemId, before, after },
+    });
+    return result.ok ? null : { ok: false, error: result.message };
+  } catch (error) {
+    if (error instanceof DataError) return { ok: false, error: error.message };
+    throw error;
+  }
+}
+
 export async function createItem(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   if (!(await getSessionUser())) return SIGNED_OUT;
   const parsed = createItemSchema.safeParse(formFields(formData));
@@ -32,6 +83,23 @@ export async function createItem(_prev: ActionResult, formData: FormData): Promi
   const v = parsed.data;
 
   const supabase = await createClient();
+  if (v.assigneeId && v.stage >= 2 && v.stage <= 7) {
+    const { data: project } = await supabase.from("projects").select("default_estimate_h").eq("id", v.projectId).maybeSingle();
+    const limit = await plannedLimitError({
+      assigneeId: v.assigneeId,
+      itemId: null,
+      before: null,
+      after: {
+        stage: v.stage,
+        remainingH: v.estimateH,
+        estimateH: v.estimateH,
+        defaultEstimateH: Number(project?.default_estimate_h ?? 4),
+        dueDate: v.dueDate,
+      },
+    });
+    if (limit) return limit;
+  }
+
   const { data, error } = await supabase
     .from("work_items")
     .insert({
@@ -63,6 +131,22 @@ export async function updateItem(_prev: ActionResult, formData: FormData): Promi
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   const v = parsed.data;
 
+  const current = await getItem(v.itemId);
+  if (!current) return NOT_FOUND_OR_DENIED;
+  const limit = await plannedLimitError({
+    assigneeId: v.assigneeId,
+    itemId: current.id,
+    before: current.assigneeId === v.assigneeId ? stateOf(current) : null,
+    after: {
+      stage: v.stage,
+      remainingH: v.remainingH,
+      estimateH: v.estimateH,
+      defaultEstimateH: current.defaultEstimateH,
+      dueDate: v.dueDate,
+    },
+  });
+  if (limit) return limit;
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("work_items")
@@ -91,6 +175,16 @@ export async function setItemStage(_prev: ActionResult, formData: FormData): Pro
   const parsed = itemStageSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
 
+  const current = await getItem(parsed.data.itemId);
+  if (!current) return NOT_FOUND_OR_DENIED;
+  const limit = await plannedLimitError({
+    assigneeId: current.assigneeId,
+    itemId: current.id,
+    before: stateOf(current),
+    after: { ...stateOf(current), stage: parsed.data.stage },
+  });
+  if (limit) return limit;
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("work_items")
@@ -109,6 +203,16 @@ export async function setItemRemaining(_prev: ActionResult, formData: FormData):
   if (!(await getSessionUser())) return SIGNED_OUT;
   const parsed = itemHoursSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+
+  const current = await getItem(parsed.data.itemId);
+  if (!current) return NOT_FOUND_OR_DENIED;
+  const limit = await plannedLimitError({
+    assigneeId: current.assigneeId,
+    itemId: current.id,
+    before: stateOf(current),
+    after: { ...stateOf(current), remainingH: parsed.data.remainingH },
+  });
+  if (limit) return limit;
 
   const supabase = await createClient();
   const { data, error } = await supabase

@@ -7,13 +7,6 @@ type DbError = { code?: string; message?: string } | null | undefined;
 
 // Messages raised on purpose by our own triggers. Safe to show; everything else stays generic.
 const KNOWN_TRIGGER_MESSAGES = new Set([
-  "Planned allocation above the limit: a person's total across projects cannot exceed the planned limit, so time stays free for ad hoc work.",
-  "The week must start on a Monday.",
-  "Choose this week only or from this week onwards.",
-  "Each allocation must be between 0 and 100 percent.",
-  "Too many changes at once.",
-  "the person must be a member of the project before they can be allocated",
-  "only project administrators can move an allocation to another person or project",
   "only system administrators can change a global role",
   "the assignee must be a member of the project",
   "an item cannot be moved to another project",

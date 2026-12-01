@@ -30,7 +30,7 @@ pnpm install
 supabase start            # local Postgres, Auth, Mailpit (http://127.0.0.1:54324)
 cp .env.example .env.local   # then fill in the values printed by `supabase status`
 pnpm db:reset             # re-applies all migrations
-pnpm seed                 # demo users, projects, allocations, leave, ~40 items, a blocker
+pnpm seed                 # demo users, projects, leave, ~40 items, a blocker
 pnpm dev                  # http://localhost:3000
 ```
 
@@ -70,6 +70,7 @@ supabase/migrations/   0001 core schema · 0002 helpers · 0003 RLS core · 0004
                        0005 items, history, blockers, updates, standups · 0006 availability RPC
                        0007 sysadmin profile updates · 0008 invitations · 0009 service-role timestamps
                        0010 multi-team standups (superseded) · 0011 remove teams (people by project)
+                       0012 weekly allocation grid + 80% limit (superseded) · 0013 drop allocations
 supabase/tests/        pgTAP suites
 src/lib/domain/        pure business maths + vitest (no DB access)
 src/lib/data/          server-only reads (user JWT → RLS)

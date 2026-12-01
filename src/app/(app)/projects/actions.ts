@@ -9,9 +9,6 @@ import { getSessionUser } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { dbFailure, NOT_FOUND_OR_DENIED, SIGNED_OUT, type ActionResult } from "@/lib/actions/result";
 import {
-  allocationKeySchema,
-  allocationSchema,
-  allocationUpdateSchema,
   createProjectSchema,
   firstIssue,
   formFields,
@@ -135,7 +132,6 @@ export async function removeProjectMember(
   }
 
   const supabase = await createClient();
-  // The member's allocations on this project are removed by the FK cascade (and audited).
   const { data, error } = await supabase
     .from("project_members")
     .delete()
@@ -147,66 +143,6 @@ export async function removeProjectMember(
 
   revalidatePath(projectPath(projectId));
   return { ok: true, message: "Member removed." };
-}
-
-export async function createAllocation(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  if (!(await getSessionUser())) return SIGNED_OUT;
-  const parsed = allocationSchema.safeParse(formFields(formData));
-  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
-  const { projectId, userId, percent, fromDate, toDate } = parsed.data;
-
-  const supabase = await createClient();
-  const { error } = await supabase.from("allocations").insert({
-    project_id: projectId,
-    user_id: userId,
-    percent,
-    from_date: fromDate,
-    to_date: toDate,
-  });
-  if (error) return dbFailure("createAllocation", error);
-
-  revalidatePath(projectPath(projectId));
-  return { ok: true, message: "Allocation added." };
-}
-
-export async function updateAllocation(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  if (!(await getSessionUser())) return SIGNED_OUT;
-  const parsed = allocationUpdateSchema.safeParse(formFields(formData));
-  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
-  const { allocationId, projectId, percent, fromDate, toDate } = parsed.data;
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("allocations")
-    .update({ percent, from_date: fromDate, to_date: toDate })
-    .eq("id", allocationId)
-    .eq("project_id", projectId)
-    .select("id");
-  if (error) return dbFailure("updateAllocation", error);
-  if (!data?.length) return NOT_FOUND_OR_DENIED;
-
-  revalidatePath(projectPath(projectId));
-  return { ok: true, message: "Allocation saved." };
-}
-
-export async function deleteAllocation(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  if (!(await getSessionUser())) return SIGNED_OUT;
-  const parsed = allocationKeySchema.safeParse(formFields(formData));
-  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
-  const { allocationId, projectId } = parsed.data;
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("allocations")
-    .delete()
-    .eq("id", allocationId)
-    .eq("project_id", projectId)
-    .select("id");
-  if (error) return dbFailure("deleteAllocation", error);
-  if (!data?.length) return NOT_FOUND_OR_DENIED;
-
-  revalidatePath(projectPath(projectId));
-  return { ok: true, message: "Allocation removed." };
 }
 
 export async function addLeave(_prev: ActionResult, formData: FormData): Promise<ActionResult> {

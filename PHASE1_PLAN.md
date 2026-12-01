@@ -308,3 +308,10 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - App: Teams tab and pages removed; Team Board at `/board`; Blockers page groups by project; seeds organised by project (RLJ seed adds a person with no project and two pending invitations).
 - **Data loss on deploy:** teams, team memberships and past standup sessions are deleted in every database the migration runs on. Run `pnpm db:reset`, `supabase test db` and `pnpm seed` locally before `supabase db push --remote`.
 
+
+**Allocations replaced by task-based planning (2 Dec 2026).**
+- Manual allocation % is gone: no Allocation tab, no allocation forms on the project page, no `allocations` table (migration 0013 drops it; 0012's weekly grid is superseded, its `app_settings.planned_allocation_cap` stays).
+- Planned load = a person's task hours (effective remaining hours of open items in stages 2–7) ÷ their capacity (hours/day × working days − leave − non-project time). The planned limit (default 80%) is enforced when assigning or re-estimating tasks, so 20% stays free for ad hoc work.
+- Project page: the Members tab is "Members"; the Work items side panel shows "Planned hours by member".
+- Seeds no longer write allocations; dev1 still reproduces the 8.2 load from task hours (PAY 22 h + RTL 8 h, 1 leave day).
+- Not run here (no database): `pnpm db:reset`, `supabase test db`, `pnpm seed`, `pnpm seed:rlj`.

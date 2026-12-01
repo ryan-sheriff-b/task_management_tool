@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  allocationSchema,
   createProjectSchema,
   leaveSchema,
   projectSettingsSchema,
@@ -18,24 +17,6 @@ describe("setup validation", () => {
 
   it("rejects a project key that starts with a digit", () => {
     expect(createProjectSchema.safeParse({ key: "1PAY", name: "x", clientCode: "c" }).success).toBe(false);
-  });
-
-  it("accepts an open-ended allocation and rejects more than 100%", () => {
-    const base = { projectId, userId, fromDate: "2026-12-01", toDate: "" };
-    expect(allocationSchema.parse({ ...base, percent: "60" })).toMatchObject({ percent: 60, toDate: null });
-    expect(allocationSchema.safeParse({ ...base, percent: "101" }).success).toBe(false);
-    expect(allocationSchema.safeParse({ ...base, percent: "0" }).success).toBe(false);
-  });
-
-  it("rejects an allocation that ends before it starts", () => {
-    const result = allocationSchema.safeParse({
-      projectId,
-      userId,
-      percent: "50",
-      fromDate: "2026-12-10",
-      toDate: "2026-12-01",
-    });
-    expect(result.success).toBe(false);
   });
 
   it("only allows half or full days of leave", () => {

@@ -55,23 +55,6 @@ export const projectMemberSchema = z.object({
 
 export const projectMemberKeySchema = z.object({ projectId: uuid, userId: uuid });
 
-export const allocationSchema = z
-  .object({
-    projectId: uuid,
-    userId: uuid,
-    percent: z.coerce.number().gt(0, "Must be more than 0%.").max(100, "Cannot be more than 100%."),
-    fromDate: isoDate,
-    toDate: optionalIsoDate,
-  })
-  .refine((value) => value.toDate === null || value.toDate >= value.fromDate, {
-    message: "The end date must be on or after the start date.",
-    path: ["toDate"],
-  });
-
-export const allocationUpdateSchema = allocationSchema.and(z.object({ allocationId: uuid }));
-
-export const allocationKeySchema = z.object({ projectId: uuid, allocationId: uuid });
-
 export const leaveSchema = z.object({
   projectId: uuid,
   userId: uuid,
@@ -209,34 +192,3 @@ export const standupProgressSchema = z.object({
   perPersonSecs: z.record(uuid, z.number().int().min(0).max(24 * 3600)),
   parkingLot: z.array(z.string().trim().min(1).max(500)).max(50),
 });
-
-// ---------------------------------------------------------------------------
-// Weekly allocation grid (FR-TEAM-02)
-// ---------------------------------------------------------------------------
-export const weekAllocationsSchema = z.object({
-  weekStart: isoDate.refine((value) => new Date(`${value}T00:00:00Z`).getUTCDay() === 1, "The week must start on a Monday."),
-  mode: z.enum(["week", "onward"]),
-  cells: z
-    .array(
-      z.object({
-        userId: uuid,
-        projectId: uuid,
-        percent: z.number({ error: "Enter a number from 0 to 100." }).min(0, "Use 0–100%.").max(100, "Use 0–100%."),
-      }),
-    )
-    .min(1, "Change at least one allocation before saving.")
-    .max(2000),
-});
-
-/** Reads the grid form: inputs `pct:<userId>:<projectId>` with their original value in `orig:<userId>:<projectId>`. */
-export function changedAllocationCells(formData: FormData): { userId: string; projectId: string; percent: number }[] {
-  const cells: { userId: string; projectId: string; percent: number }[] = [];
-  for (const [key, value] of formData.entries()) {
-    if (typeof value !== "string" || !key.startsWith("pct:")) continue;
-    const [, userId, projectId] = key.split(":");
-    const now = value.trim() === "" ? 0 : Number(value);
-    const before = Number(formData.get(`orig:${userId}:${projectId}`) ?? 0);
-    if (Number.isNaN(now) || now !== before) cells.push({ userId, projectId, percent: now });
-  }
-  return cells;
-}

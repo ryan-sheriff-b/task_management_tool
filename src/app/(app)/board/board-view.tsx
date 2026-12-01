@@ -13,7 +13,7 @@ import { Pill, Tag } from "@/components/dash/pill";
 import { StatTile } from "@/components/dash/stat-tile";
 import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
-import { getAvailability } from "@/lib/data/availability";
+import { getAvailability, getPlannedCap } from "@/lib/data/availability";
 import { listDailyUpdates, listOpenBlockersForItems, listOpenItemsForUsers } from "@/lib/data/items";
 import { BAND_LABEL, band as bandOf, roundPct } from "@/lib/domain/availability";
 import { addDaysIso, isIsoDate, type IsoDate } from "@/lib/domain/dates";
@@ -118,10 +118,11 @@ export async function BoardView({
   emptyLabel,
 }: BoardViewProps) {
   const memberIds = members.map((m) => m.userId);
-  const [updates, availability, items] = await Promise.all([
+  const [updates, availability, items, capPct] = await Promise.all([
     listDailyUpdates(memberIds, today),
     getAvailability(memberIds, today, week),
     listOpenItemsForUsers(memberIds),
+    getPlannedCap(),
   ]);
   const blockers = await listOpenBlockersForItems(items.filter((i) => i.isBlocked).map((i) => i.id));
 
@@ -287,9 +288,9 @@ export async function BoardView({
                     const update = updateBy.get(m.userId);
                     const leave = onLeave.has(m.userId);
                     const mine = itemsByUser.get(m.userId) ?? [];
-                    const allocation = (a?.input.allocations ?? [])
-                      .filter((al) => al.fromDate <= week.to && (al.toDate === null || al.toDate >= week.from))
-                      .map((al) => `${al.label} ${roundPct(al.percent)}%`)
+                    // Planned task hours per project this week (allocation % was removed).
+                    const allocation = (a?.week.byProject ?? [])
+                      .map((p) => `${p.label} ${formatHours(p.load)} h`)
                       .join(" · ");
                     const stageCounts = new Map<number, number>();
                     for (const i of mine) stageCounts.set(i.stage, (stageCounts.get(i.stage) ?? 0) + 1);
@@ -300,12 +301,16 @@ export async function BoardView({
                     const stale = mine.filter((i) => flagsByItem.get(i.id)?.includes("stale")).length;
                     const overdue = mine.filter((i) => flagsByItem.get(i.id)?.includes("overdue")).length;
                     const blocked = blockersByUser.get(m.userId) ?? 0;
-                    const projectOver = (a?.week.byProject ?? []).filter((p) => p.band === "over");
+                    const abovePlanned = a ? a.week.utilisationPct > capPct : false;
                     const flags: Array<{ text: string; tone: "critical" | "warning" }> = [
-                      ...projectOver.map((p) => ({
-                        text: `${p.label} share ${Number.isFinite(p.utilisationPct) ? `${roundPct(p.utilisationPct)}%` : "over"}`,
-                        tone: "warning" as const,
-                      })),
+                      ...(abovePlanned
+                        ? [
+                            {
+                              text: `Above ${roundPct(capPct)}% planned${Number.isFinite(a!.week.utilisationPct) ? ` (${roundPct(a!.week.utilisationPct)}%)` : ""}`,
+                              tone: "critical" as const,
+                            },
+                          ]
+                        : []),
                       ...(overdue > 0 ? [{ text: `${overdue} overdue`, tone: "critical" as const }] : []),
                       ...(stale > 0 ? [{ text: `${stale} stale`, tone: "warning" as const }] : []),
                       ...(blocked > 0 ? [{ text: `${blocked} blocker${blocked === 1 ? "" : "s"}`, tone: "warning" as const }] : []),
@@ -327,7 +332,7 @@ export async function BoardView({
                                 <span className="text-xs text-ink-2">{m.projects.map((pr) => pr.key).join(" · ")}</span>
                               ) : null}
                               <span className="text-xs text-ink-3">
-                                {m.projects.length === 0 ? "Not on a project" : allocation || "No allocation this week"}
+                                {m.projects.length === 0 ? "Not on a project" : allocation || "Nothing planned this week"}
                               </span>
                             </span>
                           </span>

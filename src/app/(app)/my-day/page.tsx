@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
 import { Pill } from "@/components/dash/pill";
 import { Button } from "@/components/ui/button";
-import { getAvailability } from "@/lib/data/availability";
+import { getAvailability, getPlannedCap } from "@/lib/data/availability";
 import {
   listDailyUpdates,
   listMyStageMovesSince,
@@ -75,13 +75,14 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
   const hour = new TZDate(new Date(), viewer.timezone).getHours();
   const dayPart = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
 
-  const [items, updates, availability, nonProject, standup, moves] = await Promise.all([
+  const [items, updates, availability, nonProject, standup, moves, capPct] = await Promise.all([
     listOpenItemsFor(viewer.userId),
     listDailyUpdates([viewer.userId], today),
     getAvailability([viewer.userId], today),
     listNonProjectTime(viewer.userId, week.from),
     getMyStandup(viewer.userId),
     listMyStageMovesSince(viewer.userId, startOfDayIso(previousDay, viewer.timezone)),
+    getPlannedCap(),
   ]);
   const mine = availability.get(viewer.userId);
   const visibleProjectIds = [
@@ -172,6 +173,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
           <Panel title="My availability · this week">
             {mine ? (
               <WeekAvailability
+                capPct={capPct}
                 availability={mine.week}
                 input={mine.input}
                 week={week}

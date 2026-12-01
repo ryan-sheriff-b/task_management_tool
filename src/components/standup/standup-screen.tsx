@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/dash/page-header";
 import type { StageNumber } from "@/components/dash/stage-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { StandupRunner, type StandupCard } from "@/components/standup/standup-runner";
-import { getAvailability } from "@/lib/data/availability";
+import { getAvailability, getPlannedCap } from "@/lib/data/availability";
 import { listDailyUpdates, listOpenBlockersForItems, listOpenItemsForUsers } from "@/lib/data/items";
 import type { StandupSession } from "@/lib/data/standups";
 import { listFullDayLeave } from "@/lib/data/standups";
@@ -84,11 +84,12 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
   const memberIds = members.map((m) => m.userId);
   const today = todayIn(timeZone);
 
-  const [updates, availability, items, onLeaveToday] = await Promise.all([
+  const [updates, availability, items, onLeaveToday, capPct] = await Promise.all([
     listDailyUpdates(memberIds, session.date),
     getAvailability(memberIds, today),
     listOpenItemsForUsers(memberIds),
     listFullDayLeave(memberIds, session.date),
+    getPlannedCap(),
   ]);
   const blockers = await listOpenBlockersForItems(items.filter((i) => i.isBlocked).map((i) => i.id));
 
@@ -103,7 +104,15 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
     return {
       userId: m.userId,
       name: m.name,
-      teamLabel: m.teamLabel,
+      // Project keys with planned hours this week, and the planned % (allocation % was removed).
+      teamLabel: a
+        ? [
+            a.week.byProject.map((p) => `${p.label} ${roundHours(p.load)} h`).join(" · ") || m.teamLabel,
+            Number.isFinite(a.week.utilisationPct) ? `${roundPct(a.week.utilisationPct)}% planned` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : m.teamLabel,
       status: update?.status ?? "no_update",
       // Skipped in the running order: today's update says on leave, or a full day of leave is recorded.
       onLeave: update?.status === "on_leave" || onLeaveToday.has(m.userId),
@@ -132,7 +141,8 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
             capacity: roundHours(a.week.capacity),
             free: roundHours(a.week.free),
             pctLabel: Number.isFinite(a.week.utilisationPct) ? `${roundPct(a.week.utilisationPct)}%` : "No capacity",
-            overCapacity: a.week.utilisationPct > 100,
+            overCapacity: a.week.utilisationPct > capPct,
+            limitH: roundHours((a.week.capacity * capPct) / 100),
             bandLabel: BAND_LABEL[a.week.band],
             band: a.week.band,
           }

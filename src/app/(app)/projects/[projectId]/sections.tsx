@@ -10,17 +10,13 @@ import { Panel } from "@/components/dash/panel";
 import { Pill, Tag } from "@/components/dash/pill";
 import { DataTable, DataTableBody, DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { Input } from "@/components/ui/input";
-import type { OverAllocation } from "@/lib/domain/allocation";
 import { dayCapacity, leaveLabel, type LeavePortion } from "@/lib/domain/availability";
-import type { AllocationRow, LeaveRow, ProjectDetail, ProjectMember } from "@/lib/data/projects";
+import type { LeaveRow, ProjectDetail, ProjectMember } from "@/lib/data/projects";
 import {
   addLeave,
   addProjectMember,
-  createAllocation,
-  deleteAllocation,
   removeLeave,
   removeProjectMember,
-  updateAllocation,
   updateProjectMemberRole,
   updateProjectSettings,
 } from "../actions";
@@ -114,7 +110,7 @@ export function MembersSection({
   return (
     <Panel
       title="Members"
-      subtitle="People who can see this project. Admins manage settings, members, allocations and leave."
+      subtitle="People who can see this project. Admins manage settings, members and leave. Planned work comes from the tasks assigned to each person."
       padded={false}
     >
       {members.length === 0 ? (
@@ -220,201 +216,6 @@ export function MembersSection({
             For someone who has not signed in yet. They join this project with the role you choose here.
           </p>
           <InviteForm variant="project" projectId={projectId} inviterName={inviterName} timeZone={timeZone} />
-        </div>
-      ) : null}
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Allocations (FR-TEAM-02: totals above the planned limit, default 80%, are refused by the database)
-// ---------------------------------------------------------------------------
-function OverAllocationTag({ periods }: { periods: OverAllocation[] }) {
-  const first = periods[0];
-  const range = first.toDate
-    ? `${formatDay(first.fromDate)} – ${formatDay(first.toDate)}`
-    : `from ${formatDay(first.fromDate)}`;
-  return (
-    <span className="flex flex-col items-start gap-1">
-      <Tag tone="critical">Above planned limit: {first.totalPercent}%</Tag>
-      <span className="text-xs text-ink-3">
-        {range}, across all projects
-        {periods.length > 1 ? ` (+${periods.length - 1} more period${periods.length > 2 ? "s" : ""})` : ""}
-      </span>
-    </span>
-  );
-}
-
-export function AllocationsSection({
-  projectId,
-  members,
-  allocations,
-  overAllocations,
-  canEdit,
-}: {
-  projectId: string;
-  members: ProjectMember[];
-  allocations: AllocationRow[];
-  overAllocations: Map<string, OverAllocation[]>;
-  canEdit: boolean;
-}) {
-  const nameOf = new Map(members.map((m) => [m.userId, m.name]));
-  const flagged = members.filter((m) => overAllocations.has(m.userId));
-
-  return (
-    <Panel
-      title="Allocations"
-      subtitle="Share of each person's time on this project. A person can be planned up to 80% across all projects; 20% stays free for ad hoc work. Use the Allocation tab to plan a whole week."
-      padded={false}
-    >
-      {flagged.length > 0 ? (
-        <div role="alert" className="tone-critical tint mx-6 mb-5 rounded-[10px] border border-border p-3.5 text-[13px] text-ink">
-          <p className="font-medium">
-            {flagged.length === 1 ? "1 person is" : `${flagged.length} people are`} planned above the 80% limit (set before the limit existed):
-          </p>
-          <ul className="mt-1.5 flex list-disc flex-col gap-0.5 pl-5 text-ink-2">
-            {flagged.map((m) => (
-              <li key={m.userId}>
-                {m.name}: {overAllocations.get(m.userId)?.[0]?.totalPercent}% in total
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {allocations.length === 0 ? (
-        <div className="px-6 pb-6">
-          <EmptyState title="No allocations yet." />
-        </div>
-      ) : (
-        <DataTable label="Allocations">
-          <DataTableHeader>
-            <DataTableRow>
-              <DataTableHead className="pl-6">Person</DataTableHead>
-              <DataTableHead>Percent</DataTableHead>
-              <DataTableHead>From</DataTableHead>
-              <DataTableHead>To</DataTableHead>
-              <DataTableHead>Status</DataTableHead>
-              {canEdit ? <DataTableHead className="pr-6">Remove</DataTableHead> : null}
-            </DataTableRow>
-          </DataTableHeader>
-          <DataTableBody>
-            {allocations.map((allocation) => {
-              const name = nameOf.get(allocation.userId) ?? "Former member";
-              const over = overAllocations.get(allocation.userId);
-              const formId = `allocation-${allocation.id}`;
-              return (
-                <DataTableRow key={allocation.id}>
-                  <DataTableCell className="pl-6">
-                    <span className="flex items-center gap-2.5 font-medium text-ink">
-                      <Avatar name={name} />
-                      {name}
-                    </span>
-                  </DataTableCell>
-                  {canEdit ? (
-                    <>
-                      <DataTableCell>
-                        <Input
-                          form={formId}
-                          name="percent"
-                          type="number"
-                          min="1"
-                          max="100"
-                          step="0.01"
-                          defaultValue={allocation.percent}
-                          required
-                          aria-label={`Percent for ${name}`}
-                          className="w-24"
-                        />
-                      </DataTableCell>
-                      <DataTableCell>
-                        <Input
-                          form={formId}
-                          name="fromDate"
-                          type="date"
-                          defaultValue={allocation.fromDate}
-                          required
-                          aria-label={`Start date for ${name}`}
-                        />
-                      </DataTableCell>
-                      <DataTableCell>
-                        <Input
-                          form={formId}
-                          name="toDate"
-                          type="date"
-                          defaultValue={allocation.toDate ?? ""}
-                          aria-label={`End date for ${name} (optional)`}
-                        />
-                      </DataTableCell>
-                    </>
-                  ) : (
-                    <>
-                      <DataTableCell className="num text-ink">{allocation.percent}%</DataTableCell>
-                      <DataTableCell>{formatDay(allocation.fromDate)}</DataTableCell>
-                      <DataTableCell>{allocation.toDate ? formatDay(allocation.toDate) : "Ongoing"}</DataTableCell>
-                    </>
-                  )}
-                  <DataTableCell>
-                    <div className="flex flex-col items-start gap-2">
-                      {over ? <OverAllocationTag periods={over} /> : <Tag tone="muted">Within limit</Tag>}
-                      {canEdit ? (
-                        <ActionForm id={formId} action={updateAllocation} label={`Save allocation for ${name}`} className="flex flex-wrap gap-2">
-                          {/* The inputs in this row's other cells join this form through their `form` attribute. */}
-                          <input type="hidden" name="allocationId" value={allocation.id} />
-                          <input type="hidden" name="projectId" value={projectId} />
-                          <input type="hidden" name="userId" value={allocation.userId} />
-                          <SubmitButton variant="outline" size="sm">
-                            Save
-                          </SubmitButton>
-                        </ActionForm>
-                      ) : null}
-                    </div>
-                  </DataTableCell>
-                  {canEdit ? (
-                    <DataTableCell className="pr-6">
-                      <ActionForm action={deleteAllocation} label={`Remove allocation for ${name}`}>
-                        <input type="hidden" name="allocationId" value={allocation.id} />
-                        <input type="hidden" name="projectId" value={projectId} />
-                        <SubmitButton variant="ghost" size="sm" className="text-ink-2">
-                          Remove
-                        </SubmitButton>
-                      </ActionForm>
-                    </DataTableCell>
-                  ) : null}
-                </DataTableRow>
-              );
-            })}
-          </DataTableBody>
-        </DataTable>
-      )}
-
-      {canEdit && members.length > 0 ? (
-        <div className="px-6 pt-5 pb-6">
-          <ActionForm action={createAllocation} label="Add allocation" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_minmax(0,11rem)_minmax(0,11rem)_auto]">
-            <input type="hidden" name="projectId" value={projectId} />
-            <Field label="Person" className="col-span-2 sm:col-span-1">
-              <NativeSelect name="userId" required defaultValue="">
-                <option value="" disabled>
-                  Choose a member
-                </option>
-                {members.map((m) => (
-                  <option key={m.userId} value={m.userId}>
-                    {m.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field label="Percent">
-              <Input name="percent" type="number" min="1" max="100" step="0.01" required />
-            </Field>
-            <Field label="From">
-              <Input name="fromDate" type="date" required />
-            </Field>
-            <Field label="To (optional)">
-              <Input name="toDate" type="date" />
-            </Field>
-            <SubmitButton>Add allocation</SubmitButton>
-          </ActionForm>
         </div>
       ) : null}
     </Panel>

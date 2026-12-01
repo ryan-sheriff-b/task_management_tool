@@ -1,10 +1,10 @@
 -- pgTAP tests for Block 2: RLS, guards and audit on the setup tables
--- (allocations, leave, non_project_time, holidays, audit_log, project standup settings),
+-- (leave, non_project_time, holidays, audit_log, project standup settings),
 -- "lead"/"teammate" semantics after migration 0011 (project admin / shares a project), and the
--- user_directory / allocation_intervals RPCs. Run with `supabase test db`.
+-- user_directory RPC. Run with `supabase test db`.
 
 begin;
-select plan(41);
+select plan(27);
 
 -- ---------------------------------------------------------------------------
 -- Test helper: act as a signed-in user. Call only while the role is postgres (after `reset role`).
@@ -62,10 +62,6 @@ insert into public.project_members (project_id, user_id, project_role) values
   ('b0000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', 'admin'),
   ('b0000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000005', 'member');
 
--- dev is 50% on P2 (a project pm is not in).
-insert into public.allocations (id, user_id, project_id, percent, from_date) values
-  ('d0000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000005', 'b0000000-0000-0000-0000-000000000002', 50, '2026-12-01');
-
 insert into public.holidays (location, date, name) values ('IN', '2026-12-25', 'Christmas');
 
 -- ---------------------------------------------------------------------------
@@ -82,100 +78,6 @@ select ok(
 select ok(
   not has_function_privilege('anon', 'public.user_directory()', 'execute'),
   'anon cannot execute user_directory'
-);
-
-select ok(
-  not has_function_privilege('anon', 'public.allocation_intervals(uuid[])', 'execute'),
-  'anon cannot execute allocation_intervals'
-);
-
--- ---------------------------------------------------------------------------
--- allocations (FR-TEAM-02)
--- ---------------------------------------------------------------------------
-do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000005'); end $$;  -- dev
-
-select throws_ok(
-  $$insert into public.allocations (user_id, project_id, percent, from_date)
-    values ('10000000-0000-0000-0000-000000000005', 'b0000000-0000-0000-0000-000000000001', 100, '2026-12-01')$$,
-  '42501',
-  null,
-  'a project member cannot create an allocation'
-);
-
-reset role;
-do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000002'); end $$;  -- pm
-
-select lives_ok(
-  $$insert into public.allocations (id, user_id, project_id, percent, from_date)
-    values ('d0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000005',
-            'b0000000-0000-0000-0000-000000000001', 60, '2026-12-01')$$,
-  'a project admin can allocate a project member'
-);
-
-select throws_ok(
-  $$insert into public.allocations (user_id, project_id, percent, from_date)
-    values ('10000000-0000-0000-0000-000000000007', 'b0000000-0000-0000-0000-000000000001', 50, '2026-12-01')$$,
-  '23514',
-  'the person must be a member of the project before they can be allocated',
-  'an allocation for a non-member is refused'
-);
-
-select is(
-  (select count(*)::int from public.allocations where user_id = '10000000-0000-0000-0000-000000000005'),
-  1,
-  'a PM sees allocation rows only for their own project'
-);
-
-select is(
-  (select sum(percent)::int from public.allocation_intervals(array['10000000-0000-0000-0000-000000000005'::uuid])),
-  110,
-  'allocation_intervals returns the total across all projects (60 + 50) so the PM can flag > 100%'
-);
-
-select is(
-  (select count(*)::int from public.allocation_intervals(array['10000000-0000-0000-0000-000000000007'::uuid])),
-  0,
-  'allocation_intervals returns nothing for a person the caller may not view'
-);
-
-reset role;
-do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000003'); end $$;  -- lead
-
-update public.allocations set percent = 50 where id = 'd0000000-0000-0000-0000-000000000001';
-
-select is(
-  (select percent::int from public.allocations where id = 'd0000000-0000-0000-0000-000000000001'),
-  50,
-  'a lead (admin of another project the member is in) can change the member''s allocation percent'
-);
-
-select throws_ok(
-  $$update public.allocations set user_id = '10000000-0000-0000-0000-000000000004'
-    where id = 'd0000000-0000-0000-0000-000000000001'$$,
-  '42501',
-  'only project administrators can move an allocation to another person or project',
-  'a lead cannot move an allocation to another person'
-);
-
-delete from public.allocations where id = 'd0000000-0000-0000-0000-000000000001';
-
-reset role;
-select is(
-  (select count(*)::int from public.allocations where id = 'd0000000-0000-0000-0000-000000000001'),
-  1,
-  'a lead cannot delete an allocation (delete affects no rows)'
-);
-
-
-do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000005'); end $$;  -- dev
-
-update public.allocations set percent = 100 where id = 'd0000000-0000-0000-0000-000000000001';
-
-reset role;
-select is(
-  (select percent::int from public.allocations where id = 'd0000000-0000-0000-0000-000000000001'),
-  50,
-  'a member cannot change their own allocation (update affects no rows)'
 );
 
 -- ---------------------------------------------------------------------------
@@ -368,15 +270,6 @@ do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000001'); 
 update public.profiles set global_role = 'system_admin' where id = '10000000-0000-0000-0000-000000000007';
 
 reset role;
-select ok(
-  exists (
-    select 1 from public.audit_log
-    where entity = 'allocations' and action = 'insert'
-      and entity_id = 'd0000000-0000-0000-0000-000000000001'
-      and actor_id = '10000000-0000-0000-0000-000000000002'
-  ),
-  'creating an allocation writes an audit row with the actor'
-);
 
 select is(
   (select array_agg(k order by k) from (
@@ -386,29 +279,6 @@ select is(
    ) keys),
   array['global_role'],
   'a role change is audited with only the role (no other profile data)'
-);
-
--- Removing a member removes their allocations on that project (FK cascade), and is audited.
-do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000002'); end $$;  -- pm
-delete from public.project_members
-  where project_id = 'b0000000-0000-0000-0000-000000000001'
-    and user_id = '10000000-0000-0000-0000-000000000005';
-
-reset role;
-select is(
-  (select count(*)::int from public.allocations where id = 'd0000000-0000-0000-0000-000000000001'),
-  0,
-  'removing a project member removes their allocation on that project'
-);
-
-select ok(
-  exists (
-    select 1 from public.audit_log
-    where entity = 'allocations' and action = 'delete'
-      and entity_id = 'd0000000-0000-0000-0000-000000000001'
-      and actor_id = '10000000-0000-0000-0000-000000000002'
-  ),
-  'the cascaded allocation delete is audited with the actor'
 );
 
 select * from finish();

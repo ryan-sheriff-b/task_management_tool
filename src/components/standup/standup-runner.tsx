@@ -58,7 +58,10 @@ export type StandupCard = {
     capacity: number;
     free: number;
     pctLabel: string;
+    /** Above the planned limit (default 80%). */
     overCapacity: boolean;
+    /** Planned-limit hours for the week (capacity × limit). */
+    limitH: number;
     bandLabel: string;
     band: "free" | "optimal" | "stretched" | "over";
   } | null;
@@ -441,16 +444,17 @@ function Timer({
   );
 }
 
-/** "<Name> has N h free this week" – the teammate with the most free hours, when this member is over 100%. */
+/** "<Name> has N h to plan this week" – the teammate with the most room under the planned limit, when this member is above it. */
 function freeHint(card: StandupCard, cards: StandupCard[]): string | null {
   if (!card.week?.overCapacity) return null;
+  const room = (c: StandupCard) => (c.week ? Math.round((c.week.limitH - c.week.load) * 10) / 10 : 0);
   const best = cards
-    .filter((c) => c.userId !== card.userId && c.week && c.week.free > 0)
-    .sort((a, b) => (b.week?.free ?? 0) - (a.week?.free ?? 0))[0];
-  const over = Math.abs(card.week.free);
-  return best?.week
-    ? `${over} h over · ${best.name} has ${best.week.free} h free this week`
-    : `${over} h over · nobody in this standup has free hours this week`;
+    .filter((c) => c.userId !== card.userId && c.week && room(c) > 0)
+    .sort((a, b) => room(b) - room(a))[0];
+  const over = Math.round((card.week.load - card.week.limitH) * 10) / 10;
+  return best
+    ? `${over} h above the planned limit · ${best.name} has ${room(best)} h to plan this week`
+    : `${over} h above the planned limit · nobody in this standup has room this week`;
 }
 
 const WEEK_TONE: Record<NonNullable<StandupCard["week"]>["band"], Tone> = {

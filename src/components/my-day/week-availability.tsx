@@ -3,14 +3,14 @@ import { toneClass, type Tone } from "@/components/dash/pill";
 import { toneForBand, formatHours } from "@/components/dash/availability-bar";
 import { NonProjectTime } from "@/components/my-day/non-project-time";
 import type { NonProjectEntry } from "@/lib/data/items";
-import { BAND_LABEL, projectKey, roundPct, type Availability, type AvailabilityInput, type Band } from "@/lib/domain/availability";
+import { BAND_LABEL, roundPct, type Availability, type AvailabilityInput, type Band } from "@/lib/domain/availability";
 import type { IsoDate } from "@/lib/domain/dates";
 import { weekdayOf, workingDaysIn } from "@/lib/domain/working-days";
 import { cn } from "@/lib/utils";
 
-// "My availability · this week" (FR-AVL-01/02): free hours, planned vs capacity, the band, and a
-// per-project table (masked projects show only their client code, NFR-08). Band colour is always
-// paired with its text label.
+// "My availability · this week" (FR-AVL-01/02): free hours, planned task hours vs capacity, the
+// band, the planned limit (default 80%), and planned hours per project (masked projects show only
+// their client code, NFR-08). Band colour is always paired with its text label.
 
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -52,6 +52,7 @@ export function WeekAvailability({
   today,
   projectLabels,
   nonProject,
+  capPct,
 }: {
   availability: Availability;
   input: AvailabilityInput;
@@ -60,19 +61,15 @@ export function WeekAvailability({
   /** projectId → "PAY · C-014" for projects the viewer can see. */
   projectLabels: Map<string, string>;
   nonProject: NonProjectEntry[];
+  /** Planned-load limit in percent (default 80). */
+  capPct: number;
 }) {
   const { capacity, load, free, utilisationPct, band } = availability;
   const tone = toneForBand(band);
   const npHours = nonProjectHours(nonProject, week);
 
-  // Allocation % per project today (falls back to the week start when today is outside the week).
-  const day = today >= week.from && today <= week.to ? today : week.from;
-  const allocationPct = new Map<string, number>();
-  for (const a of input.allocations) {
-    if (a.fromDate <= day && (a.toDate === null || a.toDate >= day)) {
-      allocationPct.set(projectKey(a), (allocationPct.get(projectKey(a)) ?? 0) + a.percent);
-    }
-  }
+  const aboveLimit = utilisationPct > capPct;
+  void today;
 
   return (
     <div className="flex flex-col gap-5">
@@ -89,9 +86,9 @@ export function WeekAvailability({
         </span>
         <span className="text-sm text-ink-2">
           <span className="num">
-            {formatHours(load)} of {formatHours(capacity)} h planned
+            Planned {formatHours(load)} of {formatHours(capacity)} h
           </span>{" "}
-          · <BandText band={band} pct={utilisationPct} />
+          · <BandText band={band} pct={utilisationPct} /> · <span className="num">limit {roundPct(capPct)}%</span>
         </span>
       </div>
 
@@ -99,20 +96,25 @@ export function WeekAvailability({
         value={Number.isFinite(utilisationPct) ? utilisationPct : 150}
         max={125}
         tone={tone}
-        markers={[100]}
+        markers={[capPct, 100]}
         label={`Utilisation ${Number.isFinite(utilisationPct) ? roundPct(utilisationPct) : "over"} percent, ${BAND_LABEL[band]}`}
         className="h-2.5"
       />
+
+      {aboveLimit ? (
+        <p role="note" className="rounded-[10px] border border-critical/40 bg-critical/5 px-3 py-2 text-[13px] text-ink">
+          Above the {roundPct(capPct)}% planned limit. New work or extra hours for this week will be refused until planned
+          hours drop to {formatHours((capacity * capPct) / 100)} h or less, so {roundPct(100 - capPct)}% stays free for ad hoc work.
+        </p>
+      ) : null}
 
       {availability.byProject.length > 0 ? (
         <table className="w-full text-[13px]">
           <thead>
             <tr className="border-b border-border text-left text-xs text-ink-3">
               <th scope="col" className="py-2 pr-3 font-medium">Project</th>
-              <th scope="col" className="py-2 pr-3 font-medium">Allocation</th>
-              <th scope="col" className="py-2 pr-3 font-medium">Capacity</th>
-              <th scope="col" className="py-2 pr-3 font-medium">Load</th>
-              <th scope="col" className="py-2 font-medium">Utilisation</th>
+              <th scope="col" className="py-2 pr-3 text-right font-medium">Planned</th>
+              <th scope="col" className="py-2 text-right font-medium">Share of week</th>
             </tr>
           </thead>
           <tbody>
@@ -121,11 +123,9 @@ export function WeekAvailability({
                 <td className="py-2.5 pr-3 text-ink">
                   {p.projectId ? (projectLabels.get(p.projectId) ?? p.label) : p.label}
                 </td>
-                <td className="num py-2.5 pr-3 text-ink">{formatHours(allocationPct.get(p.key) ?? 0)}%</td>
-                <td className="num py-2.5 pr-3 text-ink">{formatHours(p.capacity)} h</td>
-                <td className="num py-2.5 pr-3 text-ink">{formatHours(p.load)} h</td>
-                <td className="py-2.5">
-                  <BandText band={p.band} pct={p.utilisationPct} />
+                <td className="num py-2.5 pr-3 text-right text-ink">{formatHours(p.load)} h</td>
+                <td className="num py-2.5 text-right text-ink">
+                  {Number.isFinite(p.sharePct) ? `${roundPct(p.sharePct)}%` : "No capacity"}
                 </td>
               </tr>
             ))}

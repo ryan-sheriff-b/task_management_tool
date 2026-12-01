@@ -23,39 +23,7 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "allocations": {
-                  Row: {
-                    "created_at": string,"from_date": string,"id": string,"percent": number,"project_id": string,"to_date": string | null,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "created_at"?: string,"from_date": string,"id"?: string,"percent": number,"project_id": string,"to_date"?: string | null,"user_id": string
-                  }
-                  Update: {
-                    "created_at"?: string,"from_date"?: string,"id"?: string,"percent"?: number,"project_id"?: string,"to_date"?: string | null,"user_id"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "allocations_membership_fk"
-      columns: ["project_id","user_id"]
-isOneToOne: false
-      referencedRelation: "project_members"
-      referencedColumns: ["project_id","user_id"]
-    },{
-      foreignKeyName: "allocations_project_id_fkey"
-      columns: ["project_id"]
-isOneToOne: false
-      referencedRelation: "projects"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "allocations_user_id_fkey"
-      columns: ["user_id"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"app_settings": {
+            "app_settings": {
                   Row: {
                     "allowed_email_domains": (string)[],"id": boolean,"planned_allocation_cap": number
                   }
@@ -405,15 +373,7 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "set_week_allocations":
-{ Args: { "p_week_start": string,"p_mode": string,"p_cells": Json }; Returns: number
-                           },
-"allocation_intervals":
-{ Args: { "p_user_ids": (string)[] }; Returns: {
-              "from_date": string,"percent": number,"to_date": string,"user_id": string
-            }[]
-                           },
-"availability_inputs":
+            "availability_inputs":
 { Args: { "p_from": string,"p_to": string,"p_user_ids": (string)[] }; Returns: {
               "data": Json,"user_id": string
             }[]

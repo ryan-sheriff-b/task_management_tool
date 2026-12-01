@@ -13,7 +13,7 @@ import { Chip } from "@/components/dash/pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { WorkItem } from "@/lib/data/items";
-import type { AllocationRow, ProjectDetail, ProjectMember } from "@/lib/data/projects";
+import type { ProjectDetail, ProjectMember } from "@/lib/data/projects";
 import { effectiveRemaining, roundHours } from "@/lib/domain/availability";
 import { dateIn, daysInStage, flagsFor } from "@/lib/domain/flags";
 import { STAGES, countsInLoad } from "@/lib/domain/stages";
@@ -342,33 +342,42 @@ function FilterForm({ filters, members }: { filters: ItemFilters; members: Proje
   );
 }
 
-/** Current allocation per member on this project (sum of rows active today). */
-export function AllocationSummary({
+/**
+ * Planned hours per member on this project: effective remaining hours (remaining → estimate →
+ * project default) of their open items in stages 2–7. Planned load comes from tasks, not from a
+ * manual allocation %; capacity and the 80% limit are applied elsewhere.
+ */
+export function PlannedHoursByMember({
   project,
   members,
-  allocations,
-  today,
+  items,
 }: {
   project: ProjectDetail;
   members: ProjectMember[];
-  allocations: AllocationRow[];
-  today: string;
+  items: WorkItem[];
 }) {
   const nameOf = new Map(members.map((m) => [m.userId, m.name]));
-  const byUser = new Map<string, number>();
-  for (const a of allocations) {
-    if (a.fromDate <= today && (a.toDate === null || a.toDate >= today)) {
-      byUser.set(a.userId, (byUser.get(a.userId) ?? 0) + a.percent);
-    }
+  const byUser = new Map<string, { hours: number; count: number }>();
+  for (const item of items) {
+    if (!item.assigneeId || !countsInLoad(item.stage)) continue;
+    const { hours } = effectiveRemaining({
+      remainingH: item.remainingH,
+      estimateH: item.estimateH,
+      defaultEstimateH: project.defaultEstimateH,
+    });
+    const entry = byUser.get(item.assigneeId) ?? { hours: 0, count: 0 };
+    entry.hours += hours;
+    entry.count += 1;
+    byUser.set(item.assigneeId, entry);
   }
   const rows = [...byUser.entries()]
-    .map(([userId, percent]) => ({ userId, percent, name: nameOf.get(userId) ?? "Former member" }))
-    .sort((a, b) => b.percent - a.percent || a.name.localeCompare(b.name));
+    .map(([userId, v]) => ({ userId, ...v, name: nameOf.get(userId) ?? "Former member" }))
+    .sort((a, b) => b.hours - a.hours || a.name.localeCompare(b.name));
 
   return (
-    <Panel title={`Allocation on ${project.key}`} subtitle="Share of each person's time today.">
+    <Panel title="Planned hours by member" subtitle="Hours left on open items in Requirements to UAT.">
       {rows.length === 0 ? (
-        <p className="text-[13px] text-ink-3">Nobody is allocated today.</p>
+        <p className="text-[13px] text-ink-3">No planned work on open items.</p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
           {rows.map((r) => (
@@ -377,14 +386,16 @@ export function AllocationSummary({
                 <Avatar name={r.name} size="sm" />
                 <span className="truncate text-ink">{r.name}</span>
               </span>
-              <span className="num font-semibold text-ink">{roundHours(r.percent)}%</span>
+              <span className="text-right">
+                <span className="num font-semibold text-ink">{roundHours(r.hours)} h</span>
+                <span className="block text-xs text-ink-3">
+                  {r.count} item{r.count === 1 ? "" : "s"}
+                </span>
+              </span>
             </li>
           ))}
         </ul>
       )}
-      <Link href="?tab=members" scroll={false} className="mt-4 inline-block text-[13px] font-medium text-ink underline underline-offset-4">
-        Edit allocation →
-      </Link>
     </Panel>
   );
 }

@@ -1,23 +1,23 @@
 // Demo seed: "RL x Jira Integration" (RLJ) – a fully populated project for trying every screen.
 // Run AFTER `pnpm seed` (which creates PAY/RTL/SEC and the sign-up domain): `pnpm seed:rlj`.
 // Re-runnable: each run deletes and rebuilds the RLJ project, its two demo invitations and the
-// RLJ people's allocations, leave, non-project time and daily updates. Other data is untouched.
+// RLJ people's leave, non-project time and daily updates. Other data is untouched.
 // People are organised by project (no teams): "lead" = project admin.
 // Uses the service-role key (bypasses RLS; migration 0009 lets it keep historical timestamps).
 // Local or staging only. Self-contained, erasable TypeScript only (Node strips the types).
 //
 // What it shows (today = the day you run it, Asia/Kolkata):
 //   Project page   stage tiles incl. "piling up" in Development, stale/overdue/no-estimate/blocked
-//                  flags, Done in the last 30 days (+1 older), allocations incl. 120% over-allocated
+//                  flags, Done in the last 30 days (+1 older), planned hours by member from tasks
 //   Item panel     full history: created, stage moves, reassign, effort, blockers raised/resolved,
 //                  comments, today picks; time-in-stage strip with blocked days
-//   My Day         sign in as rlj-dev1 (Priya Raman): 60/40 split with RTL, non-project time,
+//   My Day         sign in as rlj-dev1 (Priya Raman): work on RLJ and RTL, non-project time,
 //                  today's update posted, standup countdown
 //   Team Board     RLJ: 4 of 5 updates (Farah pending, Rahul on leave), blockers incl. one raised
 //                  last Friday; Kavya S (rlj-bench) under "Not on a project"; two pending
 //                  invitations (one on RLJ, one with no project yet)
 //   Standup        yesterday's finished RLJ session with summary; start a new one as rlj-lead
-//   Masking        Rahul is also 40% on SEC, which the RLJ PM sees only as client code C-099
+//   Masking        Rahul is also a member of SEC, which the RLJ PM sees only as client code C-099
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -77,9 +77,6 @@ function workdays(base: string, n: number): string {
 function at(iso: string, hhmm: string): string {
   return new Date(`${iso}T${hhmm}:00+05:30`).toISOString();
 }
-function mondayOf(iso: string): string {
-  return addDays(iso, -((weekday(iso) + 6) % 7));
-}
 
 const TODAY = todayIst();
 // On a weekend, "today's" data (leave, updates) is placed on the next Monday so it shows on My Day then.
@@ -90,7 +87,6 @@ const LAST_FRIDAY = (() => {
   while (weekday(d) !== 5) d = addDays(d, -1);
   return d;
 })();
-const WEEK_MONDAY = mondayOf(DAY);
 
 // ---------------------------------------------------------------------------
 // Work items. stage path 1..stage; createdAgo / inStageAgo in working days before DAY.
@@ -203,11 +199,10 @@ async function main(): Promise<void> {
   const uid = (who: Who) => id.get(who)!;
   const allIds = [...id.values()];
 
-  // --- Reset: the RLJ project (cascades members, allocations, items, events, blockers, standups)
+  // --- Reset: the RLJ project (cascades members, items, events, blockers, standups)
   // and the demo invitations.
   check("delete project", await admin.from("projects").delete().eq("key", PROJECT.key));
   check("delete invitations", await admin.from("invitations").delete().in("email", INVITES.map((i) => i.email)));
-  check("delete allocations", await admin.from("allocations").delete().in("user_id", allIds));
   check("delete leave", await admin.from("leave").delete().in("user_id", allIds));
   check("delete non-project time", await admin.from("non_project_time").delete().in("user_id", allIds));
   check("delete daily updates", await admin.from("daily_updates").delete().in("user_id", allIds));
@@ -268,27 +263,6 @@ async function main(): Promise<void> {
         .upsert({ project_id: pid, user_id: uid(cm.who), project_role: "member" }, { onConflict: "project_id,user_id" }),
     );
   }
-
-  // --- Allocations from four weeks ago (Rahul 80 + 40 on SEC = 120%: over-allocated, project masked)
-  const allocFrom = addDays(WEEK_MONDAY, -28);
-  const allocations: Array<{ who: Who; key: string; percent: number }> = [
-    { who: "lead", key: PROJECT.key, percent: 50 },
-    { who: "lead2", key: PROJECT.key, percent: 50 },
-    { who: "dev1", key: PROJECT.key, percent: 60 },
-    { who: "dev1", key: "RTL", percent: 40 },
-    { who: "dev2", key: PROJECT.key, percent: 50 },
-    { who: "dev2", key: "PAY", percent: 50 },
-    { who: "qa", key: PROJECT.key, percent: 100 },
-    { who: "dev3", key: PROJECT.key, percent: 80 },
-    { who: "dev3", key: "SEC", percent: 40 },
-    { who: "dev4", key: PROJECT.key, percent: 100 },
-    { who: "dev5", key: PROJECT.key, percent: 100 },
-  ];
-  const allocRows = allocations
-    .map((a) => ({ a, pid: a.key === PROJECT.key ? project.id : otherId.get(a.key) }))
-    .filter((x) => x.pid)
-    .map(({ a, pid }) => ({ user_id: uid(a.who), project_id: pid!, percent: a.percent, from_date: allocFrom }));
-  check("insert allocations", await admin.from("allocations").insert(allocRows));
 
   // --- Pending invitations (written directly with the service role; the RPC needs a signed-in
   // caller). One has no project yet, one is for RLJ.

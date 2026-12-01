@@ -1,11 +1,10 @@
-import { roundHours, roundPct, BAND_LABEL, type Availability } from "@/lib/domain/availability"
-import { AvailabilityBar, toneForBand } from "./availability-bar"
-import { Pill } from "./pill"
+import { roundHours, roundPct, type Availability } from "@/lib/domain/availability"
+import { AvailabilityBar } from "./availability-bar"
 
 type AvailabilityDetailProps = {
   title: string
   availability: Availability
-  /** Lists each project with its band, utilisation and hours. */
+  /** Lists each project with its planned hours and share of the week. */
   showProjects?: boolean
   size?: "sm" | "lg"
 }
@@ -31,24 +30,20 @@ export function AvailabilityDetail({ title, availability, showProjects = false, 
       ) : null}
       {showProjects && a.byProject.length > 0 ? (
         <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[10px] border border-border">
-          {a.byProject.map((p) => {
-            const pct = Number.isFinite(p.utilisationPct) ? `${roundPct(p.utilisationPct)}%` : "No capacity"
-            return (
-              <li
-                key={p.key}
-                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2.5 text-[13px]"
-              >
-                <span className="min-w-0 truncate text-ink">{p.label}</span>
-                <span className="flex flex-wrap items-center gap-2.5">
-                  <Pill tone={toneForBand(p.band)}>{BAND_LABEL[p.band]}</Pill>
-                  <span className="num font-medium text-ink">{pct}</span>
-                  <span className="num text-xs text-ink-3">
-                    {roundHours(p.load)} h of {roundHours(p.capacity)} h
-                  </span>
+          {a.byProject.map((p) => (
+            <li
+              key={p.key}
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2.5 text-[13px]"
+            >
+              <span className="min-w-0 truncate text-ink">{p.label}</span>
+              <span className="flex flex-wrap items-center gap-2.5">
+                <span className="num font-medium text-ink">{roundHours(p.load)} h planned</span>
+                <span className="num text-xs text-ink-3">
+                  {Number.isFinite(p.sharePct) ? `${roundPct(p.sharePct)}% of the week` : "No capacity"}
                 </span>
-              </li>
-            )
-          })}
+              </span>
+            </li>
+          ))}
         </ul>
       ) : null}
     </div>
