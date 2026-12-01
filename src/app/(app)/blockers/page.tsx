@@ -22,7 +22,9 @@ import { DEFAULT_PAGE_SIZE, parsePageRequest, slicePage, type PageRequest } from
 import { getHolidaySet } from "@/lib/data/holidays";
 
 // Global blockers (FR-BLK-01/02): open blockers across every project the viewer can see, oldest
-// first, with filters and per-project / per-owner summaries. RLS decides visibility.
+// first, with filters and per-project / per-assignee summaries. RLS decides visibility. The task's
+// assignee is the person responsible for a blocker (they may resolve it, migration 0029); the
+// separate blocker owner is not used.
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -30,7 +32,7 @@ const filtersSchema = z.object({
   view: z.enum(["open", "resolved"]).catch("open"),
   project: z.uuid().optional().catch(undefined),
   age: z.enum(["all", "1", "3"]).catch("all"),
-  owner: z.enum(["any", "me", "unowned"]).catch("any"),
+  assignee: z.enum(["any", "me", "unassigned"]).catch("any"),
 });
 type Filters = z.infer<typeof filtersSchema>;
 
@@ -46,7 +48,7 @@ export default async function BlockersPage({ searchParams }: { searchParams: Sea
     view: first(sp.view),
     project: first(sp.project) || undefined,
     age: first(sp.age),
-    owner: first(sp.owner),
+    assignee: first(sp.assignee),
   });
 
   let content: Awaited<ReturnType<typeof BlockersView>> | null = null;
@@ -94,8 +96,8 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
   const rows = source.filter((b) => {
     if (filters.project && b.projectId !== filters.project) return false;
     if (filters.view === "open" && filters.age !== "all" && age(b) < Number(filters.age)) return false;
-    if (filters.owner === "me" && b.ownerId !== viewer.userId) return false;
-    if (filters.owner === "unowned" && b.ownerId !== null) return false;
+    if (filters.assignee === "me" && b.assigneeId !== viewer.userId) return false;
+    if (filters.assignee === "unassigned" && b.assigneeId !== null) return false;
     return true;
   });
 
@@ -113,7 +115,7 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
           0,
         ) / resolvedThisWeek.length
       : null;
-  const mine = open.filter((b) => b.ownerId === viewer.userId).length;
+  const mine = open.filter((b) => b.assigneeId === viewer.userId).length;
 
   // Summaries (open blockers only).
   const byProject = new Map<string, { name: string; count: number; oldest: number }>();
@@ -123,13 +125,13 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
     entry.oldest = Math.max(entry.oldest, age(b));
     byProject.set(b.projectId, entry);
   }
-  const byOwner = new Map<string, { name: string; count: number; oldest: number }>();
+  const byAssignee = new Map<string, { name: string; count: number; oldest: number }>();
   for (const b of open) {
-    const key = b.ownerId ?? "none";
-    const entry = byOwner.get(key) ?? { name: b.ownerName ?? "No owner", count: 0, oldest: 0 };
+    const key = b.assigneeId ?? "none";
+    const entry = byAssignee.get(key) ?? { name: b.assigneeName ?? "Unassigned tasks", count: 0, oldest: 0 };
     entry.count += 1;
     entry.oldest = Math.max(entry.oldest, age(b));
-    byOwner.set(key, entry);
+    byAssignee.set(key, entry);
   }
 
   // Links keep the current filters (the item panel opens over this page).
@@ -137,7 +139,7 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
   if (filters.view !== "open") params.set("view", filters.view);
   if (filters.project) params.set("project", filters.project);
   if (filters.age !== "all") params.set("age", filters.age);
-  if (filters.owner !== "any") params.set("owner", filters.owner);
+  if (filters.assignee !== "any") params.set("assignee", filters.assignee);
   const itemHref = (id: string) => {
     const p = new URLSearchParams(params);
     if (pageReq.page > 1) p.set("page", String(pageReq.page));
@@ -168,7 +170,7 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
           compact
           label="Open blockers"
           value={open.length}
-          meta={mine > 0 ? `${mine} owned by you` : "None owned by you"}
+          meta={mine > 0 ? `${mine} on your tasks` : "None on your tasks"}
         />
         <StatTile
           compact
@@ -225,10 +227,10 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
                   <option value="3">3+ working days</option>
                 </AutoSubmitSelect>
               ) : null}
-              <AutoSubmitSelect name="owner" defaultValue={filters.owner} aria-label="Owner" className="h-8 w-32 text-xs">
-                <option value="any">Any owner</option>
-                <option value="me">Owned by me</option>
-                <option value="unowned">No owner</option>
+              <AutoSubmitSelect name="assignee" defaultValue={filters.assignee} aria-label="Assignee" className="h-8 w-40 text-xs">
+                <option value="any">Any assignee</option>
+                <option value="me">On my tasks</option>
+                <option value="unassigned">Unassigned tasks</option>
               </AutoSubmitSelect>
               <noscript>
                 <Button type="submit" variant="outline" size="sm">
@@ -261,7 +263,6 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
                   <DataTableHead>Blocker</DataTableHead>
                   <DataTableHead>Item</DataTableHead>
                   <DataTableHead>Assignee</DataTableHead>
-                  <DataTableHead>Owner</DataTableHead>
                 </DataTableRow>
               </DataTableHeader>
               }
@@ -298,12 +299,9 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
                         <span className="block text-xs text-ink-3">{b.projectName}</span>
                       </DataTableCell>
                       <DataTableCell className="align-top">
-                        <span className="text-ink">{b.assigneeName ?? "Unassigned"}</span>
+                        <span className={b.assigneeName ? "text-ink" : "text-ink-3"}>{b.assigneeName ?? "Unassigned"}</span>
+                        {b.assigneeId === viewer.userId ? <span className="block text-xs text-ink-3">You</span> : null}
                         <span className="block text-xs text-ink-3">{b.projectKey}</span>
-                      </DataTableCell>
-                      <DataTableCell className="align-top">
-                        {b.ownerName ?? <span className="text-ink-3">No owner</span>}
-                        {b.ownerId === viewer.userId ? <span className="block text-xs text-ink-3">You</span> : null}
                       </DataTableCell>
                     </DataTableRow>
                   );
@@ -338,12 +336,12 @@ async function BlockersView({ filters, item, pageReq }: { filters: Filters; item
             )}
           </Panel>
 
-          <Panel title="By owner" subtitle="Who is expected to unblock">
-            {byOwner.size === 0 ? (
+          <Panel title="By assignee" subtitle="Whose tasks are blocked (the assignee can resolve)">
+            {byAssignee.size === 0 ? (
               <p className="text-sm text-ink-3">No open blockers.</p>
             ) : (
               <ul className="flex flex-col divide-y divide-border">
-                {[...byOwner.entries()]
+                {[...byAssignee.entries()]
                   .sort((a, b) => b[1].count - a[1].count)
                   .map(([id, o]) => (
                     <li key={id} className="flex items-center justify-between gap-3 py-2.5 text-sm">

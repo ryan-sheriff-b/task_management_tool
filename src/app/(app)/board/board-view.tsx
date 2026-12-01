@@ -473,8 +473,7 @@ export async function BoardView({
                         </span>
                       </div>
                       <p className="text-xs text-ink-3">
-                        <span className="capitalize">{b.category}</span>
-                        {b.ownerName ? ` · Owner: ${b.ownerName}` : ""} · Raised by {b.raisedByName ?? "unknown"}
+                        <span className="capitalize">{b.category}</span> · Raised by {b.raisedByName ?? "unknown"}
                       </p>
                     </li>
                   );

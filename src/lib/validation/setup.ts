@@ -152,10 +152,7 @@ export const raiseBlockerSchema = z.object({
   itemId: uuid,
   description: z.string().trim().min(1, "Describe the blocker.").max(1000),
   category: blockerCategorySchema,
-  ownerId: z
-    .string()
-    .transform((value) => (value === "" ? null : value))
-    .pipe(uuid.nullable()),
+  // No separate blocker owner: the task's assignee is responsible (they may resolve, migration 0029).
 });
 
 export const resolveBlockerSchema = z.object({

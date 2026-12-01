@@ -42,7 +42,6 @@ export function OpenBlockers({
               </Tag>
             </div>
             <p className="text-[13px] text-ink-2">{b.description}</p>
-            {b.ownerName ? <p className="text-xs text-ink-3">Owner {b.ownerName}</p> : null}
           </li>
         );
       })}

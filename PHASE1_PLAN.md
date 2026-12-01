@@ -357,3 +357,4 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - Migration `20261203000029_assignee_resolves_blockers.sql`: the task's assignee may resolve blockers on their own task, as well as the raiser, the owner, a Lead of the project and system admins.
 - The task panel shows Resolve only to those people (`canResolveBlocker`); others see who can resolve it. A refused resolve now explains why instead of "item not found". pgTAP: `resolve_blockers.test.sql`.
 - Not run here (no database): `pnpm db:reset`, `supabase test db`.
+- Blocker owner dropped in favour of the task's assignee (no picker to maintain): the Blockers page filter is Any / On my tasks / Unassigned tasks, the summary is "By assignee", the open-blockers tile counts blockers on your tasks; owner text removed from the task panel, Team Board and My Day; `raiseBlocker` no longer takes an owner. `blockers.owner_id` stays in the schema (null) in case an owner picker is wanted later.

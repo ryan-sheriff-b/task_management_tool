@@ -468,7 +468,6 @@ function BlockersBlock({
               <p className="text-[13px] text-ink">{b.description}</p>
               <p className="text-xs text-ink-3">
                 Raised by {b.raisedByName ?? "unknown"}
-                {b.ownerName ? ` · owner ${b.ownerName}` : ""}
               </p>
               {canResolve(b) ? (
                 <ActionForm action={resolveBlocker} label={`Resolve blocker on ${item.key}`} className="flex flex-wrap items-center gap-2">
@@ -480,7 +479,7 @@ function BlockersBlock({
                 </ActionForm>
               ) : (
                 <p className="text-xs text-ink-3">
-                  Can be resolved by the person who raised it, its owner, the assignee or a project Lead.
+                  Can be resolved by the person who raised it, the task&apos;s assignee or a project Lead.
                 </p>
               )}
             </li>
@@ -491,7 +490,6 @@ function BlockersBlock({
       {isOpen(item.status) && !item.projectArchived ? (
         <ActionForm action={raiseBlocker} label={`Raise a blocker on ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <input type="hidden" name="itemId" value={item.id} />
-          <input type="hidden" name="ownerId" value="" />
           <Field label="New blocker" className="col-span-2">
             <Input name="description" required maxLength={1000} />
           </Field>

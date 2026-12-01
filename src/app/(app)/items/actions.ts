@@ -299,7 +299,6 @@ export async function raiseBlocker(_prev: ActionResult, formData: FormData): Pro
     raised_by: user.id,
     description: v.description,
     category: v.category,
-    owner_id: v.ownerId,
   });
   if (error) return dbFailure("raiseBlocker", error);
 
@@ -325,7 +324,7 @@ export async function resolveBlocker(_prev: ActionResult, formData: FormData): P
     return {
       ok: false,
       error:
-        "This blocker could not be resolved. It may already be resolved, or only the person who raised it, its owner, the assignee or a project Lead can resolve it.",
+        "This blocker could not be resolved. It may already be resolved, or only the person who raised it, the task's assignee or a project Lead can resolve it.",
     };
   }
 
