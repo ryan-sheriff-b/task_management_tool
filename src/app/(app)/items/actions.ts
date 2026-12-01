@@ -320,7 +320,14 @@ export async function resolveBlocker(_prev: ActionResult, formData: FormData): P
     .is("resolved_at", null)
     .select("id");
   if (error) return dbFailure("resolveBlocker", error);
-  if (!data?.length) return NOT_FOUND_OR_DENIED;
+  // No row: already resolved, or the caller is not allowed (RLS, migration 0029).
+  if (!data?.length) {
+    return {
+      ok: false,
+      error:
+        "This blocker could not be resolved. It may already be resolved, or only the person who raised it, its owner, the assignee or a project Lead can resolve it.",
+    };
+  }
 
   refreshAll();
   return { ok: true, message: "Blocker resolved." };

@@ -25,7 +25,7 @@ import {
   type WorkItem,
 } from "@/lib/data/items";
 import { DataError, listProjectMembers } from "@/lib/data/projects";
-import { canEditItem, canManageItem, getViewer } from "@/lib/data/viewer";
+import { canEditItem, canManageItem, canResolveBlocker, getViewer } from "@/lib/data/viewer";
 import { getHolidaySet } from "@/lib/data/holidays";
 import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { blockerAgeDays, dateIn, daysInStage, flagsFor } from "@/lib/domain/flags";
@@ -307,7 +307,8 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
 
         <StageStrip segments={segments} />
 
-        <BlockersBlock item={item} blockers={blockers} open={openBlockers} today={today} timeZone={COMPANY_TIME_ZONE} holidays={holidays} />
+        <BlockersBlock item={item} blockers={blockers} open={openBlockers} today={today} timeZone={COMPANY_TIME_ZONE} holidays={holidays}
+          canResolve={(b) => canResolveBlocker(viewer, item, b)} />
 
         <section className="flex flex-col gap-3">
           <SectionLabel>History timeline · newest first</SectionLabel>
@@ -437,6 +438,7 @@ function BlockersBlock({
   today,
   timeZone,
   holidays,
+  canResolve,
 }: {
   item: WorkItem;
   blockers: Blocker[];
@@ -444,6 +446,8 @@ function BlockersBlock({
   today: string;
   timeZone: string;
   holidays: ReadonlySet<string>;
+  /** UX mirror of private.can_manage_blocker (0029); the database decides. */
+  canResolve: (blocker: Blocker) => boolean;
 }) {
   const resolved = blockers.filter((b) => b.resolvedAt !== null);
   return (
@@ -466,13 +470,19 @@ function BlockersBlock({
                 Raised by {b.raisedByName ?? "unknown"}
                 {b.ownerName ? ` · owner ${b.ownerName}` : ""}
               </p>
-              <ActionForm action={resolveBlocker} label={`Resolve blocker on ${item.key}`} className="flex flex-wrap items-center gap-2">
-                <input type="hidden" name="blockerId" value={b.id} />
-                <Input name="note" maxLength={1000} placeholder="Resolution note (optional)" aria-label="Resolution note" className="min-w-[12rem] flex-1" />
-                <SubmitButton variant="outline" size="sm">
-                  Resolve
-                </SubmitButton>
-              </ActionForm>
+              {canResolve(b) ? (
+                <ActionForm action={resolveBlocker} label={`Resolve blocker on ${item.key}`} className="flex flex-wrap items-center gap-2">
+                  <input type="hidden" name="blockerId" value={b.id} />
+                  <Input name="note" maxLength={1000} placeholder="Resolution note (optional)" aria-label="Resolution note" className="min-w-[12rem] flex-1" />
+                  <SubmitButton variant="outline" size="sm">
+                    Resolve
+                  </SubmitButton>
+                </ActionForm>
+              ) : (
+                <p className="text-xs text-ink-3">
+                  Can be resolved by the person who raised it, its owner, the assignee or a project Lead.
+                </p>
+              )}
             </li>
           );
         })}

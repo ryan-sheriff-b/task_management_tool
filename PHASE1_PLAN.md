@@ -352,3 +352,8 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - `/admin` → Public holidays (India): add, rename (same date) and remove; system admins only (RLS).
 - The same list now feeds capacity (already did), stale flags, days in phase, phase history, blocker age (incl. "red after 1 day") and My Day's "yesterday" – Team Board, project board, buckets, task panel, Blockers page, Standup Mode.
 - Tests: vitest (stale and blocker age over a holiday); pgTAP `company_holidays.test.sql`. Not run here (no database): `pnpm db:reset`, `supabase test db`.
+
+**Who resolves blockers (3 Dec 2026).**
+- Migration `20261203000029_assignee_resolves_blockers.sql`: the task's assignee may resolve blockers on their own task, as well as the raiser, the owner, a Lead of the project and system admins.
+- The task panel shows Resolve only to those people (`canResolveBlocker`); others see who can resolve it. A refused resolve now explains why instead of "item not found". pgTAP: `resolve_blockers.test.sql`.
+- Not run here (no database): `pnpm db:reset`, `supabase test db`.
