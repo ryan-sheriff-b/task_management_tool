@@ -11,7 +11,7 @@ import {
   listProjectMembers,
 } from "@/lib/data/projects";
 import { todayIn } from "@/lib/domain/dates";
-import { listProjectItems, listProjectItemsPage } from "@/lib/data/items";
+import { listProjectItems } from "@/lib/data/items";
 import { getViewer } from "@/lib/data/viewer";
 import { flatParams } from "@/components/dash/pager";
 import { parsePageRequest } from "@/lib/domain/paging";
@@ -20,7 +20,7 @@ import { PageHeader } from "@/components/dash/page-header";
 import { Chip } from "@/components/dash/pill";
 import { buttonVariants } from "@/components/ui/button";
 import { MembersSection, SettingsSection } from "./sections";
-import { PlannedHoursByMember, ItemsSection, PhaseBoardPanel, itemQueriesFor, parseItemFilters, type ItemFilters } from "./items-section";
+import { PlannedHoursByMember, PhaseBoardPanel } from "./items-section";
 import { ProjectTabs, parseProjectTab, type ProjectTab } from "./project-tabs";
 
 // S4 Project screen, in tabs (`?tab=`): work items with the phase pipeline and filters (FR-ITEM-01,
@@ -49,7 +49,6 @@ export default async function ProjectPage({
     detail = await ProjectDetail({
       projectId: parsedId.data,
       tab: parseProjectTab(first(sp.tab)),
-      filters: parseItemFilters(first(sp.phase) ?? first(sp.stage), first(sp.status), first(sp.assignee)),
       params: flatParams(sp),
     });
   } catch (error) {
@@ -74,12 +73,10 @@ function first(value: string | string[] | undefined): string | undefined {
 async function ProjectDetail({
   projectId,
   tab,
-  filters,
   params,
 }: {
   projectId: string;
   tab: ProjectTab;
-  filters: ItemFilters;
   /** Current query values (tab, filters, page numbers), kept on pager links. */
   params: Record<string, string>;
 }) {
@@ -100,14 +97,8 @@ async function ProjectDetail({
   // Load only what the active tab shows.
   let body: ReactNode = null;
   if (tab === "items") {
-    // The pipeline and planned hours need every item; the table reads only its current page(s).
-    const queries = itemQueriesFor(filters);
-    const [items, openPage, donePage, viewer] = await Promise.all([
-      listProjectItems(projectId),
-      queries.open ? listProjectItemsPage(projectId, queries.open, parsePageRequest(params.page, params.size)) : null,
-      queries.done ? listProjectItemsPage(projectId, queries.done, parsePageRequest(params.donePage, params.doneSize)) : null,
-      getViewer(),
-    ]);
+    // The phase board shows every open task; planned hours sit under it.
+    const [items, viewer] = await Promise.all([listProjectItems(projectId), getViewer()]);
     body = (
       <>
         <PhaseBoardPanel
@@ -121,22 +112,8 @@ async function ProjectDetail({
           basePath={basePath}
           params={params}
         />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <ItemsSection
-            project={project}
-            openPage={openPage}
-            donePage={donePage}
-            members={members}
-            canCreate={canEdit}
-            today={today}
-            timeZone={profile.timezone}
-            filters={filters}
-            basePath={basePath}
-            params={params}
-          />
-          <div className="flex flex-col gap-6">
-            <PlannedHoursByMember project={project} members={members} items={items} />
-          </div>
+        <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+          <PlannedHoursByMember project={project} members={members} items={items} />
         </div>
       </>
     );

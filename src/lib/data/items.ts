@@ -1,7 +1,5 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { fetchPage, type Page } from "@/lib/data/paging";
-import type { PageRequest } from "@/lib/domain/paging";
 import { DataError } from "@/lib/data/projects";
 import type { ItemStatus } from "@/lib/domain/stages";
 
@@ -152,38 +150,6 @@ export async function listProjectItems(projectId: string): Promise<WorkItem[]> {
   if (open.error) fail("project items", open.error.code);
   if (closed.error) fail("closed items", closed.error.code);
   return [...(open.data ?? []), ...(closed.data ?? [])].map((r) => toItem(r as unknown as ItemRowRaw));
-}
-
-export type ProjectItemQuery = {
-  /** One phase, or null for every phase. */
-  phase: number | null;
-  /** "open" = To do + In progress; "done" = completed; or one open status. */
-  status: "open" | "todo" | "in_progress" | "done";
-  /** A member id, "unassigned", or null for everyone. */
-  assignee: string | null;
-};
-
-/**
- * One page of a project's items for the Work items table, filtered and ordered in the database
- * (server-side pagination). Open items: by phase then key. Completed: most recently completed first.
- */
-export async function listProjectItemsPage(projectId: string, query: ProjectItemQuery, req: PageRequest): Promise<Page<WorkItem>> {
-  const supabase = await createClient();
-  const result = await fetchPage(req, (from, to) => {
-    let q = supabase.from("work_items").select(ITEM_COLUMNS, { count: "exact" }).eq("project_id", projectId);
-    if (query.phase !== null) q = q.eq("stage", query.phase);
-    if (query.status === "open") q = q.neq("status", "done");
-    else q = q.eq("status", query.status);
-    if (query.assignee === "unassigned") q = q.is("assignee_id", null);
-    else if (query.assignee) q = q.eq("assignee_id", query.assignee);
-    q =
-      query.status === "done"
-        ? q.order("closed_at", { ascending: false }).order("id")
-        : q.order("stage").order("key").order("id");
-    return q.range(from, to);
-  });
-  if ("error" in result) fail("project items", result.error.code);
-  return { ...result.page, rows: result.page.rows.map((r) => toItem(r as unknown as ItemRowRaw)) };
 }
 
 /** Open items assigned to a person, limited by RLS to projects the caller can see (FR-BKT-01/05). */
