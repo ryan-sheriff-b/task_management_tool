@@ -15,6 +15,10 @@ export type ProjectDetail = {
   clientCode: string;
   defaultEstimateH: number;
   staleDays: number;
+  /** Standup settings (migration 0011): "HH:MM", minutes, IANA time zone. */
+  standupTime: string;
+  timeboxMin: number;
+  timezone: string;
 };
 
 export type ProjectMember = {
@@ -45,7 +49,7 @@ export const getProject = cache(async (projectId: string): Promise<ProjectDetail
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("projects")
-    .select("id, key, name, client_code, default_estimate_h, stale_days")
+    .select("id, key, name, client_code, default_estimate_h, stale_days, standup_time, timebox_min, timezone")
     .eq("id", projectId)
     .maybeSingle();
   if (error) fail("project", error.code);
@@ -57,6 +61,9 @@ export const getProject = cache(async (projectId: string): Promise<ProjectDetail
     clientCode: data.client_code,
     defaultEstimateH: Number(data.default_estimate_h),
     staleDays: data.stale_days,
+    standupTime: String(data.standup_time).slice(0, 5),
+    timeboxMin: data.timebox_min,
+    timezone: data.timezone,
   };
 });
 

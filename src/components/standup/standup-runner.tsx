@@ -22,7 +22,7 @@ import {
 } from "@/lib/domain/summary";
 import { STAGES } from "@/components/dash/stage-badge";
 import { buttonVariants } from "@/components/ui/button";
-import { endStandup, saveStandupProgress, type StandupProgress } from "@/app/(app)/teams/[teamId]/standup/actions";
+import { endStandup, saveStandupProgress, type StandupProgress } from "@/app/(app)/standup/actions";
 
 // S3 Standup Mode (FR-STD-01..05, 07): one member card at a time, total and per-person timers,
 // attendance, parking lot, End → plain-text summary + Copy. Progress is saved while running
@@ -65,14 +65,14 @@ export type StandupCard = {
   blockers: { id: string; itemId: string; itemKey: string; description: string; ageDays: number }[];
   /** Server-rendered week availability (dash AvailabilityDetail). */
   availability: ReactNode;
-  /** Cross-team standups: "Team · Lead" under the name, so people know whose group this is. */
+  /** The person's project keys under the name (e.g. "PAY · RTL"). */
   teamLabel?: string;
 };
 
 export type StandupRunnerProps = {
   sessionId: string;
   teamName: string;
-  /** Where "Back to …" links go after the standup (team board, or the global board). */
+  /** Where "Back to …" links go after the standup (the Team Board). */
   backHref: string;
   backLabel: string;
   date: string;

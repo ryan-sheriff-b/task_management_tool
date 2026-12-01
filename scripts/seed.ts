@@ -12,7 +12,7 @@ type GlobalRole = "user" | "system_admin";
 type ProjectRole = "admin" | "member";
 
 type SeedUser = { local: string; name: string; globalRole: GlobalRole };
-type SeedProject = { key: string; name: string; clientCode: string };
+type SeedProject = { key: string; name: string; clientCode: string; standupTime: string };
 type SeedMembership = { projectKey: string; local: string; role: ProjectRole };
 
 const USERS: SeedUser[] = [
@@ -29,17 +29,18 @@ const USERS: SeedUser[] = [
 ];
 
 const PROJECTS: SeedProject[] = [
-  { key: "PAY", name: "Payments revamp", clientCode: "C-014" },
-  { key: "RTL", name: "Retail portal", clientCode: "C-021" },
-  { key: "SEC", name: "Secret client work", clientCode: "C-099" },
+  { key: "PAY", name: "Payments revamp", clientCode: "C-014", standupTime: "10:00" },
+  { key: "RTL", name: "Retail portal", clientCode: "C-021", standupTime: "10:30" },
+  { key: "SEC", name: "Secret client work", clientCode: "C-099", standupTime: "11:00" },
 ];
 
-// PAY and RTL: PM is admin; leads and all six developers are members.
+// People are organised by project (no teams). "Lead" = project admin: the PM and both leads
+// administer PAY and RTL; all six developers are members.
 // SEC: only the system admin (admin) and dev6 (member). dev1 must not see SEC.
 const MEMBERSHIPS: SeedMembership[] = [
   { projectKey: "PAY", local: "pm", role: "admin" },
-  { projectKey: "PAY", local: "lead1", role: "member" },
-  { projectKey: "PAY", local: "lead2", role: "member" },
+  { projectKey: "PAY", local: "lead1", role: "admin" },
+  { projectKey: "PAY", local: "lead2", role: "admin" },
   { projectKey: "PAY", local: "dev1", role: "member" },
   { projectKey: "PAY", local: "dev2", role: "member" },
   { projectKey: "PAY", local: "dev3", role: "member" },
@@ -47,8 +48,8 @@ const MEMBERSHIPS: SeedMembership[] = [
   { projectKey: "PAY", local: "dev5", role: "member" },
   { projectKey: "PAY", local: "dev6", role: "member" },
   { projectKey: "RTL", local: "pm", role: "admin" },
-  { projectKey: "RTL", local: "lead1", role: "member" },
-  { projectKey: "RTL", local: "lead2", role: "member" },
+  { projectKey: "RTL", local: "lead1", role: "admin" },
+  { projectKey: "RTL", local: "lead2", role: "admin" },
   { projectKey: "RTL", local: "dev1", role: "member" },
   { projectKey: "RTL", local: "dev2", role: "member" },
   { projectKey: "RTL", local: "dev3", role: "member" },
@@ -57,18 +58,6 @@ const MEMBERSHIPS: SeedMembership[] = [
   { projectKey: "RTL", local: "dev6", role: "member" },
   { projectKey: "SEC", local: "admin", role: "admin" },
   { projectKey: "SEC", local: "dev6", role: "member" },
-];
-
-// One team, two leads (FR-TEAM-01/05). Each developer has exactly one lead (FR-TEAM-06).
-const TEAM_NAME = "Delivery team";
-const TEAM_LEADS = ["lead1", "lead2"];
-const TEAM_MEMBERS: Array<{ local: string; lead: string }> = [
-  { local: "dev1", lead: "lead1" },
-  { local: "dev2", lead: "lead1" },
-  { local: "dev3", lead: "lead1" },
-  { local: "dev4", lead: "lead2" },
-  { local: "dev5", lead: "lead2" },
-  { local: "dev6", lead: "lead2" },
 ];
 
 // Allocations from Monday of the current week (FR-TEAM-02).
@@ -267,7 +256,14 @@ async function main(): Promise<void> {
   const { data: projectRows, error: projectError } = await admin
     .from("projects")
     .upsert(
-      PROJECTS.map((p) => ({ key: p.key, name: p.name, client_code: p.clientCode })),
+      PROJECTS.map((p) => ({
+        key: p.key,
+        name: p.name,
+        client_code: p.clientCode,
+        standup_time: p.standupTime,
+        timebox_min: 15,
+        timezone: "Asia/Kolkata",
+      })),
       { onConflict: "key" },
     )
     .select("id, key");
@@ -298,39 +294,12 @@ async function main(): Promise<void> {
     throw new Error(`membership upsert failed: ${memberError.message}`);
   }
 
-  // 4. Team, leads and members. Teams have no natural key, so look the team up by name.
+  // 4. Lookup helper for the steps below.
   const idOf = (local: string): string => {
     const id = userIds.get(local);
     if (!id) throw new Error(`unknown seed user: ${local}`);
     return id;
   };
-
-  const { data: teamRows, error: teamLookupError } = await admin
-    .from("teams")
-    .select("id")
-    .eq("name", TEAM_NAME)
-    .limit(1);
-  if (teamLookupError) throw new Error(`team lookup failed: ${teamLookupError.message}`);
-  let teamId = teamRows?.[0]?.id as string | undefined;
-  if (!teamId) {
-    const { data, error } = await admin.from("teams").insert({ name: TEAM_NAME }).select("id").single();
-    if (error || !data) throw new Error(`team insert failed: ${error?.message ?? "no row returned"}`);
-    teamId = data.id as string;
-  }
-
-  const { error: leadError } = await admin
-    .from("team_leads")
-    .upsert(TEAM_LEADS.map((local) => ({ team_id: teamId, user_id: idOf(local) })), {
-      onConflict: "team_id,user_id",
-    });
-  if (leadError) throw new Error(`team lead upsert failed: ${leadError.message}`);
-
-  const { error: teamMemberError } = await admin.from("team_members").upsert(
-    TEAM_MEMBERS.map((m) => ({ team_id: teamId, user_id: idOf(m.local), lead_id: idOf(m.lead) })),
-    { onConflict: "team_id,user_id" },
-  );
-  if (teamMemberError) throw new Error(`team member upsert failed: ${teamMemberError.message}`);
-  console.log(`  team     ${TEAM_NAME}: ${TEAM_LEADS.length} leads, ${TEAM_MEMBERS.length} members`);
 
   // 5. Allocations: replace the seeded developers' allocations so reruns stay exact.
   const monday = mondayOfThisWeek();
@@ -422,7 +391,7 @@ async function main(): Promise<void> {
   console.log("  blocker:     1 open on SEED-5, raised last Friday");
 
   // Owners (SEED_OWNER_EMAILS, comma-separated): real SSO users who get full local access –
-  // system admin, PM of every project, lead + member of every team. A profile exists only after
+  // system admin and PM (admin) of every project. A profile exists only after
   // the person has signed in once, so run `pnpm seed` again after a first Google sign-in.
   const owners = (process.env.SEED_OWNER_EMAILS ?? "")
     .split(",")
@@ -442,18 +411,7 @@ async function main(): Promise<void> {
       { onConflict: "project_id,user_id" },
     );
     if (pmError) throw new Error(`owner project upsert failed: ${pmError.message}`);
-    const { data: allTeams } = await admin.from("teams").select("id");
-    for (const t of allTeams ?? []) {
-      const { error: leadError } = await admin
-        .from("team_leads")
-        .upsert({ team_id: t.id, user_id: owner.id }, { onConflict: "team_id,user_id", ignoreDuplicates: true });
-      if (leadError) throw new Error(`owner lead upsert failed: ${leadError.message}`);
-      const { error: memberError } = await admin
-        .from("team_members")
-        .upsert({ team_id: t.id, user_id: owner.id }, { onConflict: "team_id,user_id", ignoreDuplicates: true });
-      if (memberError) throw new Error(`owner member upsert failed: ${memberError.message}`);
-    }
-    console.log(`  owner:       ${email} → system admin, PM of all projects, lead of all teams`);
+    console.log(`  owner:       ${email} → system admin, PM of all projects`);
   }
 
   console.log("");

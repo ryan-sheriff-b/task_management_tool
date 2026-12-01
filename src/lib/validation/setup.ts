@@ -40,6 +40,9 @@ export const projectSettingsSchema = z.object({
   clientCode: z.string().trim().min(1, "Enter a client code.").max(40),
   defaultEstimateH: z.coerce.number().positive("Must be more than 0.").max(999),
   staleDays: z.coerce.number().int("Use whole days.").min(1).max(60),
+  standupTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour)."),
+  timeboxMin: z.coerce.number().int().min(5, "At least 5 minutes.").max(120),
+  timezone: timeZone,
 });
 
 export const projectRoleSchema = z.enum(["admin", "member"]);
@@ -77,27 +80,6 @@ export const leaveSchema = z.object({
 });
 
 export const leaveKeySchema = z.object({ projectId: uuid, leaveId: uuid });
-
-export const createTeamSchema = z.object({ name });
-
-export const teamSettingsSchema = z.object({
-  teamId: uuid,
-  name,
-  standupTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour)."),
-  timeboxMin: z.coerce.number().int().min(5, "At least 5 minutes.").max(120),
-  timezone: timeZone,
-});
-
-export const teamPersonSchema = z.object({ teamId: uuid, userId: uuid });
-
-export const memberLeadSchema = z.object({
-  teamId: uuid,
-  userId: uuid,
-  leadId: z
-    .string()
-    .transform((value) => (value === "" ? null : value))
-    .pipe(uuid.nullable()),
-});
 
 export const globalRoleSchema = z.object({
   userId: uuid,
@@ -217,12 +199,8 @@ export const nonProjectSchema = z
 export const idSchema = z.object({ id: uuid });
 
 export const startStandupSchema = z.object({
-  /** A team id, or "all" for a cross-team standup over every team the caller leads. */
-  teamId: uuid.or(z.literal("all")),
-  leadId: z
-    .string()
-    .transform((value) => (value === "" ? null : value))
-    .pipe(uuid.nullable()),
+  /** A project id, or "all" for a standup with everyone (system admins). */
+  projectId: z.union([uuid, z.literal("all")]),
 });
 
 export const standupProgressSchema = z.object({

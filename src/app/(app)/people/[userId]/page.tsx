@@ -18,7 +18,7 @@ import { canEditItem, getViewer } from "@/lib/data/viewer";
 import { todayIn } from "@/lib/domain/dates";
 import { createClient } from "@/lib/supabase/server";
 
-// Teammate bucket (FR-BKT-05): read-only for teammates; leads and PMs get controls.
+// Teammate bucket (FR-BKT-05): read-only for people who share a project; project admins get controls.
 // Only items in projects the viewer is a member of are listed; other load is in the masked totals.
 
 type Props = {

@@ -10,63 +10,77 @@ import { getAvailability } from "@/lib/data/availability";
 import { listDailyUpdates, listOpenBlockersForItems, listOpenItemsForUsers } from "@/lib/data/items";
 import type { StandupSession } from "@/lib/data/standups";
 import { listFullDayLeave } from "@/lib/data/standups";
-import { getTeam, listTeamLeads, listTeamMembers, type TeamSummary } from "@/lib/data/teams";
+import { DataError } from "@/lib/data/projects";
+import { createClient } from "@/lib/supabase/server";
 import { getViewer } from "@/lib/data/viewer";
 import { BAND_LABEL, effectiveRemaining, roundHours, roundPct } from "@/lib/domain/availability";
 import { todayIn } from "@/lib/domain/dates";
 import { blockerAgeDays, daysInStage } from "@/lib/domain/flags";
 
-// S3 Standup Mode (FR-STD-01..05, 07) – shared by the single-team route
-// (/teams/<id>/standup/<sid>) and the cross-team route (/standup/<sid>). The server gathers each
+// S3 Standup Mode (FR-STD-01..05, 07) for /standup/<sid>. A session covers one project (its
+// members) or everyone (people on at least one project; system admins). The server gathers each
 // member's card; the client runs timers, attendance and the parking lot, and persists progress.
 
-/** Longest timebox for a cross-team standup, however many teams it covers. */
+/** Longest timebox for a standup with everyone, however many projects it covers. */
 const MAX_TIMEBOX_MIN = 60;
 
 type Member = { userId: string; name: string; teamLabel?: string };
+type ProjectInfo = { id: string; key: string; name: string; timeboxMin: number; timezone: string };
 
 export async function StandupScreen({ session }: { session: StandupSession }) {
   const viewer = await getViewer();
-  const multi = session.teamId === null;
-  const teamIds = multi ? session.teamIds : [session.teamId!];
+  const supabase = await createClient();
+  const everyone = session.projectId === null;
 
-  // RLS returns only teams the viewer may see; a session none of whose teams are visible is denied.
-  const teams = (await Promise.all(teamIds.map((id) => getTeam(id)))).filter((t): t is TeamSummary => t !== null);
-  if (teams.length === 0) forbidden();
-
-  const rosters = await Promise.all(
-    teams.map(async (team) => {
-      const [leads, members] = await Promise.all([listTeamLeads(team.id), listTeamMembers(team.id)]);
-      return { team, leads, members };
-    }),
-  );
-
-  // Single team: optionally one lead's members. Cross-team: everyone, each person once, with
-  // the team(s) and lead they belong to.
-  const members: Member[] = [];
-  const seen = new Map<string, Member>();
-  for (const { team, leads, members: teamMembers } of rosters) {
-    const leadName = (id: string | null) => (id ? (leads.find((l) => l.userId === id)?.name ?? null) : null);
-    const filtered = !multi && session.leadId ? teamMembers.filter((m) => m.leadId === session.leadId) : teamMembers;
-    for (const m of filtered) {
-      const label = `${team.name}${leadName(m.leadId) ? ` · ${leadName(m.leadId)}` : ""}`;
-      const existing = seen.get(m.userId);
-      if (existing) {
-        existing.teamLabel = existing.teamLabel ? `${existing.teamLabel}; ${label}` : label;
-        continue;
-      }
-      const member: Member = { userId: m.userId, name: m.name, teamLabel: multi ? label : undefined };
-      seen.set(m.userId, member);
-      members.push(member);
-    }
+  // Memberships (RLS-visible) of the covered project, or of every project for "everyone".
+  const membershipQuery = supabase
+    .from("project_members")
+    .select("user_id, project_id, profiles(name), projects(key, name, timebox_min, timezone)");
+  const { data: rows, error } = everyone
+    ? await membershipQuery
+    : await membershipQuery.eq("project_id", session.projectId!);
+  if (error) {
+    console.error("[standup] members failed", { code: error.code });
+    throw new DataError("Could not load the standup members.");
   }
-  if (multi) members.sort((a, b) => (a.teamLabel ?? "").localeCompare(b.teamLabel ?? "") || a.name.localeCompare(b.name));
 
-  const primary = teams[0];
-  const timeZone = primary.timezone;
-  const timeboxMin = multi
-    ? Math.min(MAX_TIMEBOX_MIN, teams.reduce((sum, t) => sum + t.timeboxMin, 0))
-    : primary.timeboxMin;
+  const projects = new Map<string, ProjectInfo>();
+  const byUser = new Map<string, { name: string; keys: string[] }>();
+  for (const r of rows ?? []) {
+    const pr = r.projects as { key: string; name: string; timebox_min: number; timezone: string } | null;
+    const name = (r.profiles as { name: string } | null)?.name;
+    if (!pr || !name) continue;
+    projects.set(r.project_id, { id: r.project_id, key: pr.key, name: pr.name, timeboxMin: pr.timebox_min, timezone: pr.timezone });
+    const entry = byUser.get(r.user_id) ?? { name, keys: [] };
+    entry.keys.push(pr.key);
+    byUser.set(r.user_id, entry);
+  }
+
+  // A project session the viewer cannot see (no visible project row) is denied.
+  const project = everyone ? null : (projects.get(session.projectId!) ?? null);
+  if (!everyone && !project) {
+    const { data: own } = await supabase
+      .from("projects")
+      .select("id, key, name, timebox_min, timezone")
+      .eq("id", session.projectId!)
+      .maybeSingle();
+    if (!own) forbidden();
+    projects.set(own.id, { id: own.id, key: own.key, name: own.name, timeboxMin: own.timebox_min, timezone: own.timezone });
+  }
+  const primary = everyone ? null : projects.get(session.projectId!)!;
+
+  const members: Member[] = [...byUser.entries()]
+    .map(([userId, m]) => ({
+      userId,
+      name: m.name,
+      teamLabel: everyone ? [...new Set(m.keys)].sort().join(" · ") : undefined,
+    }))
+    .sort((a, b) => (everyone ? (a.teamLabel ?? "").localeCompare(b.teamLabel ?? "") : 0) || a.name.localeCompare(b.name));
+
+  const timeZone = primary?.timezone ?? viewer.timezone;
+  const timeboxMin = primary
+    ? primary.timeboxMin
+    : Math.min(MAX_TIMEBOX_MIN, [...projects.values()].reduce((sum, p) => sum + p.timeboxMin, 0) || 15);
   const memberIds = members.map((m) => m.userId);
   const today = todayIn(timeZone);
 
@@ -80,9 +94,6 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
 
   const updateBy = new Map(updates.map((u) => [u.userId, u]));
   const itemById = new Map(items.map((i) => [i.id, i]));
-  const leadName = !multi && session.leadId
-    ? (rosters[0].leads.find((l) => l.userId === session.leadId)?.name ?? "Unknown")
-    : null;
 
   const cards: StandupCard[] = members.map((m) => {
     const update = updateBy.get(m.userId);
@@ -143,23 +154,17 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
     };
   });
 
-  const teamName = multi
-    ? teams.length <= 2
-      ? teams.map((t) => t.name).join(" + ")
-      : `All teams (${teams.length})`
-    : primary.name;
-  const summaryTeamName = multi ? `All teams (${teams.length})` : primary.name;
-  const backHref = multi ? "/board" : `/teams/${primary.id}/board`;
-  const backLabel = multi ? "Back to the board" : "Back to the Team Board";
-  const subtitle = multi
-    ? `${session.date} · ${teams.map((t) => t.name).join(", ")} · Timebox ${timeboxMin} minutes`
-    : `${session.date}${leadName ? ` · ${leadName}'s members` : " · All leads"} · Timebox ${timeboxMin} minutes`;
+  const title = primary ? `Standup · ${primary.key} ${primary.name}` : "Standup · Everyone";
+  const summaryName = primary ? `${primary.key} ${primary.name}` : `Everyone (${projects.size} projects)`;
+  const backHref = "/board";
+  const backLabel = "Back to the Team Board";
+  const subtitle = `${session.date} · ${members.length} people${everyone ? ` across ${projects.size} projects` : ""} · Timebox ${timeboxMin} minutes`;
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        eyebrow={multi ? "Standup mode · all teams" : "Standup mode"}
-        title={multi ? `Standup · ${teamName}` : `Standup – ${primary.name}`}
+        eyebrow={everyone ? "Standup mode · everyone" : "Standup mode"}
+        title={title}
         subtitle={subtitle}
         actions={
           <Link href={backHref} className={buttonVariants({ variant: "outline" })}>
@@ -169,11 +174,11 @@ export async function StandupScreen({ session }: { session: StandupSession }) {
       />
       <StandupRunner
         sessionId={session.id}
-        teamName={summaryTeamName}
+        teamName={summaryName}
         backHref={backHref}
         backLabel={backLabel}
         date={session.date}
-        leadName={leadName}
+        leadName={null}
         timeboxMin={timeboxMin}
         startedAt={session.startedAt}
         endedAt={session.endedAt}

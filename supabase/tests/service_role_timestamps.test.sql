@@ -33,9 +33,8 @@ select is(
   'the service role can record when a blocker was resolved'
 );
 
-insert into public.teams (id, name) values ('f3000000-0000-0000-0000-000000000001', 'TS team');
-insert into public.standup_sessions (id, team_id, date, started_at, ended_at, created_by)
-values ('c3000000-0000-0000-0000-000000000001', 'f3000000-0000-0000-0000-000000000001', '2026-11-27',
+insert into public.standup_sessions (id, project_id, date, started_at, ended_at, created_by)
+values ('c3000000-0000-0000-0000-000000000001', 'e3000000-0000-0000-0000-000000000001', '2026-11-27',
         '2026-11-27 10:00+05:30', '2026-11-27 10:14+05:30', '30000000-0000-0000-0000-000000000001');
 select is(
   (select ended_at - started_at from public.standup_sessions where id = 'c3000000-0000-0000-0000-000000000001'),

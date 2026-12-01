@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   LayoutGrid,
   ShieldCheck,
-  UsersRound,
 } from "lucide-react";
 import { Segmented, type SegmentedItem } from "@/components/dash/segmented";
 import { LinkPendingReporter } from "@/components/shell/navigation-pending";
@@ -21,7 +20,6 @@ const LINKS = [
     icon: <LayoutDashboard />,
   },
   { key: "board", label: "Team Board", href: "/board", icon: <LayoutGrid /> },
-  { key: "teams", label: "Teams", href: "/teams", icon: <UsersRound /> },
   {
     key: "blockers",
     label: "Blockers",

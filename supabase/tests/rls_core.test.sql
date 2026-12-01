@@ -113,7 +113,7 @@ select is(
 select is(
   (select count(*)::int from public.profiles where id = '22222222-2222-2222-2222-222222222222'),
   0,
-  'user cannot read a profile outside their shared projects and teams'
+  'user cannot read a profile outside their shared projects'
 );
 
 select throws_ok(

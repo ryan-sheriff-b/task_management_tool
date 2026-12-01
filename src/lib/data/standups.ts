@@ -5,11 +5,8 @@ import type { AttendanceState } from "@/lib/domain/summary";
 
 export type StandupSession = {
   id: string;
-  /** Set for a single-team session; null for a cross-team session (see teamIds). */
-  teamId: string | null;
-  /** Teams covered by a cross-team session; empty for a single-team session. */
-  teamIds: string[];
-  leadId: string | null;
+  /** The project this standup covers; null = everyone (started by a system admin). */
+  projectId: string | null;
   date: string;
   startedAt: string;
   endedAt: string | null;
@@ -22,9 +19,7 @@ export type StandupSession = {
 
 type Row = {
   id: string;
-  team_id: string | null;
-  team_ids: string[] | null;
-  lead_id: string | null;
+  project_id: string | null;
   date: string;
   started_at: string;
   ended_at: string | null;
@@ -35,7 +30,7 @@ type Row = {
   created_by: string | null;
 };
 
-const COLUMNS = "id, team_id, team_ids, lead_id, date, started_at, ended_at, attendance, per_person_secs, parking_lot, summary, created_by";
+const COLUMNS = "id, project_id, date, started_at, ended_at, attendance, per_person_secs, parking_lot, summary, created_by";
 
 /** Sessions saved before Late existed stored booleans: true → present, false → absent. */
 function toAttendance(value: unknown): AttendanceState {
@@ -47,9 +42,7 @@ function toSession(row: Row): StandupSession {
   const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
   return {
     id: row.id,
-    teamId: row.team_id,
-    teamIds: row.team_ids ?? [],
-    leadId: row.lead_id,
+    projectId: row.project_id,
     date: row.date,
     startedAt: row.started_at,
     endedAt: row.ended_at,
@@ -71,14 +64,12 @@ export async function getStandupSession(sessionId: string): Promise<StandupSessi
   return data ? toSession(data as Row) : null;
 }
 
-export async function listRecentStandups(teamId: string, limit = 10): Promise<StandupSession[]> {
+/** Recent sessions the caller can see (RLS), newest first; optionally one project only. */
+export async function listRecentStandups(limit = 8, projectId?: string): Promise<StandupSession[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("standup_sessions")
-    .select(COLUMNS)
-    .eq("team_id", teamId)
-    .order("started_at", { ascending: false })
-    .limit(limit);
+  let query = supabase.from("standup_sessions").select(COLUMNS);
+  if (projectId) query = query.eq("project_id", projectId);
+  const { data, error } = await query.order("started_at", { ascending: false }).limit(limit);
   if (error) {
     console.error("[data] standup list failed", { code: error.code });
     throw new DataError("Could not load recent standups.");
@@ -100,20 +91,4 @@ export async function listFullDayLeave(userIds: string[], date: string): Promise
     throw new DataError("Could not load today's leave.");
   }
   return new Set((data ?? []).filter((r) => Number(r.portion) >= 1).map((r) => r.user_id));
-}
-
-/** Recent cross-team ("all teams") sessions the caller can see (RLS: member or lead of a covered team). */
-export async function listRecentGlobalStandups(limit = 10): Promise<StandupSession[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("standup_sessions")
-    .select(COLUMNS)
-    .is("team_id", null)
-    .order("started_at", { ascending: false })
-    .limit(limit);
-  if (error) {
-    console.error("[data] global standup list failed", { code: error.code });
-    throw new DataError("Could not load recent standups.");
-  }
-  return (data ?? []).map((r) => toSession(r as Row));
 }

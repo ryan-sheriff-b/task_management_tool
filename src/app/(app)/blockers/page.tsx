@@ -25,14 +25,13 @@ import { addDaysIso, todayIn } from "@/lib/domain/dates";
 import { blockerAgeDays, dateIn } from "@/lib/domain/flags";
 import { workingDaysBetween } from "@/lib/domain/working-days";
 
-// Global blockers (FR-BLK-01/02): open blockers across every team and project the viewer can
-// see, oldest first, with filters and per-team / per-owner summaries. RLS decides visibility.
+// Global blockers (FR-BLK-01/02): open blockers across every project the viewer can see, oldest
+// first, with filters and per-project / per-owner summaries. RLS decides visibility.
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 const filtersSchema = z.object({
   view: z.enum(["open", "resolved"]).catch("open"),
-  team: z.uuid().or(z.literal("none")).optional().catch(undefined),
   project: z.uuid().optional().catch(undefined),
   age: z.enum(["all", "1", "3"]).catch("all"),
   owner: z.enum(["any", "me", "unowned"]).catch("any"),
@@ -49,7 +48,6 @@ export default async function BlockersPage({ searchParams }: { searchParams: Sea
   const sp = await searchParams;
   const filters = filtersSchema.parse({
     view: first(sp.view),
-    team: first(sp.team) || undefined,
     project: first(sp.project) || undefined,
     age: first(sp.age),
     owner: first(sp.owner),
@@ -90,16 +88,12 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
   const source = filters.view === "open" ? open : resolved;
 
   // Filter options come from the data the viewer can already see.
-  const teams = new Map<string, string>();
   const projects = new Map<string, string>();
   for (const b of [...open, ...resolved]) {
-    for (const t of b.teams) teams.set(t.id, t.name);
     if (b.projectId) projects.set(b.projectId, `${b.projectKey} · ${b.projectName}`);
   }
 
   const rows = source.filter((b) => {
-    if (filters.team === "none" && b.teams.length > 0) return false;
-    if (filters.team && filters.team !== "none" && !b.teams.some((t) => t.id === filters.team)) return false;
     if (filters.project && b.projectId !== filters.project) return false;
     if (filters.view === "open" && filters.age !== "all" && age(b) < Number(filters.age)) return false;
     if (filters.owner === "me" && b.ownerId !== viewer.userId) return false;
@@ -124,15 +118,12 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
   const mine = open.filter((b) => b.ownerId === viewer.userId).length;
 
   // Summaries (open blockers only).
-  const byTeam = new Map<string, { name: string; count: number; oldest: number }>();
+  const byProject = new Map<string, { name: string; count: number; oldest: number }>();
   for (const b of open) {
-    const keys = b.teams.length > 0 ? b.teams : [{ id: "none", name: "No team" }];
-    for (const t of keys) {
-      const entry = byTeam.get(t.id) ?? { name: t.name, count: 0, oldest: 0 };
-      entry.count += 1;
-      entry.oldest = Math.max(entry.oldest, age(b));
-      byTeam.set(t.id, entry);
-    }
+    const entry = byProject.get(b.projectId) ?? { name: `${b.projectKey} · ${b.projectName}`, count: 0, oldest: 0 };
+    entry.count += 1;
+    entry.oldest = Math.max(entry.oldest, age(b));
+    byProject.set(b.projectId, entry);
   }
   const byOwner = new Map<string, { name: string; count: number; oldest: number }>();
   for (const b of open) {
@@ -146,7 +137,6 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
   // Links keep the current filters (the item panel opens over this page).
   const params = new URLSearchParams();
   if (filters.view !== "open") params.set("view", filters.view);
-  if (filters.team) params.set("team", filters.team);
   if (filters.project) params.set("project", filters.project);
   if (filters.age !== "all") params.set("age", filters.age);
   if (filters.owner !== "any") params.set("owner", filters.owner);
@@ -155,9 +145,9 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
     p.set("item", id);
     return `?${p.toString()}`;
   };
-  const teamHref = (id: string) => {
+  const projectHref = (id: string) => {
     const p = new URLSearchParams(params);
-    p.set("team", id);
+    p.set("project", id);
     return `?${p.toString()}`;
   };
   const fmtDate = (iso: string) => format(new TZDate(iso, viewer.timezone), "d MMM");
@@ -165,7 +155,7 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        eyebrow={`${format(parseISO(today), "EEEE, d MMM yyyy")} · All teams and projects you can see`}
+        eyebrow={`${format(parseISO(today), "EEEE, d MMM yyyy")} · All projects you can see`}
         title="Blockers"
         subtitle="Open blockers, oldest first. Age counts working days from the day a blocker was raised."
       />
@@ -211,17 +201,6 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
                 <option value="open">Open</option>
                 <option value="resolved">Resolved</option>
               </AutoSubmitSelect>
-              <AutoSubmitSelect name="team" defaultValue={filters.team ?? ""} aria-label="Team" className="h-8 w-40 text-xs">
-                <option value="">All teams</option>
-                {[...teams.entries()]
-                  .sort((a, b) => a[1].localeCompare(b[1]))
-                  .map(([id, name]) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                <option value="none">No team</option>
-              </AutoSubmitSelect>
               <AutoSubmitSelect name="project" defaultValue={filters.project ?? ""} aria-label="Project" className="h-8 w-44 text-xs">
                 <option value="">All projects</option>
                 {[...projects.entries()]
@@ -265,7 +244,7 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
                   <DataTableHead>{filters.view === "open" ? "Age" : "Resolved"}</DataTableHead>
                   <DataTableHead>Blocker</DataTableHead>
                   <DataTableHead>Item</DataTableHead>
-                  <DataTableHead>Assignee · team</DataTableHead>
+                  <DataTableHead>Assignee</DataTableHead>
                   <DataTableHead>Owner</DataTableHead>
                 </DataTableRow>
               </DataTableHeader>
@@ -304,9 +283,7 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
                       </DataTableCell>
                       <DataTableCell className="align-top">
                         <span className="text-ink">{b.assigneeName ?? "Unassigned"}</span>
-                        <span className="block text-xs text-ink-3">
-                          {b.teams.length > 0 ? b.teams.map((t) => t.name).join(", ") : "No team"}
-                        </span>
+                        <span className="block text-xs text-ink-3">{b.projectKey}</span>
                       </DataTableCell>
                       <DataTableCell className="align-top">
                         {b.ownerName ?? <span className="text-ink-3">No owner</span>}
@@ -321,16 +298,16 @@ async function BlockersView({ filters, item }: { filters: Filters; item?: string
         </Panel>
 
         <div className="flex flex-col gap-6">
-          <Panel title="By team" subtitle="Open blockers and the oldest one per team">
-            {byTeam.size === 0 ? (
+          <Panel title="By project" subtitle="Open blockers and the oldest one per project">
+            {byProject.size === 0 ? (
               <p className="text-sm text-ink-3">No open blockers.</p>
             ) : (
               <ul className="flex flex-col divide-y divide-border">
-                {[...byTeam.entries()]
+                {[...byProject.entries()]
                   .sort((a, b) => b[1].oldest - a[1].oldest || b[1].count - a[1].count)
                   .map(([id, t]) => (
                     <li key={id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                      <Link href={teamHref(id)} className="text-accent underline-offset-4 hover:underline">
+                      <Link href={projectHref(id)} className="text-accent underline-offset-4 hover:underline">
                         {t.name}
                       </Link>
                       <span className="text-right text-xs">

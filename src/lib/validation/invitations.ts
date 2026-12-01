@@ -1,19 +1,14 @@
 import { z } from "zod";
 
-// Input schemas for inviting people (migration 20261130000008). The RPCs decide who may invite;
-// these only check the shape and the cross-field rules before the database is called.
-
-const optionalUuid = z
-  .string()
-  .optional()
-  .transform((value) => (value === undefined || value === "" ? null : value))
-  .pipe(z.uuid().nullable());
+// Input schemas for inviting people (migrations 0008 and 0011). The RPCs decide who may invite;
+// these only check the shape before the database is called. People are organised by project:
+// system admins may invite someone with no project yet ("Not on a project" on the Team Board);
+// project admins must pick at least one of their projects (enforced by create_invitation).
 
 export const inviteProjectRoleSchema = z.enum(["admin", "member"]);
 export const inviteGlobalRoleSchema = z.enum(["user", "system_admin"]);
 
-export const createInvitationSchema = z
-  .object({
+export const createInvitationSchema = z.object({
     email: z
       .string()
       .trim()
@@ -27,17 +22,10 @@ export const createInvitationSchema = z
       .default("")
       .transform((value) => (value === "" ? null : value)),
     globalRole: inviteGlobalRoleSchema.default("user"),
-    teamId: optionalUuid,
-    leadId: optionalUuid,
     projects: z
       .array(z.object({ projectId: z.uuid("Choose a valid project."), role: inviteProjectRoleSchema }))
-      .min(1, "Choose at least one project.")
       .max(100),
-  })
-  .refine((value) => value.leadId === null || value.teamId !== null, {
-    message: "Choose a team before choosing its lead.",
-    path: ["leadId"],
-  });
+});
 
 export type CreateInvitationInput = z.infer<typeof createInvitationSchema>;
 
@@ -46,13 +34,3 @@ export const loginHintSchema = z.string().trim().max(254).pipe(z.email());
 
 /** The invitation id from a login link: a uuid or nothing. */
 export const inviteIdSchema = z.uuid();
-
-/**
- * The team and lead picker sends one value, "teamId|leadId" (lead empty for "no lead").
- * An empty value means no team.
- */
-export function splitTeamLead(value: string | undefined): { teamId: string | undefined; leadId: string | undefined } {
-  if (!value) return { teamId: undefined, leadId: undefined };
-  const [teamId = "", leadId = ""] = value.split("|");
-  return { teamId: teamId || undefined, leadId: leadId || undefined };
-}
