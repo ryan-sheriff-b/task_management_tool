@@ -33,7 +33,7 @@ export function ActionForm({ action, children, className, label, id }: Props) {
         role="status"
         aria-live="polite"
         className={cn(
-          "flex basis-full items-center gap-2 text-xs text-ink-2",
+          "col-span-full flex basis-full items-center gap-2 text-xs text-ink-2",
           !state && !pending && "sr-only",
         )}
       >

@@ -166,9 +166,9 @@ export function ItemsSection({
     >
       {canCreate ? (
         <div className="mx-6 mb-5 rounded-[10px] border border-border bg-control p-4">
-          <ActionForm action={createItem} label="Add item" className="grid grid-cols-2 items-end gap-3 xl:grid-cols-[minmax(0,1fr)_8rem_minmax(0,10rem)_minmax(0,10rem)_6.5rem_9.5rem_minmax(0,9rem)_auto]">
+          <ActionForm action={createItem} label="Add item" className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4">
             <input type="hidden" name="projectId" value={project.id} />
-            <Field label="Title" className="col-span-2 xl:col-span-1">
+            <Field label="Title" className="col-span-full">
               <Input name="title" required maxLength={300} />
             </Field>
             <Field label="Type">
