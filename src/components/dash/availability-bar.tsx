@@ -81,9 +81,9 @@ export function AvailabilityBar({ capacityH, loadH, size = "lg" }: AvailabilityB
       </div>
       <Meter
         value={pct}
-        max={120}
+        max={100}
         tone={band.tone}
-        markers={[80, 100, 110]}
+        markers={[80]}
         label={`Utilisation ${displayPct} percent, ${band.label}`}
       />
     </div>

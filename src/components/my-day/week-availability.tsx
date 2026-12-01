@@ -97,14 +97,24 @@ export function WeekAvailability({
         </span>
       </div>
 
-      <Meter
-        value={Number.isFinite(utilisationPct) ? utilisationPct : 150}
-        max={125}
-        tone={tone}
-        markers={[capPct, 100]}
-        label={`Utilisation ${Number.isFinite(utilisationPct) ? roundPct(utilisationPct) : "over"} percent, ${BAND_LABEL[band]}`}
-        className="h-2.5"
-      />
+      {/* Full bar = the week's capacity (45 h standard = 100%); the tick is the planned limit. */}
+      <div className="flex flex-col gap-1.5">
+        <Meter
+          value={Number.isFinite(utilisationPct) ? utilisationPct : 150}
+          max={100}
+          tone={tone}
+          markers={[capPct]}
+          label={`Utilisation ${Number.isFinite(utilisationPct) ? roundPct(utilisationPct) : "over"} percent, ${BAND_LABEL[band]}`}
+          className="h-2.5"
+        />
+        <div aria-hidden="true" className="num relative h-4 text-[11px] text-ink-3">
+          <span className="absolute left-0">0 h</span>
+          <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${Math.min(Math.max(capPct, 0), 100)}%` }}>
+            Limit {roundPct(capPct)}% · {formatHours((capacity * capPct) / 100)} h
+          </span>
+          <span className="absolute right-0">{formatHours(capacity)} h</span>
+        </div>
+      </div>
 
       {aboveLimit ? (
         <p role="note" className="rounded-[10px] border border-critical/40 bg-critical/5 px-3 py-2 text-[13px] text-ink">
