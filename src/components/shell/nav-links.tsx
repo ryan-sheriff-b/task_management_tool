@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import {
+  OctagonAlert,
   FolderKanban,
   LayoutDashboard,
   ShieldCheck,
@@ -19,6 +20,12 @@ const LINKS = [
     icon: <LayoutDashboard />,
   },
   { key: "teams", label: "Teams", href: "/teams", icon: <UsersRound /> },
+  {
+    key: "blockers",
+    label: "Blockers",
+    href: "/blockers",
+    icon: <OctagonAlert />,
+  },
   {
     key: "projects",
     label: "Projects",

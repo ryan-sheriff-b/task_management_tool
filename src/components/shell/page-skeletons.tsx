@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 // Skeletons shaped like each main page, shown while a tab switch is pending.
 // Decorative only (aria-hidden); the wrapper announces "Loading…" to screen readers.
 
-export type SkeletonVariant = "my-day" | "teams" | "projects" | "admin";
+export type SkeletonVariant = "my-day" | "teams" | "blockers" | "projects" | "admin";
 
 function Bone({ className }: { className?: string }) {
   return (
@@ -129,7 +129,7 @@ export function PageSkeleton({ variant }: { variant: SkeletonVariant }) {
     <div aria-hidden="true" className="flex flex-col gap-6">
       {variant === "my-day" ? (
         <MyDaySkeleton />
-      ) : variant === "admin" ? (
+      ) : variant === "admin" || variant === "blockers" ? (
         <>
           <Header />
           <StatTiles />
