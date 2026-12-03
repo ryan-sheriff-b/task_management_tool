@@ -5,11 +5,11 @@
 // Comments are the one exception the plan allows (item_events rows of type 'comment').
 
 import { revalidatePath } from "next/cache";
-import { getProfile, getSessionUser } from "@/lib/auth/guards";
+import { getSessionUser } from "@/lib/auth/guards";
 import { getPlannedCap, getPlanningInput } from "@/lib/data/availability";
 import { getItem, type WorkItem } from "@/lib/data/items";
 import { DataError } from "@/lib/data/projects";
-import { dueDateError, todayIn } from "@/lib/domain/dates";
+import { companyToday, dueDateError } from "@/lib/domain/dates";
 import { checkPlannedLimit, loadWeekFor, loadWeekNote, type ItemLoadState } from "@/lib/domain/planned-limit";
 import { countsInLoad } from "@/lib/domain/stages";
 import { createClient } from "@/lib/supabase/server";
@@ -57,8 +57,7 @@ async function plannedLimitError(args: {
   // Backlog and completed tasks add no planned load.
   if (!assigneeId || after.stage < 2 || after.stage > 7 || after.status === "done") return null;
   try {
-    const profile = await getProfile();
-    const today = todayIn(profile.timezone);
+    const today = companyToday();
     const [cap, planning] = await Promise.all([getPlannedCap(), getPlanningInput(assigneeId, loadWeekFor(after.dueDate, today))]);
     if (!planning) {
       // The caller cannot see this person's load; the database's own rules still apply to the write.
@@ -84,7 +83,7 @@ export async function createItem(_prev: ActionResult, formData: FormData): Promi
   const parsed = createItemSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   const v = parsed.data;
-  const dueError = dueDateError(v.dueDate, todayIn((await getProfile()).timezone));
+  const dueError = dueDateError(v.dueDate, companyToday());
   if (dueError) return { ok: false, error: dueError };
 
   const supabase = await createClient();
@@ -192,7 +191,7 @@ export async function updateItemField(input: { itemId: string; field: string; va
       update = { estimate_h: v.value };
       break;
     case "dueDate": {
-      const dueError = dueDateError(v.value, todayIn((await getProfile()).timezone));
+      const dueError = dueDateError(v.value, companyToday());
       if (dueError) return { ok: false, error: dueError };
       after.dueDate = v.value;
       update = { due_date: v.value };
@@ -220,8 +219,7 @@ export async function updateItemField(input: { itemId: string; field: string; va
 
   refreshAll();
   if (v.field === "dueDate" && countsInLoad(after.stage, after.status) && assigneeId) {
-    const profile = await getProfile();
-    const note = loadWeekNote(after.dueDate, todayIn(profile.timezone));
+    const note = loadWeekNote(after.dueDate, companyToday());
     return { ok: true, message: `Due date saved. Its hours count in ${note}.` };
   }
   return { ok: true, message: FIELD_MESSAGE[v.field] };
@@ -301,7 +299,6 @@ export async function raiseBlocker(_prev: ActionResult, formData: FormData): Pro
     raised_by: user.id,
     description: v.description,
     category: v.category,
-    owner_id: v.ownerId,
   });
   if (error) return dbFailure("raiseBlocker", error);
 
@@ -322,7 +319,14 @@ export async function resolveBlocker(_prev: ActionResult, formData: FormData): P
     .is("resolved_at", null)
     .select("id");
   if (error) return dbFailure("resolveBlocker", error);
-  if (!data?.length) return NOT_FOUND_OR_DENIED;
+  // No row: already resolved, or the caller is not allowed (RLS, migration 0029).
+  if (!data?.length) {
+    return {
+      ok: false,
+      error:
+        "This blocker could not be resolved. It may already be resolved, or only the person who raised it, the task's assignee or a project Lead can resolve it.",
+    };
+  }
 
   refreshAll();
   return { ok: true, message: "Blocker resolved." };

@@ -14,6 +14,8 @@ export type WorkItem = {
   projectName: string;
   defaultEstimateH: number;
   staleDays: number;
+  /** The project is archived (migration 0023): read-only. */
+  projectArchived: boolean;
   title: string;
   type: "story" | "bug" | "task" | "support";
   assigneeId: string | null;
@@ -81,7 +83,7 @@ function fail(context: string, code: string | undefined): never {
 const ITEM_COLUMNS =
   "id, key, project_id, title, type, assignee_id, stage, stage_since, status, status_since, estimate_h, remaining_h, due_date, " +
   "external_ref, is_blocked, closed_at, created_at, updated_at, " +
-  "projects(key, name, default_estimate_h, stale_days), assignee:profiles!work_items_assignee_id_fkey(name)";
+  "projects!inner(key, name, default_estimate_h, stale_days, archived_at), assignee:profiles!work_items_assignee_id_fkey(name)";
 
 type ItemRowRaw = {
   id: string;
@@ -102,7 +104,7 @@ type ItemRowRaw = {
   closed_at: string | null;
   created_at: string;
   updated_at: string;
-  projects: { key: string; name: string; default_estimate_h: number; stale_days: number } | null;
+  projects: { key: string; name: string; default_estimate_h: number; stale_days: number; archived_at: string | null } | null;
   assignee: { name: string } | null;
 };
 
@@ -115,6 +117,7 @@ function toItem(row: ItemRowRaw): WorkItem {
     projectName: row.projects?.name ?? "",
     defaultEstimateH: Number(row.projects?.default_estimate_h ?? 4),
     staleDays: row.projects?.stale_days ?? 3,
+    projectArchived: Boolean(row.projects?.archived_at),
     title: row.title,
     type: row.type,
     assigneeId: row.assignee_id,
@@ -134,7 +137,10 @@ function toItem(row: ItemRowRaw): WorkItem {
   };
 }
 
-/** All items of a project (open first, then the 100 most recently completed). */
+/** How many completed tasks the project board loads (most recently completed first). */
+export const PROJECT_DONE_LIMIT = 500;
+
+/** All items of a project: every open task, then the PROJECT_DONE_LIMIT most recently completed. */
 export async function listProjectItems(projectId: string): Promise<WorkItem[]> {
   const supabase = await createClient();
   const [open, closed] = await Promise.all([
@@ -145,7 +151,7 @@ export async function listProjectItems(projectId: string): Promise<WorkItem[]> {
       .eq("project_id", projectId)
       .eq("status", "done")
       .order("closed_at", { ascending: false })
-      .limit(100),
+      .limit(PROJECT_DONE_LIMIT),
   ]);
   if (open.error) fail("project items", open.error.code);
   if (closed.error) fail("closed items", closed.error.code);
@@ -160,6 +166,7 @@ export async function listOpenItemsFor(userId: string): Promise<WorkItem[]> {
     .select(ITEM_COLUMNS)
     .eq("assignee_id", userId)
     .neq("status", "done")
+    .is("projects.archived_at", null)
     .order("stage")
     .order("due_date", { ascending: true, nullsFirst: false });
   if (error) fail("bucket", error.code);
@@ -175,6 +182,7 @@ export async function listOpenItemsForUsers(userIds: string[]): Promise<WorkItem
     .select(ITEM_COLUMNS)
     .in("assignee_id", userIds)
     .neq("status", "done")
+    .is("projects.archived_at", null)
     .order("stage");
   if (error) fail("team items", error.code);
   return (data ?? []).map((r) => toItem(r as unknown as ItemRowRaw));

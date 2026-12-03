@@ -47,8 +47,9 @@ Environment variables (names only; values never go in git):
 | `ALLOWED_EMAIL_DOMAINS` | scripts only | Comma-separated sign-up domains written by `pnpm seed` |
 
 Seeded users sign in with the dev magic link: `admin@standuphub.test` (system admin),
-`pm@…` (PM of PAY and RTL), `lead1@…`, `lead2@…`, `dev1@…` … `dev6@…`. `dev1` reproduces the
-spec 8.2 example this week (capacity 32 h, load 30 h, 94% Optimal).
+`pm@…` (PM of PAY and RTL), `lead1@…`, `lead2@…`, `dev1@…` … `dev6@…`. `dev1` carries the
+spec 8.2 load this week (30 h, 1 leave day). Everyone works 9 h/day (migration 0021), so dev1's
+capacity is 36 h (83%); the 8 h/day version of the example (32 h, 94% Optimal) is checked in vitest.
 
 ## Commands
 

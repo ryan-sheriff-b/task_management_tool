@@ -18,6 +18,8 @@ export type ProjectDetail = {
   standupTime: string;
   timeboxMin: number;
   timezone: string;
+  /** Set when the project is archived (migration 0023): read-only. */
+  archivedAt: string | null;
 };
 
 export type ProjectMember = {
@@ -40,7 +42,7 @@ export const getProject = cache(async (projectId: string): Promise<ProjectDetail
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("projects")
-    .select("id, key, name, client_code, default_estimate_h, stale_days, standup_time, timebox_min, timezone")
+    .select("id, key, name, client_code, default_estimate_h, stale_days, standup_time, timebox_min, timezone, archived_at")
     .eq("id", projectId)
     .maybeSingle();
   if (error) fail("project", error.code);
@@ -55,6 +57,7 @@ export const getProject = cache(async (projectId: string): Promise<ProjectDetail
     standupTime: String(data.standup_time).slice(0, 5),
     timeboxMin: data.timebox_min,
     timezone: data.timezone,
+    archivedAt: data.archived_at,
   };
 });
 
@@ -75,6 +78,27 @@ export async function listProjectMembers(projectId: string): Promise<ProjectMemb
       hoursPerDay: Number(row.profiles?.hours_per_day ?? 9),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Open tasks per assignee in one project (status ≠ done). Used to warn before removing a member:
+ * their open tasks here are unassigned when the membership goes (migration 0022).
+ */
+export async function openTaskCountsByAssignee(projectId: string): Promise<Map<string, number>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("work_items")
+    .select("assignee_id")
+    .eq("project_id", projectId)
+    .neq("status", "done")
+    .not("assignee_id", "is", null);
+  if (error) fail("open tasks by member", error.code);
+
+  const counts = new Map<string, number>();
+  for (const row of data ?? []) {
+    if (row.assignee_id) counts.set(row.assignee_id, (counts.get(row.assignee_id) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /** Leave on or after `fromDate` for the given people (RLS limits it to people the caller may view). */

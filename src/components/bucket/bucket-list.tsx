@@ -46,6 +46,7 @@ export function BucketList({
   items,
   today,
   timeZone,
+  holidays = new Set(),
   canEdit,
   itemHref,
   showAssignee = false,
@@ -54,6 +55,8 @@ export function BucketList({
   items: WorkItem[];
   today: IsoDate;
   timeZone: string;
+  /** Company holidays (FR-TEAM-04): not working days for stale flags and day counts. */
+  holidays?: ReadonlySet<IsoDate>;
   /** Who may change each task's status here (mirrors RLS for UX; RLS enforces it either way). */
   canEdit?: (item: WorkItem) => boolean;
   /** Link that opens the item panel, e.g. `?item=<id>` on the current page. */
@@ -87,6 +90,7 @@ export function BucketList({
                   item={item}
                   today={today}
                   timeZone={timeZone}
+                  holidays={holidays}
                   href={itemHref(item)}
                   showAssignee={showAssignee}
                   dashed={backlog}
@@ -105,6 +109,7 @@ function BucketRow({
   item,
   today,
   timeZone,
+  holidays,
   href,
   showAssignee,
   dashed,
@@ -113,13 +118,14 @@ function BucketRow({
   item: WorkItem;
   today: IsoDate;
   timeZone: string;
+  holidays: ReadonlySet<IsoDate>;
   href: string;
   showAssignee: boolean;
   dashed: boolean;
   editable: boolean;
 }) {
-  const flags = flagsFor(item, { staleDays: item.staleDays }, today, timeZone);
-  const days = daysInStage(item.stageSince, today, timeZone);
+  const flags = flagsFor(item, { staleDays: item.staleDays }, today, timeZone, holidays);
+  const days = daysInStage(item.stageSince, today, timeZone, holidays);
   const meta = dashed
     ? [item.estimateH !== null ? `est. ${item.estimateH} h` : "no estimate"]
     : [

@@ -12,8 +12,8 @@ import { SubmitButton } from "@/components/submit-button";
 import { Button } from "@/components/ui/button";
 import { DataError } from "@/lib/data/projects";
 import { listRecentStandups } from "@/lib/data/standups";
-import { getViewer, type Viewer } from "@/lib/data/viewer";
-import { todayIn } from "@/lib/domain/dates";
+import { getViewer } from "@/lib/data/viewer";
+import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { createClient } from "@/lib/supabase/server";
 import { startStandup } from "../standup/actions";
 import { flatParams } from "@/components/dash/pager";
@@ -82,17 +82,16 @@ function fail(context: string, code: string | undefined): never {
 }
 
 /**
- * Everyone the viewer may see. System admins: every profile. Project admins: the company directory
- * (includes people not yet on a project). Others: people who share a project with them (RLS).
+ * Everyone the viewer may see, decided by profiles RLS (private.can_view_user): system admins see
+ * every profile; others see themselves and people who share a project with them. The company
+ * directory (user_directory) is deliberately not used here: a Lead cannot see other projects'
+ * memberships, updates or availability, so those people would show as "Not on a project",
+ * "Not submitted" and "—", and their /people page would be forbidden.
  */
-async function listPeople(viewer: Viewer): Promise<Person[]> {
+async function listPeople(): Promise<Person[]> {
   const supabase = await createClient();
-  if (!viewer.isSysadmin && viewer.adminProjectIds.size > 0) {
-    const { data, error } = await supabase.rpc("user_directory");
-    if (error) fail("people", error.code);
-    return (data ?? []).map((p) => ({ id: p.id, name: p.name }));
-  }
-  const { data, error } = await supabase.from("profiles").select("id, name").order("name");
+  // Archived people (migration 0023) are not on the board.
+  const { data, error } = await supabase.from("profiles").select("id, name").is("archived_at", null).order("name");
   if (error) fail("people", error.code);
   return (data ?? []).map((p) => ({ id: p.id, name: p.name }));
 }
@@ -113,9 +112,10 @@ async function Board({
   const supabase = await createClient();
 
   const [people, membershipsRes, projectsRes, invitesRes] = await Promise.all([
-    listPeople(viewer),
+    listPeople(),
     supabase.from("project_members").select("user_id, project_id"),
-    supabase.from("projects").select("id, key, name, standup_time, timebox_min, timezone").order("key"),
+    // Active projects only: archived ones are read-only and cannot run standups (migration 0023).
+    supabase.from("projects").select("id, key, name, standup_time, timebox_min, timezone").is("archived_at", null).order("key"),
     supabase
       .from("invitations")
       .select("id, email, name, created_at, invitation_projects(projects(key))")
@@ -163,8 +163,9 @@ async function Board({
         ? everyone.filter((m) => m.projects.some((p) => p.id === selected.id))
         : everyone;
 
-  const timezone = selected?.timezone ?? viewer.timezone;
-  const today = todayIn(timezone);
+  // Business dates in the company time zone (migration 0026); clock times stay in the viewer's.
+  const timezone = COMPANY_TIME_ZONE;
+  const today = companyToday();
   const { week, currentWeek, isCurrentWeek } = resolveWeek(weekRaw, today);
 
   const linkParams: Record<string, string> = {};
@@ -209,7 +210,9 @@ async function Board({
           Project
           <AutoSubmitSelect name="project" defaultValue={filter ?? ""} className="h-9 min-w-0 flex-1 sm:w-64 sm:flex-none">
             <option value="">All people · {everyone.length}</option>
-            <option value={NO_PROJECT}>Not on a project · {onNoProject.length}</option>
+            {viewer.isSysadmin || onNoProject.length > 0 || filter === NO_PROJECT ? (
+              <option value={NO_PROJECT}>Not on a project · {onNoProject.length}</option>
+            ) : null}
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.key} · {p.name} · {countIn(p.id)}

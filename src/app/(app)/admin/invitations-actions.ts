@@ -6,7 +6,7 @@
 
 import { getShareableOrigin } from "@/lib/site-url";
 import { revalidatePath } from "next/cache";
-import { getSessionUser } from "@/lib/auth/guards";
+import { getProfile, getSessionUser } from "@/lib/auth/guards";
 import { dbFailure, type ActionResult } from "@/lib/actions/result";
 import { inviteUrl, type InviteOutcome } from "@/lib/domain/invitations";
 import { createClient } from "@/lib/supabase/server";
@@ -31,6 +31,10 @@ const SAFE_DB_MESSAGES = new Set([
   "One of the selected projects no longer exists.",
   "That invitation was not found, or you do not have permission to revoke it.",
   "Only pending invitations can be revoked.",
+  "You must be signed in to re-send an invitation.",
+  "That invitation was not found, or you do not have permission to re-send it.",
+  "Only pending or expired invitations can be re-sent.",
+  "Only system administrators can invite people.",
 ]);
 
 type DbError = { code?: string; message?: string } | null;
@@ -53,6 +57,10 @@ export async function createInvitation(
   formData: FormData,
 ): Promise<InviteActionResult> {
   if (!(await getSessionUser())) return { ok: false, error: SIGNED_OUT_ERROR };
+  // Only system admins invite (migration 0027 enforces it in the database too).
+  if ((await getProfile()).global_role !== "system_admin") {
+    return { ok: false, error: "Only system administrators can invite people." };
+  }
 
   const fields = formFields(formData);
   const projectIds = formData.getAll("projectId").filter((value): value is string => typeof value === "string");
@@ -118,3 +126,23 @@ export async function revokeInvitation(_previous: ActionResult, formData: FormDa
   revalidatePath("/admin");
   return { ok: true, message: "Invitation revoked." };
 }
+
+/**
+ * Re-send an invitation (migration 0025): renews its link for another 14 days. The app does not
+ * email invitations, so the table then offers Copy link and Email again. Pending or expired only;
+ * the inviter or a system admin (the RPC checks).
+ */
+export async function resendInvitation(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
+  if (!(await getSessionUser())) return { ok: false, error: SIGNED_OUT_ERROR };
+  const parsed = idSchema.safeParse(formFields(formData));
+  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("resend_invitation", { p_id: parsed.data.id });
+  if (error) return invitationFailure("resendInvitation", error);
+
+  revalidatePath("/admin");
+  revalidatePath("/board");
+  return { ok: true, message: "Invitation renewed for 14 days. Copy the link or email it again." };
+}
+

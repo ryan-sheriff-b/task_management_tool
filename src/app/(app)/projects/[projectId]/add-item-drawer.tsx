@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Plus } from "lucide-react";
+import { toast } from "sonner";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
 import { SubmitButton } from "@/components/submit-button";
@@ -96,7 +97,11 @@ function AddItemForm({
 }) {
   const [state, formAction, pending] = useActionState(async (previous: ActionResult, formData: FormData) => {
     const result = await createItem(previous, formData);
-    if (result?.ok) onDone();
+    if (result?.ok) {
+      // The drawer closes on success, so confirm with a toast ("PAY-12 created.").
+      toast.success(result.message ?? "Task created.");
+      onDone();
+    }
     return result;
   }, null);
   const error = !pending && state && !state.ok ? state.error : null;

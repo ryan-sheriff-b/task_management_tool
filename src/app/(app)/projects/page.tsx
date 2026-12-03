@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PagedDataTable } from "@/components/dash/paged-data-table";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRightIcon, FolderIcon } from "lucide-react";
 import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
-import { Chip } from "@/components/dash/pill";
+import { Chip, Pill } from "@/components/dash/pill";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
@@ -46,18 +46,65 @@ export default async function ProjectsPage({
           </div>
         }
       />
-      <ProjectList params={params} query={query} />
+      <ProjectList params={params} query={query} archived={params.view === "archived"} />
     </div>
   );
 }
 
-async function ProjectList({ params, query }: { params: Record<string, string>; query: ProjectListQuery }) {
+/**
+ * Active / Archived switch (`?view=archived`). Keeps the search and sort, drops paging so each
+ * view starts at page 1.
+ */
+function ViewTabs({ archived, query }: { archived: boolean; query: ProjectListQuery }) {
+  const hrefFor = (view: "active" | "archived") => {
+    const q = new URLSearchParams();
+    if (view === "archived") q.set("view", "archived");
+    if (query.q) q.set("q", query.q);
+    if (query.sort !== "name" || query.dir !== "asc") {
+      q.set("sort", query.sort);
+      q.set("dir", query.dir);
+    }
+    const s = q.toString();
+    return s ? `/projects?${s}` : "/projects";
+  };
+  const tab = (active: boolean, href: string, label: string) => (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={
+        active
+          ? "rounded-[6px] bg-card px-2.5 py-1 font-medium text-ink shadow-sm"
+          : "rounded-[6px] px-2.5 py-1 font-medium text-ink-3 hover:text-ink-2"
+      }
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <nav aria-label="Project status" className="inline-flex rounded-[8px] border border-border bg-control p-0.5 text-xs">
+      {tab(!archived, hrefFor("active"), "Active")}
+      {tab(archived, hrefFor("archived"), "Archived")}
+    </nav>
+  );
+}
+
+async function ProjectList({
+  params,
+  query,
+  archived,
+}: {
+  params: Record<string, string>;
+  query: ProjectListQuery;
+  archived: boolean;
+}) {
   const supabase = await createClient();
   // RLS limits this to projects the caller is a member of (or every project for a system admin).
-  // Search (key, name or client contains the text), sort and paging all run in the database.
+  // Archived projects (migration 0023) are listed separately. Search (key, name or client contains
+  // the text), sort and paging all run in the database.
   const filter = projectSearchFilter(query.q);
   const result = await fetchPage(parsePageRequest(params.page, params.size), (from, to) => {
     let q = supabase.from("projects").select("id, key, name, client_code", { count: "exact" });
+    q = archived ? q.not("archived_at", "is", null) : q.is("archived_at", null);
     if (filter) q = q.or(filter);
     return q
       .order(PROJECT_SORT_DB_COLUMN[query.sort], { ascending: query.dir === "asc" })
@@ -77,9 +124,11 @@ async function ProjectList({ params, query }: { params: Record<string, string>; 
   const page = result.page;
   const projects = page.rows as ProjectRow[];
 
+  const title = archived ? "Archived projects" : "Active projects";
+
   if (projects.length === 0 && query.q) {
     return (
-      <Panel title="All projects">
+      <Panel title={title} actions={<ViewTabs archived={archived} query={query} />}>
         <EmptyState title={`No projects match “${query.q}”`} body="Try part of the key, the project name or the client code." />
       </Panel>
     );
@@ -87,23 +136,30 @@ async function ProjectList({ params, query }: { params: Record<string, string>; 
 
   if (projects.length === 0) {
     return (
-      <Panel title="All projects">
-        <EmptyState
-          title="No projects yet"
-          body="You are not a member of any project. Ask a project lead to add you."
-        />
+      <Panel title={title} actions={<ViewTabs archived={archived} query={query} />}>
+        {archived ? (
+          <EmptyState title="No archived projects" body="Archived projects are read-only and appear here." />
+        ) : (
+          <EmptyState
+            title="No projects yet"
+            body="You are not a member of any active project. Ask a project lead to add you."
+          />
+        )}
       </Panel>
     );
   }
 
   return (
     <Panel
-      title="All projects"
+      title={title}
       subtitle={
         query.q
-          ? `${page.total} project${page.total === 1 ? "" : "s"} matching “${query.q}”`
-          : `${page.total} project${page.total === 1 ? "" : "s"} you can see`
+          ? `${page.total} ${archived ? "archived " : ""}project${page.total === 1 ? "" : "s"} matching “${query.q}”`
+          : archived
+            ? `${page.total} archived project${page.total === 1 ? "" : "s"} · read-only, history kept`
+            : `${page.total} project${page.total === 1 ? "" : "s"} you can see`
       }
+      actions={<ViewTabs archived={archived} query={query} />}
       padded={false}
     >
       <PagedDataTable
@@ -140,6 +196,11 @@ async function ProjectList({ params, query }: { params: Record<string, string>; 
                   <FolderIcon aria-hidden="true" className="size-4 text-ink-3" />
                   {project.name}
                 </Link>
+                {archived ? (
+                  <Pill tone="neutral" className="ml-2">
+                    Archived
+                  </Pill>
+                ) : null}
               </DataTableCell>
               <DataTableCell>{project.client_code}</DataTableCell>
               <DataTableCell className="pr-6 text-right">

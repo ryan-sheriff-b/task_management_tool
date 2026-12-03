@@ -7,16 +7,32 @@ type DbError = { code?: string; message?: string } | null | undefined;
 
 // Messages raised on purpose by our own triggers. Safe to show; everything else stays generic.
 const KNOWN_TRIGGER_MESSAGES = new Set([
-  "only system administrators can change a global role",
   "the assignee must be a member of the project",
   "an item cannot be moved to another project",
   "only a lead or project admin can reassign or rename an item",
   "a resolved blocker cannot be reopened; raise a new one",
+  "only system administrators can change role, working hours or location",
+  // Planned limit (migration 0024): the app checks first with a detailed message; this is the gate.
+  "this would take the person past their planned limit for that week",
+  // Archive (migration 0023).
+  "this project is archived; restore it first",
+  "that person is archived and cannot be assigned tasks",
+  "that person is archived and cannot be added to a project",
+  "only system administrators can archive or restore a project",
+  "only system administrators can archive or restore a person",
+  "you cannot archive yourself",
+  "a system administrator cannot be archived; change their role first",
+  // Leave dates (migration 0025).
+  "leave cannot be in the past",
+  "leave can only be taken on working days (Monday to Friday)",
+  "leave can be planned up to one year ahead",
 ]);
 
 // Wording shown instead of the trigger text (the project role is called "Lead" in the app).
 const DISPLAY_MESSAGE: Record<string, string> = {
   "only a lead or project admin can reassign or rename an item": "Only a project lead can reassign or rename an item.",
+  "this would take the person past their planned limit for that week":
+    "This would take the person past their planned limit for that week. Lower the estimate, choose another due date or assign someone else.",
 };
 
 /**

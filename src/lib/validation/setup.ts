@@ -47,6 +47,18 @@ export const myLeaveSchema = z.object({
   portion: z.enum(["0.5", "1"]).transform(Number),
 });
 
+/** A company public holiday (FR-TEAM-04; migration 0028: weekdays only, name 1–80 characters). */
+export const holidaySchema = z.object({
+  date: isoDate,
+  name: z.string().trim().min(1, "Enter the holiday's name.").max(80, "Use 80 characters or fewer."),
+});
+export const holidayDateSchema = z.object({ date: isoDate });
+
+/** Archive or restore a project or a person (migration 0023; system admins only). */
+const archiveFlag = z.enum(["archive", "restore"], { error: "Choose archive or restore." });
+export const projectArchiveSchema = z.object({ projectId: uuid, action: archiveFlag });
+export const userArchiveSchema = z.object({ userId: uuid, action: archiveFlag });
+
 export const globalRoleSchema = z.object({
   userId: uuid,
   role: z.enum(["user", "system_admin"]),
@@ -140,10 +152,7 @@ export const raiseBlockerSchema = z.object({
   itemId: uuid,
   description: z.string().trim().min(1, "Describe the blocker.").max(1000),
   category: blockerCategorySchema,
-  ownerId: z
-    .string()
-    .transform((value) => (value === "" ? null : value))
-    .pipe(uuid.nullable()),
+  // No separate blocker owner: the task's assignee is responsible (they may resolve, migration 0029).
 });
 
 export const resolveBlockerSchema = z.object({

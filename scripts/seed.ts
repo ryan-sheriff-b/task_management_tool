@@ -11,7 +11,7 @@ const LIST_PAGE_SIZE = 200;
 type GlobalRole = "user" | "system_admin";
 type ProjectRole = "admin" | "member";
 
-type SeedUser = { local: string; name: string; globalRole: GlobalRole; hoursPerDay?: number };
+type SeedUser = { local: string; name: string; globalRole: GlobalRole };
 type SeedProject = { key: string; name: string; clientCode: string; standupTime: string };
 type SeedMembership = { projectKey: string; local: string; role: ProjectRole };
 
@@ -20,9 +20,9 @@ const USERS: SeedUser[] = [
   { local: "pm", name: "Priya PM", globalRole: "user" },
   { local: "lead1", name: "Lead One", globalRole: "user" },
   { local: "lead2", name: "Lead Two", globalRole: "user" },
-  // dev1 keeps an 8 h day so the spec 8.2 worked example (capacity 32 h) still adds up; everyone
-  // else uses the 45 h standard week (9 h/day, migration 0014).
-  { local: "dev1", name: "Arun", globalRole: "user", hoursPerDay: 8 },
+  // Everyone works the 45 h standard week (9 h/day, fixed by migration 0021). dev1 still carries the
+  // spec 8.2 load (30 h); its capacity is 9 h x 4 days = 36 h (the 32 h example is checked in vitest).
+  { local: "dev1", name: "Arun", globalRole: "user" },
   { local: "dev2", name: "Meera", globalRole: "user" },
   { local: "dev3", name: "Kiran", globalRole: "user" },
   { local: "dev4", name: "Sana", globalRole: "user" },
@@ -242,7 +242,7 @@ async function main(): Promise<void> {
     const { error: profileError } = await admin
       .from("profiles")
       .upsert(
-        { id: userId, name: seed.name, email, global_role: seed.globalRole, hours_per_day: seed.hoursPerDay ?? 9 },
+        { id: userId, name: seed.name, email, global_role: seed.globalRole, hours_per_day: 9 },
         { onConflict: "id" },
       );
     if (profileError) {

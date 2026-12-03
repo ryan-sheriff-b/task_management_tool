@@ -15,7 +15,7 @@ import {
   inviteUrl,
   type InvitationStatus,
 } from "@/lib/domain/invitations";
-import { revokeInvitation } from "@/app/(app)/admin/invitations-actions";
+import { resendInvitation, revokeInvitation } from "@/app/(app)/admin/invitations-actions";
 import { SubmitButton } from "@/components/submit-button";
 
 const STATUS: Record<InvitationStatus, { label: string; tone: Tone }> = {
@@ -27,7 +27,10 @@ const STATUS: Record<InvitationStatus, { label: string; tone: Tone }> = {
 
 const ROLE_LABEL = { admin: "Lead", member: "Member" } as const;
 
-/** Invitations the caller can see. Pending rows offer Copy link, Email and Revoke. */
+/**
+ * Invitations the caller can see. Pending rows offer Copy link, Email, Re-send and Revoke; expired
+ * rows offer Re-send, which renews the link for another 14 days (migration 0025).
+ */
 export function InvitationsTable({
   rows,
   timeZone,
@@ -71,6 +74,8 @@ export function InvitationsTable({
           const statusView = STATUS[status];
           const dateLine = pending
             ? `Expires ${formatDay(row.expiresAt)}`
+            : status === "expired"
+              ? `Expired ${formatDay(row.expiresAt)}`
             : status === "accepted" && row.acceptedAt
               ? `Accepted ${formatDay(row.acceptedAt)}`
               : `Sent ${formatDay(row.createdAt)}`;
@@ -120,6 +125,7 @@ export function InvitationsTable({
                     >
                       Email
                     </a>
+                    <ResendButton id={row.id} email={row.email} />
                     <ActionForm action={revokeInvitation} label={`Revoke invitation for ${row.email}`}>
                       <input type="hidden" name="id" value={row.id} />
                       <SubmitButton variant="ghost" size="sm" className="text-ink-2">
@@ -127,8 +133,10 @@ export function InvitationsTable({
                       </SubmitButton>
                     </ActionForm>
                   </div>
+                ) : status === "expired" ? (
+                  <ResendButton id={row.id} email={row.email} />
                 ) : (
-                  <span className="text-xs text-ink-3">No project yet</span>
+                  <span className="text-xs text-ink-3">—</span>
                 )}
               </DataTableCell>
             </DataTableRow>
@@ -137,3 +145,16 @@ export function InvitationsTable({
     />
   );
 }
+
+/** Renews the invitation link for 14 days (pending or expired). */
+function ResendButton({ id, email }: { id: string; email: string }) {
+  return (
+    <ActionForm action={resendInvitation} label={`Re-send invitation for ${email}`}>
+      <input type="hidden" name="id" value={id} />
+      <SubmitButton variant="outline" size="sm" pendingLabel="Renewing…" title="Renew the link for another 14 days">
+        Re-send
+      </SubmitButton>
+    </ActionForm>
+  );
+}
+

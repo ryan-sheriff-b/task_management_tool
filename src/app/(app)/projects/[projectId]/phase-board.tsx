@@ -15,7 +15,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { CalendarDays, ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, GripVertical, Plus, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/dash/avatar";
 import { Meter } from "@/components/dash/meter";
@@ -26,7 +26,7 @@ import { roundHours } from "@/lib/domain/availability";
 import { FLAG_LABEL, type ItemFlag } from "@/lib/domain/flags";
 import { STAGES, type ItemStatus } from "@/lib/domain/stages";
 import { cn } from "@/lib/utils";
-import { updateItemField } from "@/app/(app)/items/actions";
+import { setItemStatus, updateItemField } from "@/app/(app)/items/actions";
 import { AddItemSheet } from "./add-item-drawer";
 
 export type BoardCard = {
@@ -40,6 +40,8 @@ export type BoardCard = {
   hours: number;
   estimateMissing: boolean;
   dueLabel: string | null;
+  /** Completed tasks: the day it was completed (viewer's time zone). */
+  closedLabel: string | null;
   flags: ItemFlag[];
   daysInPhase: number;
   /** The viewer may move it (assignee, project lead or system admin). UX only; RLS decides. */
@@ -56,33 +58,43 @@ const FLAG_TONE: Record<ItemFlag, "critical" | "warning" | "muted"> = {
   no_estimate: "muted",
 };
 
+type Move = { id: string; stage?: number; status?: ItemStatus };
+
 /**
- * Phase board (FR-SDLC-05, FR-ITEM-02): one column per phase with its open tasks as cards.
- * Drag a whole card to another column to move it to that phase (mouse, touch or keyboard:
- * focus a card, Space to pick up, arrows to move, Space to drop). The move is shown at once and
- * saved through updateItemField (same checks as the item panel, incl. the planned limit); if it
- * is refused the card goes back and the reason is shown. Click a card to open it.
+ * Phase board (FR-SDLC-05, FR-ITEM-02): one column per phase with its tasks as cards – open tasks
+ * first, completed ones after them (hidden with the Open filter). Move an open task by dragging the
+ * card to another column (mouse, touch or keyboard: focus a card, Space to pick up, arrows to move,
+ * Space to drop) or with its ‹ › buttons (previous / next phase). Completed cards cannot be dragged;
+ * Reopen puts them back In progress in the same phase. Every change is shown at once and saved
+ * through updateItemField / setItemStatus (same checks as the item panel, incl. the planned limit);
+ * if it is refused the card goes back and the reason is shown. Click a card to open it.
  */
 export function PhaseBoard({
   cards,
-  doneByStage,
   projectId,
   members,
   today,
   canCreate,
 }: {
   cards: BoardCard[];
-  /** Tasks completed in each phase in the last 30 days. */
-  doneByStage: Record<number, number>;
   projectId: string;
   members: { userId: string; name: string }[];
   today: string;
   canCreate: boolean;
 }) {
   const router = useRouter();
-  const [optimistic, applyMove] = useOptimistic(cards, (state, move: { id: string; stage: number }) =>
-    state.map((c) => (c.id === move.id ? { ...c, stage: move.stage, daysInPhase: 0 } : c)),
+  const [optimistic, applyMove] = useOptimistic(cards, (state, move: Move) =>
+    state.map((c) =>
+      c.id !== move.id
+        ? c
+        : {
+            ...c,
+            ...(move.stage !== undefined ? { stage: move.stage, daysInPhase: 0 } : {}),
+            ...(move.status !== undefined ? { status: move.status, closedLabel: null } : {}),
+          },
+    ),
   );
+  const [showDone, setShowDone] = useState(true);
   const [, startTransition] = useTransition();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [addStage, setAddStage] = useState<number | null>(null);
@@ -113,15 +125,19 @@ export function PhaseBoard({
     }),
   );
 
-  // Load per phase from the (optimistic) cards: phases 2–7 count; "piling up" = ≥ 30% of the hours.
+  // Load per phase from the (optimistic) open cards: phases 2–7 count; "piling up" = ≥ 30% of the hours.
+  const doneTotal = optimistic.filter((c) => c.status === "done").length;
   const columns = STAGES.map((stage) => {
     const inPhase = optimistic.filter((c) => c.stage === stage.id);
+    const open = inPhase.filter((c) => c.status !== "done");
+    const done = inPhase.filter((c) => c.status === "done");
     return {
       stage,
-      cards: inPhase,
-      todo: inPhase.filter((c) => c.status === "todo").length,
-      inProgress: inPhase.filter((c) => c.status === "in_progress").length,
-      hours: inPhase.reduce((sum, c) => sum + c.hours, 0),
+      cards: showDone ? [...open, ...done] : open,
+      todo: open.filter((c) => c.status === "todo").length,
+      inProgress: open.filter((c) => c.status === "in_progress").length,
+      done: done.length,
+      hours: open.reduce((sum, c) => sum + c.hours, 0),
     };
   });
   const loadHours = columns.filter((c) => c.stage.countsInLoad).reduce((sum, c) => sum + c.hours, 0);
@@ -136,12 +152,9 @@ export function PhaseBoard({
     suppressClick.current = true;
   }
 
-  function onDragEnd(event: DragEndEvent) {
-    setActiveId(null);
-    window.setTimeout(() => (suppressClick.current = false), 0);
-    const card = optimistic.find((c) => c.id === event.active.id);
-    const target = event.over ? Number(event.over.id) : null;
-    if (!card || target === null || target === card.stage) return;
+  /** Moves an open task to another phase (drag and drop or the ‹ › buttons). */
+  function moveTo(card: BoardCard, target: number) {
+    if (card.status === "done" || target === card.stage || target < 1 || target > STAGES.length) return;
     const phase = STAGES.find((s) => s.id === target)?.name ?? `phase ${target}`;
     startTransition(async () => {
       applyMove({ id: card.id, stage: target });
@@ -151,8 +164,51 @@ export function PhaseBoard({
     });
   }
 
+  /** Reopens a completed task in its phase (Done → In progress). */
+  function reopen(card: BoardCard) {
+    startTransition(async () => {
+      applyMove({ id: card.id, status: "in_progress" });
+      const form = new FormData();
+      form.set("itemId", card.id);
+      form.set("status", "in_progress");
+      const result = await setItemStatus(null, form);
+      if (result?.ok) toast.success(`${card.key} reopened.`);
+      else toast.error(result?.error ?? `Could not reopen ${card.key}.`);
+    });
+  }
+
+  function onDragEnd(event: DragEndEvent) {
+    setActiveId(null);
+    window.setTimeout(() => (suppressClick.current = false), 0);
+    const card = optimistic.find((c) => c.id === event.active.id);
+    const target = event.over ? Number(event.over.id) : null;
+    if (!card || target === null) return;
+    moveTo(card, target);
+  }
+
   return (
     <>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-6 pb-3">
+        <div role="group" aria-label="Which tasks to show" className="inline-flex rounded-[8px] border border-border bg-control p-0.5 text-xs">
+          {[
+            { value: false, label: "Open tasks" },
+            { value: true, label: `All tasks · ${doneTotal} done` },
+          ].map((opt) => (
+            <button
+              key={String(opt.value)}
+              type="button"
+              aria-pressed={showDone === opt.value}
+              onClick={() => setShowDone(opt.value)}
+              className={cn(
+                "rounded-[6px] px-2.5 py-1 font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-focus/40",
+                showDone === opt.value ? "bg-card text-ink shadow-sm" : "text-ink-3 hover:text-ink-2",
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <DndContext
         id="phase-board"
         sensors={sensors}
@@ -177,7 +233,7 @@ export function PhaseBoard({
               countsInLoad={col.stage.countsInLoad}
               todo={col.todo}
               inProgress={col.inProgress}
-              done={doneByStage[col.stage.id] ?? 0}
+              done={col.done}
               hours={col.hours}
               share={loadHours > 0 ? (col.hours / loadHours) * 100 : 0}
               piling={col.stage.id === pilingStage}
@@ -190,6 +246,8 @@ export function PhaseBoard({
                   onOpen={() => {
                     if (!suppressClick.current) router.push(card.href, { scroll: false });
                   }}
+                  onMove={(target) => moveTo(card, target)}
+                  onReopen={() => reopen(card)}
                 />
               ))}
             </PhaseColumn>
@@ -382,7 +440,7 @@ function PhaseColumn({
               isOver ? "border-(--tone) text-ink-2" : "border-border",
             )}
           >
-            {isOver ? `Drop to move to ${name}` : "No open tasks"}
+            {isOver ? `Drop to move to ${name}` : "No tasks"}
           </p>
         ) : (
           children
@@ -392,39 +450,138 @@ function PhaseColumn({
   );
 }
 
-function DraggableCard({ card, onOpen }: { card: BoardCard; onOpen: () => void }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: card.id, disabled: !card.editable });
+function DraggableCard({
+  card,
+  onOpen,
+  onMove,
+  onReopen,
+}: {
+  card: BoardCard;
+  onOpen: () => void;
+  onMove: (target: number) => void;
+  onReopen: () => void;
+}) {
+  const done = card.status === "done";
+  const movable = card.editable && !done;
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: card.id, disabled: !movable });
   return (
     <div role="listitem">
-    <div
-      ref={setNodeRef}
-      {...attributes}
-      {...listeners}
-      aria-roledescription={card.editable ? "draggable task" : "task"}
-      aria-label={`${card.key} ${card.title}`}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        listeners?.onKeyDown?.(e);
-        if (e.key === "Enter" && !e.defaultPrevented) onOpen();
-      }}
-      tabIndex={0}
-      className={cn(
-        "rounded-[10px] outline-none focus-visible:ring-3 focus-visible:ring-focus/40",
-        card.editable ? "cursor-grab touch-manipulation active:cursor-grabbing" : "cursor-pointer",
-        isDragging && "opacity-35",
-      )}
-    >
-      <CardBody card={card} />
-    </div>
+      <div
+        ref={setNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-roledescription={movable ? "draggable task" : "task"}
+        aria-label={`${card.key} ${card.title}${done ? " (done)" : ""}`}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          listeners?.onKeyDown?.(e);
+          if (e.key === "Enter" && !e.defaultPrevented) onOpen();
+        }}
+        tabIndex={0}
+        className={cn(
+          "rounded-[10px] outline-none focus-visible:ring-3 focus-visible:ring-focus/40",
+          movable ? "cursor-grab touch-manipulation active:cursor-grabbing" : "cursor-pointer",
+          isDragging && "opacity-35",
+        )}
+      >
+        <CardBody
+          card={card}
+          actions={card.editable ? <CardActions card={card} onMove={onMove} onReopen={onReopen} /> : null}
+        />
+      </div>
     </div>
   );
 }
 
-function CardBody({ card, overlay = false }: { card: BoardCard; overlay?: boolean }) {
+/**
+ * Per-card controls: ‹ › move an open task one phase back or forward; Reopen for a completed task.
+ * Pointer and key events stop here so they neither start a drag nor open the card.
+ */
+function CardActions({
+  card,
+  onMove,
+  onReopen,
+}: {
+  card: BoardCard;
+  onMove: (target: number) => void;
+  onReopen: () => void;
+}) {
+  const stop = {
+    onPointerDown: (e: React.PointerEvent) => e.stopPropagation(),
+    onKeyDown: (e: React.KeyboardEvent) => e.stopPropagation(),
+  };
+  if (card.status === "done") {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        {...stop}
+        onClick={(e) => {
+          e.stopPropagation();
+          onReopen();
+        }}
+        aria-label={`Reopen ${card.key}`}
+      >
+        <RotateCcw aria-hidden="true" />
+        Reopen
+      </Button>
+    );
+  }
+  const prev = STAGES.find((s) => s.id === card.stage - 1);
+  const next = STAGES.find((s) => s.id === card.stage + 1);
+  return (
+    <span className="flex items-center gap-1">
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-xs"
+        disabled={!prev}
+        {...stop}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (prev) onMove(prev.id);
+        }}
+        aria-label={prev ? `Move ${card.key} back to ${prev.name}` : `${card.key} is in the first phase`}
+        title={prev ? `Back to ${prev.name}` : undefined}
+      >
+        <ChevronLeft aria-hidden="true" />
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-xs"
+        disabled={!next}
+        {...stop}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (next) onMove(next.id);
+        }}
+        aria-label={next ? `Move ${card.key} forward to ${next.name}` : `${card.key} is in the last phase`}
+        title={next ? `Forward to ${next.name}` : undefined}
+      >
+        <ChevronRight aria-hidden="true" />
+      </Button>
+    </span>
+  );
+}
+
+function CardBody({
+  card,
+  overlay = false,
+  actions = null,
+}: {
+  card: BoardCard;
+  overlay?: boolean;
+  /** Move / reopen controls (not on the drag overlay). */
+  actions?: React.ReactNode;
+}) {
+  const done = card.status === "done";
   return (
     <article
       className={cn(
         "group flex flex-col gap-2.5 rounded-[10px] border border-border bg-card p-3 text-left shadow-[0_1px_0_rgba(11,11,11,0.04)] transition-[border-color,box-shadow,transform] duration-150",
+        done && "bg-control/60 opacity-80",
         "hover:border-border-hover hover:shadow-[0_6px_18px_-12px_rgba(11,11,11,0.35)]",
         overlay && "rotate-[1.5deg] cursor-grabbing border-border-hover shadow-[0_18px_40px_-16px_rgba(11,11,11,0.45)]",
       )}
@@ -433,12 +590,14 @@ function CardBody({ card, overlay = false }: { card: BoardCard; overlay?: boolea
         <Chip className="font-mono text-[11px]">{card.key}</Chip>
         <span className="flex items-center gap-1">
           <StatusBadge status={card.status} />
-          {card.editable ? (
+          {card.editable && !done ? (
             <GripVertical aria-hidden="true" className="size-3.5 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" />
           ) : null}
         </span>
       </div>
-      <p className="line-clamp-3 text-[13px] leading-snug font-medium text-ink">{card.title}</p>
+      <p className={cn("line-clamp-3 text-[13px] leading-snug font-medium", done ? "text-ink-2 line-through decoration-ink-3/50" : "text-ink")}>
+        {card.title}
+      </p>
       {card.flags.length > 0 ? (
         <div className="flex flex-wrap gap-1">
           {card.flags.map((f) => (
@@ -471,9 +630,21 @@ function CardBody({ card, overlay = false }: { card: BoardCard; overlay?: boolea
           </span>
         </span>
       </div>
-      <span className="num text-[10.5px] text-ink-3">
-        {card.daysInPhase === 0 ? "Entered today" : `${card.daysInPhase} working day${card.daysInPhase === 1 ? "" : "s"} in phase`}
-      </span>
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <span className="num flex items-center gap-1 text-[10.5px] text-ink-3">
+          {done ? (
+            <>
+              <CheckCircle2 aria-hidden="true" className="size-3 text-good" />
+              {card.closedLabel ? `Done ${card.closedLabel}` : "Done"}
+            </>
+          ) : card.daysInPhase === 0 ? (
+            "Entered today"
+          ) : (
+            `${card.daysInPhase} working day${card.daysInPhase === 1 ? "" : "s"} in phase`
+          )}
+        </span>
+        {actions}
+      </div>
     </article>
   );
 }

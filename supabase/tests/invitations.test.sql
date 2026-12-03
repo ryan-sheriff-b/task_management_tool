@@ -5,6 +5,11 @@
 begin;
 select plan(45);
 
+-- Since migration 0027 only system admins may invite (invitations_sysadmin_only trigger, tested in
+-- standup_autoclose_invites.test.sql). This suite keeps checking the RPC's own per-project rules
+-- for project admins, which stay as a second layer, so the new trigger is disabled here only.
+alter table public.invitations disable trigger invitations_sysadmin_only;
+
 -- ---------------------------------------------------------------------------
 -- Test helper: act as a signed-in user. Call only while the role is postgres (after `reset role`).
 -- Created inside this transaction, so the rollback at the end removes it.

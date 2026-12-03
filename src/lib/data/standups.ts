@@ -54,7 +54,33 @@ function toSession(row: Row): StandupSession {
   };
 }
 
+/**
+ * Ends sessions past their limit (2 h after start, or the end of their business day; migration
+ * 0027). There is no scheduler, so this runs before standups are listed or opened. Housekeeping
+ * only: a failure is logged and the page still loads.
+ */
+export async function closeStaleStandups(): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("close_stale_standups");
+  if (error) console.error("[data] close stale standups failed", { code: error.code });
+}
+
+/** The session in progress for a project, or for everyone (projectId null), if any (RLS-visible). */
+export async function findOpenStandup(projectId: string | null): Promise<string | null> {
+  const supabase = await createClient();
+  const query = supabase.from("standup_sessions").select("id").is("ended_at", null);
+  const { data, error } = await (projectId ? query.eq("project_id", projectId) : query.is("project_id", null))
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error("[data] open standup lookup failed", { code: error.code });
+    return null;
+  }
+  return data?.id ?? null;
+}
+
 export async function getStandupSession(sessionId: string): Promise<StandupSession | null> {
+  await closeStaleStandups();
   const supabase = await createClient();
   const { data, error } = await supabase.from("standup_sessions").select(COLUMNS).eq("id", sessionId).maybeSingle();
   if (error) {
@@ -66,6 +92,7 @@ export async function getStandupSession(sessionId: string): Promise<StandupSessi
 
 /** Recent sessions the caller can see (RLS), newest first; optionally one project only. */
 export async function listRecentStandups(limit = 8, projectId?: string): Promise<StandupSession[]> {
+  await closeStaleStandups();
   const supabase = await createClient();
   let query = supabase.from("standup_sessions").select(COLUMNS);
   if (projectId) query = query.eq("project_id", projectId);

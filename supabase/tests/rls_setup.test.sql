@@ -87,13 +87,13 @@ do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000005'); 
 
 select lives_ok(
   $$insert into public.leave (user_id, date, portion)
-    values ('10000000-0000-0000-0000-000000000005', '2026-12-01', 1)$$,
+    values ('10000000-0000-0000-0000-000000000005', current_date + (8 - extract(isodow from current_date)::int) + 0, 1)$$,
   'a member can log their own leave (My Day, migration 0015)'
 );
 
 select throws_ok(
   $$insert into public.leave (user_id, date, portion)
-    values ('10000000-0000-0000-0000-000000000002', '2026-12-01', 1)$$,
+    values ('10000000-0000-0000-0000-000000000002', current_date + (8 - extract(isodow from current_date)::int) + 0, 1)$$,
   '42501',
   null,
   'a member cannot log leave for someone else'
@@ -104,7 +104,7 @@ do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000003'); 
 
 select lives_ok(
   $$insert into public.leave (user_id, date, portion)
-    values ('10000000-0000-0000-0000-000000000005', '2026-12-02', 0.5)$$,
+    values ('10000000-0000-0000-0000-000000000005', current_date + (8 - extract(isodow from current_date)::int) + 1, 0.5)$$,
   'a lead can enter half-day leave for a member they lead'
 );
 
@@ -113,13 +113,13 @@ do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000002'); 
 
 select lives_ok(
   $$insert into public.leave (user_id, date, portion)
-    values ('10000000-0000-0000-0000-000000000005', '2026-12-03', 1)$$,
+    values ('10000000-0000-0000-0000-000000000005', current_date + (8 - extract(isodow from current_date)::int) + 2, 1)$$,
   'a PM can enter leave for a member of their project'
 );
 
 select throws_ok(
   $$insert into public.leave (user_id, date, portion)
-    values ('10000000-0000-0000-0000-000000000007', '2026-12-03', 1)$$,
+    values ('10000000-0000-0000-0000-000000000007', current_date + (8 - extract(isodow from current_date)::int) + 2, 1)$$,
   '42501',
   null,
   'a PM cannot enter leave for someone outside their projects'

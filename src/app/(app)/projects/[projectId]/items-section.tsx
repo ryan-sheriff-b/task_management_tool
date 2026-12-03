@@ -1,11 +1,10 @@
 import { format, parseISO } from "date-fns";
 import { Avatar } from "@/components/dash/avatar";
 import { Panel } from "@/components/dash/panel";
-import type { WorkItem } from "@/lib/data/items";
+import { PROJECT_DONE_LIMIT, type WorkItem } from "@/lib/data/items";
 import type { ProjectDetail, ProjectMember } from "@/lib/data/projects";
 import { canEditItem, type Viewer } from "@/lib/data/viewer";
 import { effectiveRemaining, roundHours } from "@/lib/domain/availability";
-import { addDaysIso } from "@/lib/domain/dates";
 import { dateIn, daysInStage, flagsFor } from "@/lib/domain/flags";
 import { countsInLoad, isOpen } from "@/lib/domain/stages";
 import { AddItemDrawer } from "./add-item-drawer";
@@ -14,14 +13,11 @@ import { PhaseBoard, type BoardCard } from "./phase-board";
 // Project work items (FR-ITEM-01) on the phase board, with status counts and open hours per phase
 // (FR-SDLC-05). Items are edited in the item panel (`?item=<id>`), which applies the same RLS rules.
 
-/** Tasks completed on or after this date count as "Done" in the phase tiles. */
-export function doneSince(today: string): string {
-  return addDaysIso(today, -30);
-}
-
 /**
- * The phase board (FR-SDLC-05, FR-ITEM-02): open tasks as cards in one column per phase, with
- * status counts, done-in-30-days and open hours per phase. Cards are dragged between phases.
+ * The phase board (FR-SDLC-05, FR-ITEM-02): every task as a card in its phase column – open tasks
+ * first, then completed ones (the PROJECT_DONE_LIMIT most recent) – with status counts and open
+ * hours per phase. Open cards move between phases by drag and drop or the ‹ › buttons; completed
+ * cards can be reopened.
  */
 export function PhaseBoardPanel({
   project,
@@ -30,6 +26,7 @@ export function PhaseBoardPanel({
   viewer,
   today,
   timeZone,
+  holidays = new Set(),
   canCreate,
   basePath,
   params,
@@ -40,26 +37,32 @@ export function PhaseBoardPanel({
   viewer: Viewer;
   today: string;
   timeZone: string;
+  /** Company holidays (FR-TEAM-04): not working days for stale flags and day counts. */
+  holidays?: ReadonlySet<string>;
   canCreate: boolean;
   basePath: string;
   params: Record<string, string>;
 }) {
-  const since = doneSince(today);
-  const doneByStage: Record<number, number> = {};
-  for (const i of items) {
-    if (i.status === "done" && i.closedAt !== null && dateIn(i.closedAt, timeZone) >= since) {
-      doneByStage[i.stage] = (doneByStage[i.stage] ?? 0) + 1;
-    }
-  }
-  const cards: BoardCard[] = items
-    .filter((i) => isOpen(i.status))
-    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.key.localeCompare(b.key, undefined, { numeric: true }))
+  const doneCount = items.filter((i) => !isOpen(i.status)).length;
+  const cards: BoardCard[] = [...items]
+    .sort(
+      (a, b) =>
+        Number(!isOpen(a.status)) - Number(!isOpen(b.status)) ||
+        (isOpen(a.status)
+          ? (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999")
+          : (b.closedAt ?? "").localeCompare(a.closedAt ?? "")) ||
+        a.key.localeCompare(b.key, undefined, { numeric: true }),
+    )
     .map((i) => {
-      const { hours, estimateMissing } = effectiveRemaining({
-        remainingH: i.remainingH,
-        estimateH: i.estimateH,
-        defaultEstimateH: project.defaultEstimateH,
-      });
+      const done = !isOpen(i.status);
+      // Open tasks count their planned hours; completed ones show the estimate they had.
+      const { hours, estimateMissing } = done
+        ? { hours: i.estimateH ?? 0, estimateMissing: false }
+        : effectiveRemaining({
+            remainingH: i.remainingH,
+            estimateH: i.estimateH,
+            defaultEstimateH: project.defaultEstimateH,
+          });
       const q = new URLSearchParams(params);
       q.set("item", i.id);
       return {
@@ -72,9 +75,10 @@ export function PhaseBoardPanel({
         hours,
         estimateMissing,
         dueLabel: i.dueDate ? format(parseISO(i.dueDate), "d MMM") : null,
-        flags: flagsFor(i, project, today, timeZone),
-        daysInPhase: daysInStage(i.stageSince, today, timeZone),
-        editable: canEditItem(viewer, { projectId: i.projectId, assigneeId: i.assigneeId }),
+        closedLabel: done && i.closedAt ? format(parseISO(dateIn(i.closedAt, timeZone)), "d MMM") : null,
+        flags: flagsFor(i, project, today, timeZone, holidays),
+        daysInPhase: daysInStage(i.stageSince, today, timeZone, holidays),
+        editable: canEditItem(viewer, { projectId: i.projectId, assigneeId: i.assigneeId, projectArchived: i.projectArchived }),
         href: `${basePath}?${q.toString()}`,
       };
     });
@@ -82,13 +86,14 @@ export function PhaseBoardPanel({
   return (
     <Panel
       title="Phase board"
-      subtitle="Drag a task card to another phase to move it; click a card to open it. Done = completed in the last 30 days. Phases 2–7 count toward load."
+      subtitle={`Drag a card, or use ‹ ›, to move a task to the previous or next phase; click a card to open it. Completed tasks can be reopened.${
+        doneCount >= PROJECT_DONE_LIMIT ? ` Showing the ${PROJECT_DONE_LIMIT} most recently completed tasks.` : ""
+      } Phases 2–7 count toward load.`}
       padded={false}
       actions={canCreate ? <AddItemDrawer projectId={project.id} members={members} today={today} /> : undefined}
     >
       <PhaseBoard
         cards={cards}
-        doneByStage={doneByStage}
         projectId={project.id}
         members={members.map((m) => ({ userId: m.userId, name: m.name }))}
         today={today}

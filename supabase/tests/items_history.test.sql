@@ -114,7 +114,7 @@ select is(
 select is(
   (select count(*)::int from public.item_events
     where work_item_id = 'a1000000-0000-0000-0000-000000000001' and event_type = 'remaining_changed'),
-  1, 'a remaining-hours change is recorded'
+  0, 'remaining hours follow the estimate (0019), so no separate remaining_changed row is written (0025)'
 );
 
 select throws_ok(

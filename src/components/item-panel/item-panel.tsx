@@ -25,8 +25,9 @@ import {
   type WorkItem,
 } from "@/lib/data/items";
 import { DataError, listProjectMembers } from "@/lib/data/projects";
-import { canEditItem, canManageItem, getViewer } from "@/lib/data/viewer";
-import { todayIn } from "@/lib/domain/dates";
+import { canEditItem, canManageItem, canResolveBlocker, getViewer } from "@/lib/data/viewer";
+import { getHolidaySet } from "@/lib/data/holidays";
+import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { blockerAgeDays, dateIn, daysInStage, flagsFor } from "@/lib/domain/flags";
 import { timeInStages, type StageSegment } from "@/lib/domain/time-in-stage";
 import { workingDaysBetween } from "@/lib/domain/working-days";
@@ -52,6 +53,7 @@ export const HISTORY_FILTERS = {
   effort: { label: "Effort", types: ["estimate_changed", "remaining_changed", "due_changed"] },
   blockers: { label: "Blockers", types: ["blocker_raised", "blocker_resolved"] },
   assignee: { label: "Assignee", types: ["assignee_changed", "picked_today"] },
+  details: { label: "Details", types: ["title_changed", "type_changed", "external_ref_changed"] },
 } as const satisfies Record<string, { label: string; types: readonly string[] | null }>;
 
 export type HistoryFilter = keyof typeof HISTORY_FILTERS;
@@ -118,21 +120,23 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
     );
   }
 
-  const today = todayIn(viewer.timezone);
+  const today = companyToday();
   const editable = canEditItem(viewer, item);
   const manageable = canManageItem(viewer, item);
-  const [events, blockers, members] = await Promise.all([
+  const [events, blockers, members, holidays] = await Promise.all([
     listItemEvents(item.id),
     listBlockersForItem(item.id),
     manageable ? listProjectMembers(item.projectId) : Promise.resolve([]),
+    getHolidaySet(),
   ]);
   const names = await listProfileNames(
     events.flatMap((e) =>
       [e.before?.assignee_id, e.after?.assignee_id, e.after?.owner_id].filter((v): v is string => typeof v === "string"),
     ),
   );
-  const flags = flagsFor(item, { staleDays: item.staleDays }, today, viewer.timezone);
-  const days = daysInStage(item.stageSince, today, viewer.timezone);
+  // Working days skip weekends and company holidays (FR-TEAM-04).
+  const flags = flagsFor(item, { staleDays: item.staleDays }, today, COMPANY_TIME_ZONE, holidays);
+  const days = daysInStage(item.stageSince, today, COMPANY_TIME_ZONE, holidays);
   const openBlockers = blockers.filter((b) => b.resolvedAt === null);
 
   // Phase history, oldest first: the created phase, then every move (FR-HIST-03). Completing a
@@ -150,9 +154,9 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
   const segments = timeInStages(
     entries,
     today,
-    viewer.timezone,
+    COMPANY_TIME_ZONE,
     blockers.map((b) => ({ raisedAt: b.raisedAt, resolvedAt: b.resolvedAt })),
-    undefined,
+    holidays,
     isOpen(item.status) ? null : item.closedAt,
   );
 
@@ -162,7 +166,9 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
   const shown = filter.types ? visible.filter((e) => (filter.types as readonly string[]).includes(e.eventType)) : visible;
   const context: SentenceContext = {
     names,
-    timeZone: viewer.timezone,
+    timeZone: COMPANY_TIME_ZONE,
+    holidays,
+    displayTimeZone: viewer.timezone,
     stageEntryBefore: (at) => [...chronological].reverse().find((e) => isStageEvent(e) && e.at < at)?.at ?? null,
     blockerRaisedAt: (id) => blockers.find((b) => b.id === id)?.raisedAt ?? null,
   };
@@ -174,8 +180,8 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
           <p role="note" className="flex items-start gap-2.5 rounded-[10px] border border-border bg-control p-3.5 text-[13px] text-ink-2">
             <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-3" />
             <span>
-              <strong className="font-medium text-ink">View only</strong> · this item belongs to a teammate. Only the
-              assignee or a project lead can change it.
+              <strong className="font-medium text-ink">View only</strong> · only the task&apos;s assignee, a Lead of this
+              project or a system admin can change it.
             </span>
           </p>
         ) : null}
@@ -301,7 +307,8 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
 
         <StageStrip segments={segments} />
 
-        <BlockersBlock item={item} blockers={blockers} open={openBlockers} today={today} timeZone={viewer.timezone} />
+        <BlockersBlock item={item} blockers={blockers} open={openBlockers} today={today} timeZone={COMPANY_TIME_ZONE} holidays={holidays}
+          canResolve={(b) => canResolveBlocker(viewer, item, b)} />
 
         <section className="flex flex-col gap-3">
           <SectionLabel>History timeline · newest first</SectionLabel>
@@ -430,12 +437,17 @@ function BlockersBlock({
   open,
   today,
   timeZone,
+  holidays,
+  canResolve,
 }: {
   item: WorkItem;
   blockers: Blocker[];
   open: Blocker[];
   today: string;
   timeZone: string;
+  holidays: ReadonlySet<string>;
+  /** UX mirror of private.can_manage_blocker (0029); the database decides. */
+  canResolve: (blocker: Blocker) => boolean;
 }) {
   const resolved = blockers.filter((b) => b.resolvedAt !== null);
   return (
@@ -444,7 +456,7 @@ function BlockersBlock({
       {open.length === 0 ? <p className="text-[13px] text-ink-3">No open blockers.</p> : null}
       <ul className="flex flex-col gap-2.5">
         {open.map((b) => {
-          const age = blockerAgeDays(b.raisedAt, today, timeZone);
+          const age = blockerAgeDays(b.raisedAt, today, timeZone, holidays);
           return (
             <li key={b.id} className="flex flex-col gap-2.5 rounded-[10px] border border-border bg-control p-3.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -456,23 +468,28 @@ function BlockersBlock({
               <p className="text-[13px] text-ink">{b.description}</p>
               <p className="text-xs text-ink-3">
                 Raised by {b.raisedByName ?? "unknown"}
-                {b.ownerName ? ` · owner ${b.ownerName}` : ""}
               </p>
-              <ActionForm action={resolveBlocker} label={`Resolve blocker on ${item.key}`} className="flex flex-wrap items-center gap-2">
-                <input type="hidden" name="blockerId" value={b.id} />
-                <Input name="note" maxLength={1000} placeholder="Resolution note (optional)" aria-label="Resolution note" className="min-w-[12rem] flex-1" />
-                <SubmitButton variant="outline" size="sm">
-                  Resolve
-                </SubmitButton>
-              </ActionForm>
+              {canResolve(b) ? (
+                <ActionForm action={resolveBlocker} label={`Resolve blocker on ${item.key}`} className="flex flex-wrap items-center gap-2">
+                  <input type="hidden" name="blockerId" value={b.id} />
+                  <Input name="note" maxLength={1000} placeholder="Resolution note (optional)" aria-label="Resolution note" className="min-w-[12rem] flex-1" />
+                  <SubmitButton variant="outline" size="sm">
+                    Resolve
+                  </SubmitButton>
+                </ActionForm>
+              ) : (
+                <p className="text-xs text-ink-3">
+                  Can be resolved by the person who raised it, the task&apos;s assignee or a project Lead.
+                </p>
+              )}
             </li>
           );
         })}
       </ul>
-      {isOpen(item.status) ? (
+      {/* No new blockers on tasks of an archived project (migration 0023); old ones can be resolved. */}
+      {isOpen(item.status) && !item.projectArchived ? (
         <ActionForm action={raiseBlocker} label={`Raise a blocker on ${item.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <input type="hidden" name="itemId" value={item.id} />
-          <input type="hidden" name="ownerId" value="" />
           <Field label="New blocker" className="col-span-2">
             <Input name="description" required maxLength={1000} />
           </Field>
@@ -505,6 +522,12 @@ function value(v: unknown): string {
   return String(v);
 }
 
+/** "story" → "Story" (item types are stored lower case). */
+function typeName(v: unknown): string {
+  const text = value(v);
+  return text === "–" ? text : text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function shortDate(v: unknown): string {
   return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? format(parseISO(v), "d MMM") : value(v);
 }
@@ -525,7 +548,11 @@ function phaseOf(b: Record<string, unknown>, a: Record<string, unknown>): string
 
 type SentenceContext = {
   names: Map<string, string>;
+  /** Business time zone: day counts in sentences ("after 3 days") use it with the holidays. */
   timeZone: string;
+  holidays: ReadonlySet<string>;
+  /** The viewer's own time zone, only for showing clock times. */
+  displayTimeZone: string;
   /** When the item entered the phase it is leaving at `at`. */
   stageEntryBefore: (at: string) => string | null;
   blockerRaisedAt: (blockerId: string) => string | null;
@@ -552,7 +579,7 @@ export function eventView(e: ItemEvent, ctx: SentenceContext): EventView {
   const a = e.after ?? {};
   const person = (id: unknown) => (typeof id === "string" ? (ctx.names.get(id) ?? "someone") : "nobody");
   const daysSince = (from: string | null) =>
-    from ? workingDaysBetween(dateIn(from, ctx.timeZone), dateIn(e.at, ctx.timeZone)) : null;
+    from ? workingDaysBetween(dateIn(from, ctx.timeZone), dateIn(e.at, ctx.timeZone), ctx.holidays) : null;
 
   switch (e.eventType) {
     case "created": {
@@ -602,6 +629,15 @@ export function eventView(e: ItemEvent, ctx: SentenceContext): EventView {
       return { tone: "muted", verb: "changed the due date", from: shortDate(b.due_date), to: shortDate(a.due_date) };
     case "title_changed":
       return { tone: "muted", verb: "renamed the item", from: value(b.title), to: value(a.title) };
+    case "type_changed":
+      return { tone: "muted", verb: "changed the type", from: typeName(b.type), to: typeName(a.type) };
+    case "external_ref_changed":
+      return {
+        tone: "muted",
+        verb: "changed the external reference",
+        from: b.external_ref ? value(b.external_ref) : "none",
+        to: a.external_ref ? value(a.external_ref) : "none",
+      };
     case "blocker_raised": {
       const detail = [String(a.category ?? "other"), a.owner_id ? `owner ${person(a.owner_id)}` : null]
         .filter(Boolean)
@@ -642,7 +678,7 @@ function Timeline({ events, context }: { events: ItemEvent[]; context: SentenceC
             <span aria-hidden="true" className="absolute top-[3px] -left-7 grid size-4 place-items-center rounded-full bg-card">
               <Dot tone={view.tone} />
             </span>
-            <span className="num text-xs text-ink-3">{format(new TZDate(e.at, context.timeZone), "d MMM · HH:mm")}</span>
+            <span className="num text-xs text-ink-3">{format(new TZDate(e.at, context.displayTimeZone), "d MMM · HH:mm")}</span>
             <p className="text-[13px] leading-relaxed text-ink-2">
               <strong className="font-semibold text-ink">{e.actorName ?? "System"}</strong> {view.verb}
               {view.from !== undefined || view.to !== undefined ? (

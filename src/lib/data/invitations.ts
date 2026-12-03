@@ -72,7 +72,7 @@ export async function listInvitations(req: PageRequest): Promise<Page<Invitation
 /** Projects for the system admin's invite form. */
 export async function listInvitePickers(): Promise<InvitePickers> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("projects").select("id, key, name").order("name");
+  const { data, error } = await supabase.from("projects").select("id, key, name").is("archived_at", null).order("name");
   if (error) fail("projects", error.code);
   return { projects: (data ?? []).map((p) => ({ id: p.id, key: p.key, name: p.name })) };
 }

@@ -1,24 +1,30 @@
 import type { ReactNode } from "react";
+import { format, parseISO } from "date-fns";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import { z } from "zod";
-import { ArrowLeftIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, ArrowLeftIcon } from "lucide-react";
 import { getProfile } from "@/lib/auth/guards";
 import {
   DataError,
   getProject,
   listDirectory,
   listProjectMembers,
+  openTaskCountsByAssignee,
 } from "@/lib/data/projects";
-import { todayIn } from "@/lib/domain/dates";
+import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
 import { listProjectItems } from "@/lib/data/items";
 import { getViewer } from "@/lib/data/viewer";
+import { getHolidaySet } from "@/lib/data/holidays";
 import { flatParams } from "@/components/dash/pager";
 import { parsePageRequest } from "@/lib/domain/paging";
 import { ItemPanelFromParams } from "@/components/item-panel/item-panel";
 import { PageHeader } from "@/components/dash/page-header";
 import { Chip } from "@/components/dash/pill";
 import { buttonVariants } from "@/components/ui/button";
+import { ConfirmActionButton } from "@/components/confirm-action-button";
+import { Pill } from "@/components/dash/pill";
+import { setProjectArchived } from "../actions";
 import { MembersSection, SettingsSection } from "./sections";
 import { PlannedHoursByMember, PhaseBoardPanel } from "./items-section";
 import { ProjectTabs, parseProjectTab, type ProjectTab } from "./project-tabs";
@@ -90,15 +96,18 @@ async function ProjectDetail({
   // Members are needed on every tab (header count, forms, names).
   const members = await listProjectMembers(projectId);
   const myRole = members.find((m) => m.userId === profile.id)?.role;
-  // UX only: decides which controls to render. RLS enforces the same rule on every write.
-  const canEdit = myRole === "admin" || profile.global_role === "system_admin";
-  const today = todayIn(profile.timezone);
+  const isSysadmin = profile.global_role === "system_admin";
+  // An archived project is read-only for everyone (migration 0023); a system admin can restore it.
+  const archived = project.archivedAt !== null;
+  // UX only: decides which controls to render. RLS and triggers enforce the same rules on every write.
+  const canEdit = !archived && (myRole === "admin" || isSysadmin);
+  const today = companyToday();
 
   // Load only what the active tab shows.
   let body: ReactNode = null;
   if (tab === "items") {
     // The phase board shows every open task; planned hours sit under it.
-    const [items, viewer] = await Promise.all([listProjectItems(projectId), getViewer()]);
+    const [items, viewer, holidays] = await Promise.all([listProjectItems(projectId), getViewer(), getHolidaySet()]);
     body = (
       <>
         <PhaseBoardPanel
@@ -107,7 +116,8 @@ async function ProjectDetail({
           members={members}
           viewer={viewer}
           today={today}
-          timeZone={profile.timezone}
+          timeZone={COMPANY_TIME_ZONE}
+          holidays={holidays}
           canCreate={canEdit}
           basePath={basePath}
           params={params}
@@ -118,16 +128,20 @@ async function ProjectDetail({
       </>
     );
   } else if (tab === "members") {
-    const directory = canEdit ? await listDirectory() : [];
+    const [directory, openTasks] = canEdit
+      ? await Promise.all([listDirectory(), openTaskCountsByAssignee(projectId)])
+      : [[], new Map<string, number>()];
     body = (
       <>
         <MembersSection
           projectId={projectId}
+          projectKey={project.key}
           members={members}
+          openTasks={openTasks}
           directory={directory}
           canEdit={canEdit}
           currentUserId={profile.id}
-          isSysadmin={profile.global_role === "system_admin"}
+          isSysadmin={isSysadmin}
           inviterName={profile.name}
           timeZone={profile.timezone}
           membersPage={parsePageRequest(params.membersPage, params.membersSize)}
@@ -149,15 +163,55 @@ async function ProjectDetail({
           <span className="flex flex-wrap items-center gap-3">
             <Chip className="font-mono text-xs">{project.key}</Chip>
             <span>{project.name}</span>
+            {archived ? <Pill tone="neutral">Archived</Pill> : null}
           </span>
         }
         actions={
-          <Link href="/projects" className={buttonVariants({ variant: "outline" })}>
-            <ArrowLeftIcon aria-hidden="true" />
-            Back to projects
-          </Link>
+          <span className="flex flex-wrap items-center gap-2">
+            {isSysadmin ? (
+              archived ? (
+                <ConfirmActionButton
+                  action={setProjectArchived}
+                  fields={{ projectId: project.id, action: "restore" }}
+                  label="Restore"
+                  size="default"
+                  icon={<ArchiveRestoreIcon aria-hidden="true" />}
+                  title={`Restore ${project.key}?`}
+                  description="The project becomes active again: Leads can add and edit tasks and members, and its open tasks count toward people's load again. People removed while it was archived are not added back."
+                  confirmLabel="Restore project"
+                  pendingLabel="Restoring…"
+                />
+              ) : (
+                <ConfirmActionButton
+                  action={setProjectArchived}
+                  fields={{ projectId: project.id, action: "archive" }}
+                  label="Archive"
+                  size="default"
+                  icon={<ArchiveIcon aria-hidden="true" />}
+                  title={`Archive ${project.key}?`}
+                  description="The project becomes read-only. All tasks, history and completed work are kept, but nobody can add, edit, assign or move tasks, change members or start standups. Its open tasks stop counting toward people's load. You can restore it later."
+                  confirmLabel="Archive project"
+                  pendingLabel="Archiving…"
+                  destructive
+                />
+              )
+            ) : null}
+            <Link href="/projects" className={buttonVariants({ variant: "outline" })}>
+              <ArrowLeftIcon aria-hidden="true" />
+              Back to projects
+            </Link>
+          </span>
         }
       />
+      {archived ? (
+        <p role="note" className="flex items-center gap-2.5 rounded-[10px] border border-border bg-control px-4 py-3 text-[13px] text-ink-2">
+          <Pill tone="neutral">Archived</Pill>
+          <span>
+            Read-only since {format(parseISO(project.archivedAt!), "d MMM yyyy")}. Tasks, history and completed work
+            are kept; nothing can be changed{isSysadmin ? " until you restore it" : ""}.
+          </span>
+        </p>
+      ) : null}
       <ProjectTabs active={tab} />
       {body}
     </div>

@@ -85,6 +85,12 @@ export function UpdateForm({
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-[13px] font-semibold text-ink">Today · pick from your bucket</legend>
+        {ordered.some((item) => !countsInLoad(item.stage, item.status)) ? (
+          <p className="-mt-1 mb-1 text-xs text-ink-3">
+            Backlog tasks can be picked but don&apos;t count toward today&apos;s load. Move a task to Requirements or a
+            later phase to plan its hours.
+          </p>
+        ) : null}
         {ordered.length === 0 ? (
           <EmptyState title="No open tasks assigned to you." className="py-6" />
         ) : (

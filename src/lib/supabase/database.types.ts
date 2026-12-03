@@ -237,14 +237,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"email": string,"global_role": Database["public"]['Enums']["global_role"],"hours_per_day": number,"id": string,"location": string | null,"name": string,"timezone": string
+                    "archived_at": string | null,"created_at": string,"email": string,"global_role": Database["public"]['Enums']["global_role"],"hours_per_day": number,"id": string,"location": string | null,"name": string,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"email": string,"global_role"?: Database["public"]['Enums']["global_role"],"hours_per_day"?: number,"id": string,"location"?: string | null,"name": string,"timezone"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"email": string,"global_role"?: Database["public"]['Enums']["global_role"],"hours_per_day"?: number,"id": string,"location"?: string | null,"name": string,"timezone"?: string
                   }
                   Update: {
-                    "created_at"?: string,"email"?: string,"global_role"?: Database["public"]['Enums']["global_role"],"hours_per_day"?: number,"id"?: string,"location"?: string | null,"name"?: string,"timezone"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"email"?: string,"global_role"?: Database["public"]['Enums']["global_role"],"hours_per_day"?: number,"id"?: string,"location"?: string | null,"name"?: string,"timezone"?: string
                   }
                   Relationships: [
                     
@@ -277,14 +277,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "client_code": string,"created_at": string,"created_by": string | null,"default_estimate_h": number,"id": string,"item_seq": number,"key": string,"name": string,"rocketlane_project_id": string | null,"stale_days": number,"standup_time": string,"timebox_min": number,"timezone": string
+                    "archived_at": string | null,"client_code": string,"created_at": string,"created_by": string | null,"default_estimate_h": number,"id": string,"item_seq": number,"key": string,"name": string,"rocketlane_project_id": string | null,"stale_days": number,"standup_time": string,"timebox_min": number,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_code": string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key": string,"name": string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
+                    "archived_at"?: string | null,"client_code": string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key": string,"name": string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
                   }
                   Update: {
-                    "client_code"?: string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key"?: string,"name"?: string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
+                    "archived_at"?: string | null,"client_code"?: string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key"?: string,"name"?: string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
                   }
                   Relationships: [
                     {
@@ -392,6 +392,12 @@ isOneToOne: false
 "log_sign_in":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"close_stale_standups":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"resend_invitation":
+{ Args: { "p_id": string }; Returns: string
+                           },
 "revoke_invitation":
 { Args: { "p_id": string }; Returns: undefined
                            },
@@ -402,7 +408,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "blocker_category": "dependency"|"environment"|"access"|"requirement"|"client"|"technical"|"other","daily_status": "on_track"|"at_risk"|"blocked"|"on_leave","global_role": "user"|"system_admin","item_event_type": "created"|"stage_changed"|"assignee_changed"|"estimate_changed"|"remaining_changed"|"due_changed"|"title_changed"|"closed"|"reopened"|"blocker_raised"|"blocker_resolved"|"picked_today"|"comment"|"synced"|"status_changed","item_status": "todo"|"in_progress"|"done","item_type": "story"|"bug"|"task"|"support","np_category": "training"|"pre_sales"|"internal_meeting"|"interview"|"other","project_role": "admin"|"member"
+            "blocker_category": "dependency"|"environment"|"access"|"requirement"|"client"|"technical"|"other","daily_status": "on_track"|"at_risk"|"blocked"|"on_leave","global_role": "user"|"system_admin","item_event_type": "created"|"stage_changed"|"assignee_changed"|"estimate_changed"|"remaining_changed"|"due_changed"|"title_changed"|"type_changed"|"external_ref_changed"|"closed"|"reopened"|"blocker_raised"|"blocker_resolved"|"picked_today"|"comment"|"synced"|"status_changed","item_status": "todo"|"in_progress"|"done","item_type": "story"|"bug"|"task"|"support","np_category": "training"|"pre_sales"|"internal_meeting"|"interview"|"other","project_role": "admin"|"member"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -522,7 +528,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "blocker_category": ["dependency", "environment", "access", "requirement", "client", "technical", "other"],"daily_status": ["on_track", "at_risk", "blocked", "on_leave"],"global_role": ["user", "system_admin"],"item_event_type": ["created", "stage_changed", "assignee_changed", "estimate_changed", "remaining_changed", "due_changed", "title_changed", "closed", "reopened", "blocker_raised", "blocker_resolved", "picked_today", "comment", "synced"],"item_type": ["story", "bug", "task", "support"],"np_category": ["training", "pre_sales", "internal_meeting", "interview", "other"],"project_role": ["admin", "member"]
+            "blocker_category": ["dependency", "environment", "access", "requirement", "client", "technical", "other"],"daily_status": ["on_track", "at_risk", "blocked", "on_leave"],"global_role": ["user", "system_admin"],"item_event_type": ["created", "stage_changed", "assignee_changed", "estimate_changed", "remaining_changed", "due_changed", "title_changed", "type_changed", "external_ref_changed", "closed", "reopened", "blocker_raised", "blocker_resolved", "picked_today", "comment", "synced"],"item_type": ["story", "bug", "task", "support"],"np_category": ["training", "pre_sales", "internal_meeting", "interview", "other"],"project_role": ["admin", "member"]
           }
         }
 } as const

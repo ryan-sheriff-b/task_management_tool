@@ -315,3 +315,51 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 - Project page: the Members tab is "Members"; the Work items side panel shows "Planned hours by member".
 - Seeds no longer write allocations; dev1 still reproduces the 8.2 load from task hours (PAY 22 h + RTL 8 h, 1 leave day).
 - Not run here (no database): `pnpm db:reset`, `supabase test db`, `pnpm seed`, `pnpm seed:rlj`.
+
+**Functional re-check fixes (3 Dec 2026).**
+- Migration `20261203000020_item_access_project_scoped.sql`: a member of project A who is Lead of project B could edit and manage A's items assigned to someone also in B (cross-project `is_team_lead_of` inside `can_edit_item`/`can_manage_item`). Both helpers now follow the item's own project only, matching `canEditItem`/`canManageItem`. pgTAP: `item_access_project_scoped.test.sql`.
+- Team Board: Leads were given the company directory, so people from other projects showed as "Not on a project", "Not submitted" and "—", and their person page was forbidden. The board now lists the profiles RLS lets the viewer see; "Not on a project" is offered only when it can contain someone.
+- Not run here (no database): `pnpm db:reset`, `supabase test db`.
+
+**Missing items from the re-check (3 Dec 2026), as decided by the product owner.**
+- Hours per person: not built by design. Everyone works 9 h/day (45 h/week); migration `20261203000021_fixed_standard_day.sql` resets any other value and pins it with a CHECK. Seed dev1 now has 36 h capacity this week (the 32 h spec 8.2 example stays in vitest).
+- Phase board shows every task: open tasks first, then completed ones (most recent 500) with Done date and Reopen; Open / All switch; ‹ › on each open card move it one phase back or forward (same checks as drag and drop). Column "Done" = completed tasks in that phase.
+- My Day: "My availability · today" panel (plan S1, D4) – Today picks, or tasks due today/overdue until the update is posted.
+- Removing a project member: "Are you sure?" dialog with their open-task count; migration `20261203000022_unassign_on_member_removal.sql` unassigns their open tasks in that project (history records the actor; done tasks keep their assignee). pgTAP: `fixed_day_member_removal.test.sql`; `profiles_admin.test.sql` no longer sets other hours.
+- Not run here (no database): `pnpm db:reset`, `supabase test db`, `pnpm seed`.
+
+**Planned limit as a hard rule; archive projects and people (3 Dec 2026).**
+- Migration `20261203000024_planned_limit_enforced.sql`: AFTER INSERT/UPDATE trigger on `work_items` refuses a change that adds hours for the assignee in the task's load week beyond `planned_allocation_cap` % of capacity (same rules as `src/lib/domain/planned-limit.ts`). The app still checks first for a detailed message. Service role / seed are not checked.
+- Migration `20261203000023_archive_projects_users.sql`: `archived_at` on projects and profiles; system admins archive/restore (audited). Archived project: tasks, members, settings frozen, no new standups or blockers (old blockers can be resolved), open tasks out of the load. Archived person: removed from active projects (open tasks unassigned via 0022), cannot be assigned or added; hidden from the directory, Team Board and Everyone standup. Restoring a person does not re-add memberships.
+- App: Archive / Restore with confirmation on the project header and in Admin → Users (Status column); archived banner and read-only project page; `/projects` Active / Archived tabs; archived projects excluded from buckets, Team Board, invite picker.
+- pgTAP: `archive_planned_limit.test.sql` (20 assertions). Not run here (no database): `pnpm db:reset`, `supabase test db`.
+
+**Re-send invitations, leave date rules, fuller history (3 Dec 2026).**
+- Invitations expire 14 days after they are created (0008). Migration `20261203000025_resend_invite_leave_dates_history.sql` adds `resend_invitation`: the inviter or a system admin renews a pending or expired invitation for another 14 days (same link; audited `invite_resend`). The invitations table offers Re-send on pending and expired rows.
+- Leave: working days only, not in the past, at most a year ahead – `leaveDateError` (vitest) in the action, a DB trigger for every signed-in writer; the date input is limited too. Existing rows are untouched and can still be removed.
+- History: type and external-reference changes are recorded (new event types) and shown under a "Details" filter; `remaining_changed` rows are no longer written (they duplicated estimate/status events and used up the 200-event limit). `rls_setup` and `items_history` pgTAP suites updated; new suite `resend_leave_history.test.sql`.
+- Start standup on the project page: not needed (standups are run for all projects at once).
+- Not run here (no database): `pnpm db:reset`, `supabase test db`.
+
+**One business date, standups that close themselves, invitations for system admins (3 Dec 2026).**
+- Migration `20261203000026_company_time_zone.sql`: everyone is in India, so "today" is the Asia/Kolkata date for every person in the database (`private.company_today()`; `user_today` returns it) and in the app (`COMPANY_TIME_ZONE`, `companyToday()`): Team Board, person page, My Day, planned limit, leave, standup dates and day counts agree. Profile time zones only format clock times.
+- Migration `20261203000027_standup_autoclose_invites_sysadmin.sql`: a standup not ended closes automatically 2 h after it started or at the end of its business day (summary notes it); only one standup runs per project plus one for everyone – Start opens the running one. Only system admins invite or re-send; the project Members tab tells Leads to ask a system admin. pgTAP: `standup_autoclose_invites.test.sql`; `invitations.test.sql` disables the new trigger to keep testing the RPC's per-project rules; `resend_leave_history.test.sql` updated.
+- Start standup on the project page: not built (standups run for all projects at once).
+- Not run here (no database): `pnpm db:reset`, `supabase test db`.
+
+**Company holidays (3 Dec 2026, FR-TEAM-04 from the Should list).**
+- Migration `20261203000028_company_holidays.sql`: holidays are company-wide (location `IN`; every profile defaults to it, empty locations set to `IN`), weekdays only, named, audited. Before this no profile had a location and the table was empty, so no holiday was ever counted.
+- `/admin` → Public holidays (India): add, rename (same date) and remove; system admins only (RLS).
+- The same list now feeds capacity (already did), stale flags, days in phase, phase history, blocker age (incl. "red after 1 day") and My Day's "yesterday" – Team Board, project board, buckets, task panel, Blockers page, Standup Mode.
+- Tests: vitest (stale and blocker age over a holiday); pgTAP `company_holidays.test.sql`. Not run here (no database): `pnpm db:reset`, `supabase test db`.
+
+**Who resolves blockers (3 Dec 2026).**
+- Migration `20261203000029_assignee_resolves_blockers.sql`: the task's assignee may resolve blockers on their own task, as well as the raiser, the owner, a Lead of the project and system admins.
+- The task panel shows Resolve only to those people (`canResolveBlocker`); others see who can resolve it. A refused resolve now explains why instead of "item not found". pgTAP: `resolve_blockers.test.sql`.
+- Not run here (no database): `pnpm db:reset`, `supabase test db`.
+- Blocker owner dropped in favour of the task's assignee (no picker to maintain): the Blockers page filter is Any / On my tasks / Unassigned tasks, the summary is "By assignee", the open-blockers tile counts blockers on your tasks; owner text removed from the task panel, Team Board and My Day; `raiseBlocker` no longer takes an owner. `blockers.owner_id` stays in the schema (null) in case an owner picker is wanted later.
+
+**Project rules restored (3 Dec 2026).**
+- Migration `20261203000030_invitation_rpcs_private.sql`: the three invitation RPCs follow the private SECURITY DEFINER + public SECURITY INVOKER wrapper rule (same names, arguments and behaviour). anon can still preview an invitation and nothing else in `private`. pgTAP: `invitation_rpcs_private.test.sql`.
+- Standup page: `loadStandupScreen()` returns plain data inside the page's `try`; `<StandupScreenView>` builds the screen after it (no JSX inside try/catch, no component called as a function). No visible change.
+- Not run here (no database): `pnpm db:reset`, `supabase test db`.

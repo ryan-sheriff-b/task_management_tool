@@ -24,6 +24,7 @@ import { ItemPickerDrawer } from "./item-picker-drawer";
 import { DeleteStandupButton } from "@/components/standup/delete-standup-button";
 import { getViewer } from "@/lib/data/viewer";
 import { slicePage, type PageRequest } from "@/lib/domain/paging";
+import { getHolidaySet } from "@/lib/data/holidays";
 
 // Team Board body (S2, /board): FR-UPD-04 submission tracker, FR-AVL-03 availability sorted by
 // free hours, FR-BLK-02 blocker ageing. People are organised by project (no teams). Everything is
@@ -121,12 +122,13 @@ export async function BoardView({
 }: BoardViewProps) {
   const memberIds = members.map((m) => m.userId);
   const weekWord = workWeekOf(today).from === week.from ? "this week" : `in ${weekText(week.from)}`;
-  const [updates, availability, items, capPct, viewer] = await Promise.all([
+  const [updates, availability, items, capPct, viewer, holidays] = await Promise.all([
     listDailyUpdates(memberIds, today),
     getAvailability(memberIds, today, week),
     listOpenItemsForUsers(memberIds),
     getPlannedCap(),
     getViewer(),
+    getHolidaySet(),
   ]);
   const isSysadmin = viewer.isSysadmin;
   const blockers = await listOpenBlockersForItems(items.filter((i) => i.isBlocked).map((i) => i.id));
@@ -160,7 +162,7 @@ export async function BoardView({
     if (!item.assigneeId) continue;
     itemsByUser.set(item.assigneeId, [...(itemsByUser.get(item.assigneeId) ?? []), item]);
   }
-  const flagsByItem = new Map(items.map((i) => [i.id, flagsFor(i, { staleDays: i.staleDays }, today, timezone)]));
+  const flagsByItem = new Map(items.map((i) => [i.id, flagsFor(i, { staleDays: i.staleDays }, today, timezone, holidays)]));
   const blockersByUser = new Map<string, number>();
   for (const b of blockers) {
     if (b.assigneeId) blockersByUser.set(b.assigneeId, (blockersByUser.get(b.assigneeId) ?? 0) + 1);
@@ -191,7 +193,7 @@ export async function BoardView({
   const teamCapacity = withCapacity.reduce((sum, m) => sum + (availability.get(m.userId)?.week.capacity ?? 0), 0);
   const teamPct = teamCapacity > 0 ? (teamLoad / teamCapacity) * 100 : null;
   const teamBand = teamPct === null ? null : bandOf(teamPct);
-  const blockersOverDay = blockers.filter((b) => blockerAgeDays(b.raisedAt, today, timezone) >= 1).length;
+  const blockersOverDay = blockers.filter((b) => blockerAgeDays(b.raisedAt, today, timezone, holidays) >= 1).length;
 
   // Stale threshold for the tile text (projects can differ; show the smallest).
   const staleLimit = items.length > 0 ? Math.min(...items.map((i) => i.staleDays)) : 3;
@@ -451,7 +453,7 @@ export async function BoardView({
             ) : (
               <ul className="flex flex-col gap-2.5">
                 {blockers.map((b) => {
-                  const age = blockerAgeDays(b.raisedAt, today, timezone);
+                  const age = blockerAgeDays(b.raisedAt, today, timezone, holidays);
                   const old = age >= 1;
                   return (
                     <li
@@ -471,8 +473,7 @@ export async function BoardView({
                         </span>
                       </div>
                       <p className="text-xs text-ink-3">
-                        <span className="capitalize">{b.category}</span>
-                        {b.ownerName ? ` · Owner: ${b.ownerName}` : ""} · Raised by {b.raisedByName ?? "unknown"}
+                        <span className="capitalize">{b.category}</span> · Raised by {b.raisedByName ?? "unknown"}
                       </p>
                     </li>
                   );
@@ -489,7 +490,7 @@ export async function BoardView({
                 {attention.map((item) => {
                   const flags = flagsByItem.get(item.id) ?? [];
                   const isOverdue = flags.includes("overdue");
-                  const days = daysInStage(item.stageSince, today, timezone);
+                  const days = daysInStage(item.stageSince, today, timezone, holidays);
                   return (
                     <li key={item.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
                       <Link

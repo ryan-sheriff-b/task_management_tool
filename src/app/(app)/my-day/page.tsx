@@ -6,6 +6,7 @@ import { OpenBlockers } from "@/components/my-day/open-blockers";
 import { STATUS_LABEL, STATUS_TONE, UpdateForm } from "@/components/my-day/update-form";
 import { WeekAvailability } from "@/components/my-day/week-availability";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
+import { AvailabilityDetail } from "@/components/dash/availability-detail";
 import { EmptyState } from "@/components/dash/empty-state";
 import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
@@ -22,10 +23,11 @@ import {
 } from "@/lib/data/items";
 import { DataError, listUpcomingLeave } from "@/lib/data/projects";
 import { canEditItem, getViewer } from "@/lib/data/viewer";
-import { addDaysIso, todayIn, type IsoDate } from "@/lib/domain/dates";
+import { COMPANY_TIME_ZONE, addDaysIso, companyToday, type IsoDate } from "@/lib/domain/dates";
 import { isOpen, stageName } from "@/lib/domain/stages";
 import { isWorkingDay, minutesUntilTimeToday, standupCountdownLabel, workWeekOf } from "@/lib/domain/working-days";
 import { getMyStandup } from "./my-standup";
+import { getHolidaySet } from "@/lib/data/holidays";
 
 // S1 My Day (FR-UPD-01/02/03, FR-ITEM-02, FR-BKT-01..04, FR-AVL-01/02, FR-BLK-01).
 // Layout: daily update on the left; week availability and the bucket on the right.
@@ -52,10 +54,10 @@ function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-/** The working day before `date` (Friday for a Monday). */
-function previousWorkingDay(date: IsoDate): IsoDate {
+/** The working day before `date` (Friday for a Monday; company holidays are skipped too). */
+function previousWorkingDay(date: IsoDate, holidays: ReadonlySet<IsoDate>): IsoDate {
   let day = addDaysIso(date, -1);
-  while (!isWorkingDay(day)) day = addDaysIso(day, -1);
+  while (!isWorkingDay(day, holidays)) day = addDaysIso(day, -1);
   return day;
 }
 
@@ -68,9 +70,10 @@ function startOfDayIso(date: IsoDate, timeZone: string): string {
 async function MyDay({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const viewer = await getViewer();
-  const today = todayIn(viewer.timezone);
+  const today = companyToday();
   const week = workWeekOf(today);
-  const previousDay = previousWorkingDay(today);
+  const holidays = await getHolidaySet();
+  const previousDay = previousWorkingDay(today, holidays);
   const firstName = viewer.name.split(" ")[0] || viewer.name;
   const hour = new TZDate(new Date(), viewer.timezone).getHours();
   const dayPart = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
@@ -82,7 +85,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
     listNonProjectTime(viewer.userId, week.from),
     listUpcomingLeave([viewer.userId], today),
     getMyStandup(viewer.userId),
-    listMyStageMovesSince(viewer.userId, startOfDayIso(previousDay, viewer.timezone)),
+    listMyStageMovesSince(viewer.userId, startOfDayIso(previousDay, COMPANY_TIME_ZONE)),
     getPlannedCap(),
   ]);
   const mine = availability.get(viewer.userId);
@@ -173,12 +176,37 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
 
           {blockers.length > 0 ? (
             <Panel title="My open blockers" subtitle="Working days since each was raised">
-              <OpenBlockers blockers={blockers} today={today} timeZone={viewer.timezone} />
+              <OpenBlockers blockers={blockers} today={today} timeZone={COMPANY_TIME_ZONE} holidays={holidays} />
             </Panel>
           ) : null}
         </div>
 
         <div className="flex flex-col gap-6">
+          {/* Today view (plan S1, D4): today's capacity against the tasks picked for Today, or – until
+              today's update is posted – tasks due today or overdue. Phases 2–7 only. */}
+          <Panel
+            title="My availability · today"
+            subtitle={
+              mine
+                ? mine.input.hasUpdateToday
+                  ? "Counts the tasks you picked for Today (Requirements to UAT)."
+                  : "No update yet, so this counts tasks due today or overdue. Post your update to use your Today picks."
+                : undefined
+            }
+          >
+            {mine ? (
+              mine.day.capacity === 0 && mine.day.load === 0 ? (
+                <EmptyState
+                  title={isWorkingDay(today, new Set(mine.input.holidays)) ? "No capacity today (leave or non-project time)." : "Not a working day."}
+                />
+              ) : (
+                <AvailabilityDetail title={format(parseISO(today), "EEEE d MMM")} availability={mine.day} />
+              )
+            ) : (
+              <EmptyState title="No availability data yet." />
+            )}
+          </Panel>
+
           <Panel title="My availability · this week">
             {mine ? (
               <WeekAvailability
@@ -230,7 +258,8 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
             <BucketList
               items={bucketItems}
               today={today}
-              timeZone={viewer.timezone}
+              timeZone={COMPANY_TIME_ZONE}
+              holidays={holidays}
               canEdit={(item) => canEditItem(viewer, item)}
               itemHref={(item) => itemQuery(item.id)}
               emptyText={projectFilter ? "No open tasks in this project." : "No open tasks are assigned to you."}
