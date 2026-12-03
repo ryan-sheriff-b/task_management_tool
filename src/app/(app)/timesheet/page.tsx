@@ -2,7 +2,7 @@ import type React from "react";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { z } from "zod";
-import { Info } from "lucide-react";
+import { Info, PanelRightOpen } from "lucide-react";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { flatParams } from "@/components/dash/pager";
 import { PageHeader } from "@/components/dash/page-header";
@@ -252,8 +252,25 @@ function Row({
       </td>
       <td className="border-r border-border px-4 py-3 align-top">
         {row.itemId ? (
-          <Link href={itemHref(row.itemId)} scroll={false} className="line-clamp-2 font-medium text-ink underline-offset-4 hover:underline">
-            {row.work}
+          <Link
+            href={itemHref(row.itemId)}
+            scroll={false}
+            title={`Open ${row.itemKey ?? "task"} in the side panel`}
+            className="group/task -mx-1.5 -my-1 flex min-w-0 items-start gap-1.5 rounded-md px-1.5 py-1 transition-colors hover:bg-[color-mix(in_srgb,var(--focus)_8%,transparent)] focus-visible:ring-2 focus-visible:ring-focus/50 focus-visible:outline-none"
+          >
+            <span className="min-w-0">
+              {row.itemKey ? (
+                <span className="mr-1.5 font-mono text-[12px] font-semibold whitespace-nowrap text-focus">{row.itemKey}</span>
+              ) : null}
+              <span className="font-medium text-focus decoration-focus/40 underline-offset-4 group-hover/task:underline">
+                {row.work}
+              </span>
+            </span>
+            <PanelRightOpen
+              aria-hidden="true"
+              className="mt-0.5 size-3.5 shrink-0 text-focus opacity-60 transition-opacity group-hover/task:opacity-100"
+            />
+            <span className="sr-only">(opens in the side panel)</span>
           </Link>
         ) : (
           <span className="line-clamp-2 font-medium text-ink">{row.work}</span>

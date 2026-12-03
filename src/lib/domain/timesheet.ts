@@ -18,6 +18,8 @@ export type TimesheetEntry = {
   detail?: string;
   /** Opens the task (`?item=`) when the viewer may see it. */
   itemId?: string | null;
+  /** Task key shown before the work text, e.g. "PAY-12". */
+  itemKey?: string;
   date: IsoDate;
   hours: number;
 };
@@ -29,6 +31,7 @@ export type TimesheetRow = {
   work: string;
   detail?: string;
   itemId?: string | null;
+  itemKey?: string;
   /** Hours per day, Monday … Sunday. */
   hours: number[];
   total: number;
@@ -59,7 +62,17 @@ export function buildTimesheet(entries: readonly TimesheetEntry[], monday: IsoDa
     const key = `${e.kind}|${e.itemId ?? ""}|${e.projectLabel}|${e.work}|${e.detail ?? ""}`;
     const row =
       rows.get(key) ??
-      { key, kind: e.kind, projectLabel: e.projectLabel, work: e.work, detail: e.detail, itemId: e.itemId, hours: Array(7).fill(0), total: 0 };
+      {
+        key,
+        kind: e.kind,
+        projectLabel: e.projectLabel,
+        work: e.work,
+        detail: e.detail,
+        itemId: e.itemId,
+        itemKey: e.itemKey,
+        hours: Array(7).fill(0),
+        total: 0,
+      };
     row.hours[i] += e.hours;
     row.total += e.hours;
     rows.set(key, row);

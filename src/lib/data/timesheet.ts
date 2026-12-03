@@ -73,7 +73,8 @@ export async function getTimesheet(userId: string, monday: IsoDate): Promise<Tim
       ? {
           kind: "task",
           projectLabel: `${t.projectKey} · ${t.projectName}`,
-          work: `${t.key} ${t.title}`,
+          work: t.title,
+          itemKey: t.key,
           detail: i.estimate_h == null ? "No estimate: project default" : undefined,
           itemId: i.id as string,
           date: i.work_date as IsoDate,
