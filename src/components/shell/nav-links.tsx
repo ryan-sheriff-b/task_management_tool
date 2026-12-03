@@ -1,13 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import {
-  OctagonAlert,
-  FolderKanban,
-  LayoutDashboard,
-  LayoutGrid,
-  ShieldCheck,
-} from "lucide-react";
+import { OctagonAlert, FolderKanban, LayoutDashboard, LayoutGrid, ShieldCheck, Timer } from "lucide-react";
 import { Segmented, type SegmentedItem } from "@/components/dash/segmented";
 import { LinkPendingReporter } from "@/components/shell/navigation-pending";
 import type { SkeletonVariant } from "@/components/shell/page-skeletons";
@@ -20,6 +14,7 @@ const LINKS = [
     icon: <LayoutDashboard />,
   },
   { key: "board", label: "Team Board", href: "/board", icon: <LayoutGrid /> },
+  { key: "timesheet", label: "Timesheet", href: "/timesheet", icon: <Timer /> },
   {
     key: "blockers",
     label: "Blockers",
