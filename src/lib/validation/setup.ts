@@ -13,6 +13,23 @@ const optionalIsoDate = z
   .refine((value) => value === null || isIsoDate(value), "Enter a valid date.");
 const name = z.string().trim().min(1, "Enter a name.").max(120, "Use 120 characters or fewer.");
 
+/**
+ * Optional long text (task or project description): trimmed, Windows line endings normalised,
+ * empty stored as null. The database enforces the same limits (migration 0032).
+ */
+function optionalLongText(max: number) {
+  return z
+    .string()
+    .default("")
+    .transform((value) => value.replace(/\r\n?/g, "\n").trim())
+    .refine((value) => value.length <= max, `Use ${max} characters or fewer.`)
+    .transform((value) => (value === "" ? null : value));
+}
+export const TASK_DESCRIPTION_MAX = 5000;
+export const PROJECT_DESCRIPTION_MAX = 2000;
+export const taskDescription = optionalLongText(TASK_DESCRIPTION_MAX);
+export const projectDescription = optionalLongText(PROJECT_DESCRIPTION_MAX);
+
 export const createProjectSchema = z.object({
   key: z
     .string()
@@ -21,6 +38,7 @@ export const createProjectSchema = z.object({
     .regex(/^[A-Z][A-Z0-9]{1,9}$/, "Use 2–10 capital letters or digits, starting with a letter."),
   name,
   clientCode: z.string().trim().min(1, "Enter a client code.").max(40),
+  description: projectDescription,
 });
 
 export const projectSettingsSchema = z.object({
@@ -29,6 +47,7 @@ export const projectSettingsSchema = z.object({
   clientCode: z.string().trim().min(1, "Enter a client code.").max(40),
   defaultEstimateH: z.coerce.number().positive("Must be more than 0.").max(999),
   staleDays: z.coerce.number().int("Use whole days.").min(1).max(60),
+  description: projectDescription,
 });
 
 export const projectRoleSchema = z.enum(["admin", "member"]);
@@ -116,6 +135,7 @@ export const createItemSchema = z.object({
     .trim()
     .max(100)
     .transform((value) => (value === "" ? null : value)),
+  description: taskDescription,
 });
 
 /** One field edited inline in the item panel. The database decides who may change which column. */
@@ -128,6 +148,7 @@ export const itemFieldSchema = z.discriminatedUnion("field", [
   z.object({ itemId: uuid, field: z.literal("estimateH"), value: estimateHours }),
   z.object({ itemId: uuid, field: z.literal("dueDate"), value: optionalIsoDate }),
   z.object({ itemId: uuid, field: z.literal("externalRef"), value: createItemSchema.shape.externalRef }),
+  z.object({ itemId: uuid, field: z.literal("description"), value: taskDescription }),
 ]);
 export type ItemField = z.infer<typeof itemFieldSchema>["field"];
 

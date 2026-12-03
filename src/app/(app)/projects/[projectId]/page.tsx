@@ -166,6 +166,13 @@ async function ProjectDetail({
             {archived ? <Pill tone="neutral">Archived</Pill> : null}
           </span>
         }
+        subtitle={
+          project.description ? (
+            <span className="line-clamp-3 max-w-3xl whitespace-pre-line" title={project.description}>
+              {project.description}
+            </span>
+          ) : undefined
+        }
         actions={
           <span className="flex flex-wrap items-center gap-2">
             {isSysadmin ? (

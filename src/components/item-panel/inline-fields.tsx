@@ -5,6 +5,7 @@ import { Check, Loader2, Pencil, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/native-select";
 import { Dot } from "@/components/dash/pill";
 import { updateItemField } from "@/app/(app)/items/actions";
@@ -14,7 +15,8 @@ type FieldInput =
   | { kind: "text"; maxLength: number; required?: boolean }
   | { kind: "number" }
   | { kind: "date"; min?: string }
-  | { kind: "select"; options: { value: string; label: string }[] };
+  | { kind: "select"; options: { value: string; label: string }[] }
+  | { kind: "textarea"; maxLength: number };
 
 export type InlineFieldDef = {
   /** Unique row key; also the field saved when `field` is set. */
@@ -97,8 +99,15 @@ function EditRow({ itemId, row, onClose }: { itemId: string; row: InlineFieldDef
       event.preventDefault();
       event.stopPropagation(); // keep the panel open
       onClose();
+      return;
+    }
+    // Long text: Enter adds a line; Ctrl/Cmd + Enter saves.
+    if (input.kind === "textarea" && event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      save();
     }
   }
+
 
   const common = {
     value,
@@ -111,9 +120,22 @@ function EditRow({ itemId, row, onClose }: { itemId: string; row: InlineFieldDef
 
   return (
     <form onSubmit={save} className="flex flex-col gap-1.5 py-0.5">
-      <div className="flex items-center gap-1.5">
+      <div className={input.kind === "textarea" ? "flex items-start gap-1.5" : "flex items-center gap-1.5"}>
         <div className="min-w-0 flex-1">
-          {input.kind === "select" ? (
+          {input.kind === "textarea" ? (
+            <Textarea
+              value={value}
+              autoFocus
+              disabled={pending}
+              aria-label={row.label}
+              onKeyDown={onKeyDown}
+              onChange={(e) => setValue(e.target.value)}
+              maxLength={input.maxLength}
+              rows={6}
+              placeholder="Add details, acceptance criteria, links…"
+              className="min-h-28 text-[13px] leading-relaxed"
+            />
+          ) : input.kind === "select" ? (
             <NativeSelect {...common} onChange={(e) => setValue(e.target.value)}>
               {input.options.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -125,7 +147,7 @@ function EditRow({ itemId, row, onClose }: { itemId: string; row: InlineFieldDef
             <Input
               {...common}
               onChange={(e) => setValue(e.target.value)}
-              type={input.kind}
+              type={input.kind as "text" | "number" | "date"}
               {...(input.kind === "text" ? { maxLength: input.maxLength, required: input.required } : {})}
               {...(input.kind === "number"
                 ? { min: "0.25", max: "999", step: "0.25", inputMode: "decimal" as const, placeholder: "Empty = no estimate" }
@@ -149,6 +171,11 @@ function EditRow({ itemId, row, onClose }: { itemId: string; row: InlineFieldDef
           <X aria-hidden="true" />
         </Button>
       </div>
+      {input.kind === "textarea" ? (
+        <p className="text-[11px] text-ink-3">
+          {value.length}/{input.maxLength} · Ctrl/⌘ + Enter to save · Esc to cancel
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="flex items-start gap-2 text-xs text-ink-2">
           <Dot tone="critical" className="mt-1" />

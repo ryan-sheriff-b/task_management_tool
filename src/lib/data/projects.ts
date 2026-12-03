@@ -20,6 +20,8 @@ export type ProjectDetail = {
   timezone: string;
   /** Set when the project is archived (migration 0023): read-only. */
   archivedAt: string | null;
+  /** Optional description (migration 0032). */
+  description: string | null;
 };
 
 export type ProjectMember = {
@@ -42,7 +44,7 @@ export const getProject = cache(async (projectId: string): Promise<ProjectDetail
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("projects")
-    .select("id, key, name, client_code, default_estimate_h, stale_days, standup_time, timebox_min, timezone, archived_at")
+    .select("id, key, name, client_code, default_estimate_h, stale_days, standup_time, timebox_min, timezone, archived_at, description")
     .eq("id", projectId)
     .maybeSingle();
   if (error) fail("project", error.code);
@@ -58,6 +60,7 @@ export const getProject = cache(async (projectId: string): Promise<ProjectDetail
     timeboxMin: data.timebox_min,
     timezone: data.timezone,
     archivedAt: data.archived_at,
+    description: data.description,
   };
 });
 

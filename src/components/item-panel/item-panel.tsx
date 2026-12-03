@@ -39,6 +39,7 @@ import {
 } from "@/app/(app)/items/actions";
 import { ItemSheet, ItemSheetSkeleton } from "./item-sheet";
 import { DeleteItemButton } from "./delete-item-button";
+import { TASK_DESCRIPTION_MAX } from "@/lib/validation/setup";
 import { cn } from "@/lib/utils";
 import { SubmitButton } from "@/components/submit-button";
 
@@ -54,7 +55,7 @@ export const HISTORY_FILTERS = {
   effort: { label: "Effort", types: ["estimate_changed", "remaining_changed", "due_changed"] },
   blockers: { label: "Blockers", types: ["blocker_raised", "blocker_resolved"] },
   assignee: { label: "Assignee", types: ["assignee_changed", "picked_today"] },
-  details: { label: "Details", types: ["title_changed", "type_changed", "external_ref_changed"] },
+  details: { label: "Details", types: ["title_changed", "type_changed", "external_ref_changed", "description_changed"] },
 } as const satisfies Record<string, { label: string; types: readonly string[] | null }>;
 
 export type HistoryFilter = keyof typeof HISTORY_FILTERS;
@@ -201,6 +202,22 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
             ...(manageable
               ? [{ key: "title", label: "Title", display: item.title, field: "title" as const, value: item.title, input: { kind: "text" as const, maxLength: 300, required: true } }]
               : []),
+            {
+              key: "description",
+              label: "Description",
+              display: item.description ? (
+                <span className="block max-h-60 overflow-y-auto leading-relaxed">{item.description}</span>
+              ) : (
+                <span className="text-ink-3">{editable ? "Add a description" : "No description"}</span>
+              ),
+              ...(editable && !item.projectArchived
+                ? {
+                    field: "description" as const,
+                    value: item.description ?? "",
+                    input: { kind: "textarea" as const, maxLength: TASK_DESCRIPTION_MAX },
+                  }
+                : {}),
+            },
             { key: "project", label: "Project", display: `${item.projectKey} · ${item.projectName}` },
             {
               key: "assignee",
@@ -649,6 +666,11 @@ export function eventView(e: ItemEvent, ctx: SentenceContext): EventView {
       return { tone: "muted", verb: "renamed the item", from: value(b.title), to: value(a.title) };
     case "type_changed":
       return { tone: "muted", verb: "changed the type", from: typeName(b.type), to: typeName(a.type) };
+    case "description_changed":
+      return {
+        tone: "muted",
+        verb: a.description ? (b.description ? "edited the description" : "added a description") : "removed the description",
+      };
     case "external_ref_changed":
       return {
         tone: "muted",

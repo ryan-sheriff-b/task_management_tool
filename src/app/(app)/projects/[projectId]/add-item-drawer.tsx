@@ -9,6 +9,8 @@ import { SubmitButton } from "@/components/submit-button";
 import { Dot } from "@/components/dash/pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { TASK_DESCRIPTION_MAX } from "@/lib/validation/setup";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { ActionResult } from "@/lib/actions/result";
 import { STAGES } from "@/lib/domain/stages";
@@ -154,6 +156,15 @@ function AddItemForm({
             <Input name="dueDate" type="date" min={today} />
           </Field>
         </div>
+        <Field label="Description (optional)">
+          <Textarea
+            name="description"
+            maxLength={TASK_DESCRIPTION_MAX}
+            rows={4}
+            placeholder="Details, acceptance criteria, links…"
+            className="text-[13px] leading-relaxed"
+          />
+        </Field>
         <Field label="External ref">
           <Input name="externalRef" maxLength={100} placeholder="e.g. JIRA-123" />
         </Field>

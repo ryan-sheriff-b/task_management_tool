@@ -12,6 +12,8 @@ import { Panel } from "@/components/dash/panel";
 import { Pill } from "@/components/dash/pill";
 import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { PROJECT_DESCRIPTION_MAX } from "@/lib/validation/setup";
 import type { ProjectDetail, ProjectMember } from "@/lib/data/projects";
 import { RemoveMemberButton } from "./remove-member-button";
 import {
@@ -56,6 +58,16 @@ export function SettingsSection({ project, canEdit }: { project: ProjectDetail; 
           <Field label="Stale after (working days)">
             <Input name="staleDays" type="number" min="1" max="60" step="1" defaultValue={project.staleDays} required />
           </Field>
+          <Field label="Description (optional)" className="col-span-full">
+            <Textarea
+              name="description"
+              defaultValue={project.description ?? ""}
+              maxLength={PROJECT_DESCRIPTION_MAX}
+              rows={4}
+              placeholder="Goal, scope, key contacts…"
+              className="text-[13px] leading-relaxed"
+            />
+          </Field>
           <SubmitButton className="col-span-2 md:col-span-1">
             Save settings
           </SubmitButton>
@@ -66,6 +78,7 @@ export function SettingsSection({ project, canEdit }: { project: ProjectDetail; 
             { label: "Client code", value: project.clientCode },
             { label: "Default estimate", value: `${project.defaultEstimateH} h` },
             { label: "Stale after", value: `${project.staleDays} working days` },
+            { label: "Description", value: project.description ?? "–" },
           ]}
         />
       )}

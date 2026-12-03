@@ -119,6 +119,7 @@ export async function createItem(_prev: ActionResult, formData: FormData): Promi
       remaining_h: v.estimateH,
       due_date: v.dueDate,
       external_ref: v.externalRef,
+      description: v.description,
     })
     .select("key")
     .single();
@@ -140,6 +141,7 @@ const FIELD_MESSAGE: Record<string, string> = {
   estimateH: "Estimate saved.",
   dueDate: "Due date saved.",
   externalRef: "External ref saved.",
+  description: "Description saved.",
 };
 
 /**
@@ -168,6 +170,9 @@ export async function updateItemField(input: { itemId: string; field: string; va
       break;
     case "externalRef":
       update = { external_ref: v.value };
+      break;
+    case "description":
+      update = { description: v.value };
       break;
     case "assigneeId":
       assigneeId = v.value;
@@ -200,7 +205,7 @@ export async function updateItemField(input: { itemId: string; field: string; va
     }
   }
 
-  if (v.field !== "title" && v.field !== "type" && v.field !== "externalRef") {
+  if (v.field !== "title" && v.field !== "type" && v.field !== "externalRef" && v.field !== "description") {
     const limit = await plannedLimitError({
       assigneeId,
       itemId: current.id,

@@ -30,7 +30,12 @@ export async function createProject(_prev: ActionResult, formData: FormData): Pr
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("projects")
-    .insert({ key: parsed.data.key, name: parsed.data.name, client_code: parsed.data.clientCode })
+    .insert({
+      key: parsed.data.key,
+      name: parsed.data.name,
+      client_code: parsed.data.clientCode,
+      description: parsed.data.description,
+    })
     .select("id")
     .single();
   if (error) return dbFailure("createProject", error);
@@ -46,7 +51,7 @@ export async function updateProjectSettings(
   if (!(await getSessionUser())) return SIGNED_OUT;
   const parsed = projectSettingsSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
-  const { projectId, name, clientCode, defaultEstimateH, staleDays } = parsed.data;
+  const { projectId, name, clientCode, defaultEstimateH, staleDays, description } = parsed.data;
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -56,6 +61,7 @@ export async function updateProjectSettings(
       client_code: clientCode,
       default_estimate_h: defaultEstimateH,
       stale_days: staleDays,
+      description,
     })
     .eq("id", projectId)
     .select("id");

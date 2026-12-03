@@ -30,6 +30,8 @@ export type WorkItem = {
   remainingH: number | null;
   dueDate: string | null;
   externalRef: string | null;
+  /** Optional long description (migration 0032). */
+  description: string | null;
   isBlocked: boolean;
   closedAt: string | null;
   createdAt: string;
@@ -82,7 +84,7 @@ function fail(context: string, code: string | undefined): never {
 
 const ITEM_COLUMNS =
   "id, key, project_id, title, type, assignee_id, stage, stage_since, status, status_since, estimate_h, remaining_h, due_date, " +
-  "external_ref, is_blocked, closed_at, created_at, updated_at, " +
+  "external_ref, description, is_blocked, closed_at, created_at, updated_at, " +
   "projects!inner(key, name, default_estimate_h, stale_days, archived_at), assignee:profiles!work_items_assignee_id_fkey(name)";
 
 type ItemRowRaw = {
@@ -100,6 +102,7 @@ type ItemRowRaw = {
   remaining_h: number | null;
   due_date: string | null;
   external_ref: string | null;
+  description: string | null;
   is_blocked: boolean;
   closed_at: string | null;
   created_at: string;
@@ -130,6 +133,7 @@ function toItem(row: ItemRowRaw): WorkItem {
     remainingH: row.remaining_h === null ? null : Number(row.remaining_h),
     dueDate: row.due_date,
     externalRef: row.external_ref,
+    description: row.description ?? null,
     isBlocked: row.is_blocked,
     closedAt: row.closed_at,
     createdAt: row.created_at,

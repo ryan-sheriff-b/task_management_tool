@@ -7,6 +7,8 @@ import { SubmitButton } from "@/components/submit-button";
 import { Dot } from "@/components/dash/pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { PROJECT_DESCRIPTION_MAX } from "@/lib/validation/setup";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { createProject } from "./actions";
 
@@ -65,6 +67,15 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
         </Field>
         <Field label="Client code">
           <Input name="clientCode" required maxLength={40} placeholder="e.g. C-014" />
+        </Field>
+        <Field label="Description (optional)">
+          <Textarea
+            name="description"
+            maxLength={PROJECT_DESCRIPTION_MAX}
+            rows={4}
+            placeholder="Goal, scope, key contacts…"
+            className="text-[13px] leading-relaxed"
+          />
         </Field>
       </fieldset>
 
