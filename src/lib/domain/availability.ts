@@ -48,8 +48,13 @@ export type AvailabilityItem = {
   label: string;
   /** Phase 1–7. */
   stage: number;
-  /** Status in the phase; missing = open. Done items never count. */
+  /** Status in the phase; missing = open. */
   status?: ItemStatus;
+  /**
+   * Completed tasks only: the business date the work counts on (workDateOf). Done work uses its
+   * estimate (or the project default) as time spent on that day, in any phase.
+   */
+  workDate?: IsoDate | null;
   remainingH: number | null;
   estimateH: number | null;
   defaultEstimateH: number;
@@ -141,19 +146,37 @@ export type Availability = {
   band: Band;
   estimateMissingCount: number;
   byProject: ProjectAvailability[];
+  /** Part of `load` that is completed work (done tasks on their work date). */
+  doneLoad: number;
 };
+
+/**
+ * The day a completed task's hours count on: its due date when that is on or before the day it
+ * was completed (work recorded afterwards, e.g. "did this on Monday"), otherwise the completion
+ * day. Mirrors private.work_date (migration 0035).
+ */
+export function workDateOf(dueDate: IsoDate | null, completedOn: IsoDate): IsoDate {
+  return dueDate !== null && dueDate < completedOn ? dueDate : completedOn;
+}
 
 function summarise(capacity: number, load: number): { utilisationPct: number; band: Band } {
   const utilisationPct = capacity > 0 ? (load / capacity) * 100 : load > 0 ? Infinity : 0;
   return { utilisationPct, band: band(utilisationPct) };
 }
 
-/** Whether an open item counts in the load of `period` (§8.1 rules). */
+/**
+ * Whether an item counts in the load of `period` (§8.1 rules). Completed work counts on its work
+ * date (any phase); open work in phases 2–7 counts in its due week, or – undated or overdue – in
+ * the current week.
+ */
 export function countsInPeriod(
-  item: Pick<AvailabilityItem, "stage" | "status" | "dueDate">,
+  item: Pick<AvailabilityItem, "stage" | "status" | "dueDate" | "workDate">,
   period: { from: IsoDate; to: IsoDate },
   today: IsoDate,
 ): boolean {
+  if (item.status === "done") {
+    return item.workDate != null && item.workDate >= period.from && item.workDate <= period.to;
+  }
   if (!countsInLoad(item.stage, item.status)) return false;
   const dueInPeriod = item.dueDate !== null && item.dueDate >= period.from && item.dueDate <= period.to;
   const periodIncludesToday = period.from <= today && today <= period.to;
@@ -170,9 +193,11 @@ export function periodCapacity(input: AvailabilityInput, period: { from: IsoDate
 function build(capacity: number, items: readonly AvailabilityItem[]): Availability {
   const loadByKey = new Map<string, { projectId: string | null; label: string; load: number }>();
   let estimateMissingCount = 0;
+  let doneLoad = 0;
   for (const item of items) {
     const { hours, estimateMissing } = effectiveRemaining(item);
     if (estimateMissing) estimateMissingCount += 1;
+    if (item.status === "done") doneLoad += hours;
     const key = projectKey(item);
     const entry = loadByKey.get(key) ?? { projectId: item.projectId, label: item.label, load: 0 };
     entry.load += hours;
@@ -190,7 +215,7 @@ function build(capacity: number, items: readonly AvailabilityItem[]): Availabili
     .sort((a, b) => b.load - a.load || a.label.localeCompare(b.label));
 
   const load = byProject.reduce((sum, p) => sum + p.load, 0);
-  return { capacity, load, free: capacity - load, ...summarise(capacity, load), estimateMissingCount, byProject };
+  return { capacity, load, free: capacity - load, ...summarise(capacity, load), estimateMissingCount, byProject, doneLoad };
 }
 
 /**
@@ -209,13 +234,17 @@ export function periodAvailability(
 }
 
 /**
- * Today view (D4): today's capacity minus the remaining hours of the items picked as "Today".
- * With no update yet, falls back to open items due today or overdue.
+ * Today view (D4): today's capacity minus the remaining hours of the items picked as "Today"
+ * (with no update yet: open items due today or overdue), plus work completed today.
  */
 export function todayAvailability(input: AvailabilityInput, today: IsoDate): Availability {
   const capacity = isWorkingDay(today, new Set(input.holidays)) ? dayCapacity(capacityDayFor(input, today)) : 0;
   const counted = input.items.filter((item) =>
-    input.hasUpdateToday ? item.pickedToday : item.dueDate !== null && item.dueDate <= today,
+    item.status === "done"
+      ? item.workDate === today
+      : input.hasUpdateToday
+        ? item.pickedToday
+        : item.dueDate !== null && item.dueDate <= today,
   );
   return build(capacity, counted);
 }
@@ -243,7 +272,9 @@ export function parseAvailabilityInput(data: unknown): AvailabilityInput {
       label: String(i.label ?? ""),
       stage: num(i.stage),
       status: i.status === "todo" || i.status === "in_progress" || i.status === "done" ? i.status : undefined,
-      remainingH: numOrNull(i.remaining_h),
+      // Done work counts its estimate (remaining is 0 once completed).
+      remainingH: i.status === "done" ? null : numOrNull(i.remaining_h),
+      workDate: str(i.work_date),
       estimateH: numOrNull(i.estimate_h),
       defaultEstimateH: num(i.default_estimate_h, 4),
       dueDate: str(i.due_date),

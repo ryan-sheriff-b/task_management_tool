@@ -143,3 +143,18 @@ describe("loadWeekNote", () => {
     expect(loadWeekNote("2026-12-09", "2026-12-01")).toBe("the week of 7–11 Dec");
   });
 });
+
+describe("planned limit includes work already completed that week", () => {
+  it("refuses new hours when done work plus planned work passes the limit", () => {
+    // 40 h capacity, 80% = 32 h. 30 h already done this week; adding 4 h planned → 34 h > 32 h.
+    const done = item({ id: "done1", status: "done", remainingH: null, estimateH: 30, workDate: "2026-12-08", dueDate: "2026-12-08" });
+    const result = checkPlannedLimit({
+      input: input([done]),
+      today: TODAY,
+      capPct: 80,
+      personName: "Asha",
+      change: { itemId: "new", before: null, after: state({ remainingH: 4, estimateH: 4, dueDate: null }) },
+    });
+    expect(result.ok).toBe(false);
+  });
+});

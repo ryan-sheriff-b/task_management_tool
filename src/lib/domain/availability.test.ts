@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  workDateOf,
   band,
   capacityForDays,
   dayCapacity,
@@ -197,5 +198,51 @@ describe("parseAvailabilityInput", () => {
     expect(parsed.hoursPerDay).toBe(7.5);
     expect(parsed.items[0]).toMatchObject({ estimateH: 3, remainingH: null, projectId: null });
     expect(parsed.hasUpdateToday).toBe(true);
+  });
+});
+
+describe("completed work counts as time spent (migration 0035)", () => {
+  it("workDateOf uses an earlier due date, else the completion day", () => {
+    expect(workDateOf("2026-12-01", "2026-12-03")).toBe("2026-12-01");
+    expect(workDateOf("2026-12-10", "2026-12-03")).toBe("2026-12-03");
+    expect(workDateOf(null, "2026-12-03")).toBe("2026-12-03");
+  });
+
+  const base: AvailabilityInput = { hoursPerDay: 9, leave: [], nonProject: [], holidays: [], items: [], hasUpdateToday: false };
+
+  it("counts done tasks on their work date in any phase, using the estimate", () => {
+    const input: AvailabilityInput = {
+      ...base,
+      items: [
+        item({ stage: 1, status: "done", estimateH: 3, remainingH: null, workDate: "2026-12-01" }),
+        item({ stage: 4, status: "done", estimateH: null, remainingH: null, workDate: "2026-12-02" }),
+        item({ stage: 4, status: "done", estimateH: 5, remainingH: null, workDate: "2026-12-08" }),
+        item({ stage: 4, remainingH: 2, dueDate: "2026-12-03" }),
+      ],
+    };
+    const week = periodAvailability(input, WEEK, TODAY);
+    expect(week.load).toBe(3 + 4 + 2);
+    expect(week.doneLoad).toBe(7);
+    expect(week.estimateMissingCount).toBe(1);
+  });
+
+  it("counts work completed today in today's view", () => {
+    const input: AvailabilityInput = {
+      ...base,
+      items: [
+        item({ status: "done", estimateH: 2, remainingH: null, workDate: TODAY }),
+        item({ status: "done", estimateH: 6, remainingH: null, workDate: "2026-12-01" }),
+      ],
+    };
+    const day = todayAvailability(input, TODAY);
+    expect(day.load).toBe(2);
+    expect(day.doneLoad).toBe(2);
+  });
+
+  it("reads done items from the RPC with their estimate, not the zero remaining", () => {
+    const parsed = parseAvailabilityInput({
+      items: [{ stage: 1, status: "done", remaining_h: 0, estimate_h: 3, default_estimate_h: 4, work_date: "2026-12-01" }],
+    });
+    expect(parsed.items[0]).toMatchObject({ status: "done", remainingH: null, estimateH: 3, workDate: "2026-12-01" });
   });
 });

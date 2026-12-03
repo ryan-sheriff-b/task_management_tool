@@ -189,8 +189,8 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
             subtitle={
               mine
                 ? mine.input.hasUpdateToday
-                  ? "Counts the tasks you picked for Today (Requirements to UAT)."
-                  : "No update yet, so this counts tasks due today or overdue. Post your update to use your Today picks."
+                  ? "Counts the tasks you picked for Today (Requirements to UAT) and work completed today."
+                  : "No update yet, so this counts tasks due today or overdue, plus work completed today. Post your update to use your Today picks."
                 : undefined
             }
           >

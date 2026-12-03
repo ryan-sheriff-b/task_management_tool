@@ -70,7 +70,7 @@ export function WeekAvailability({
   /** Planned-load limit in percent (default 80). */
   capPct: number;
 }) {
-  const { capacity, load, free, utilisationPct, band } = availability;
+  const { capacity, load, free, utilisationPct, band, doneLoad } = availability;
   const tone = toneForBand(band);
   const npHours = nonProjectHours(nonProject, week);
 
@@ -93,7 +93,9 @@ export function WeekAvailability({
         </span>
         <span className="text-sm text-ink-2">
           <span className="num">
-            Planned {formatHours(load)} of {formatHours(capacity)} h
+            {doneLoad > 0
+              ? `Done ${formatHours(doneLoad)} h + planned ${formatHours(load - doneLoad)} h of ${formatHours(capacity)} h`
+              : `Planned ${formatHours(load)} of ${formatHours(capacity)} h`}
           </span>{" "}
           · <BandText band={band} pct={utilisationPct} /> · <span className="num">limit {roundPct(capPct)}%</span>
         </span>
