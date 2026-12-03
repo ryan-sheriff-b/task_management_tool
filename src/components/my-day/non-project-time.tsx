@@ -4,6 +4,8 @@ import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/date-picker";
+import { Textarea } from "@/components/ui/textarea";
+import { NON_PROJECT_DESCRIPTION_MAX, NON_PROJECT_TITLE_MAX } from "@/lib/validation/setup";
 import { companyToday } from "@/lib/domain/dates";
 import { EmptyState } from "@/components/dash/empty-state";
 import { Chip } from "@/components/dash/pill";
@@ -31,15 +33,19 @@ export function NonProjectTime({ entries }: { entries: NonProjectEntry[] }) {
       ) : (
         <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[10px] border border-border">
           {entries.map((e) => (
-            <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-[13px]">
-              <span className="flex flex-wrap items-center gap-2 text-ink">
-                <span className="font-medium">{CATEGORY_LABEL[e.category] ?? e.category}</span>
-                <Chip className="num">{e.hours} h</Chip>
-                <span className="text-ink-3">
-                  {e.date ? format(parseISO(e.date), "EEE d MMM yyyy") : `Every ${WEEKDAY_LABEL[e.weekday ?? 0]}`}
+            <li key={e.id} className="flex items-start justify-between gap-3 px-3 py-2.5 text-[13px]">
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className="font-medium break-words text-ink">{e.title}</span>
+                <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+                  <Chip className="h-5 px-1.5 text-[11px]">{CATEGORY_LABEL[e.category] ?? e.category}</Chip>
+                  <Chip className="num h-5 px-1.5 text-[11px]">{e.hours} h</Chip>
+                  <span>{e.date ? format(parseISO(e.date), "EEE d MMM yyyy") : `Every ${WEEKDAY_LABEL[e.weekday ?? 0]}`}</span>
                 </span>
+                {e.description ? (
+                  <span className="text-xs leading-relaxed break-words whitespace-pre-line text-ink-2">{e.description}</span>
+                ) : null}
               </span>
-              <ActionForm action={removeNonProjectTime} label={`Remove ${CATEGORY_LABEL[e.category] ?? e.category} entry`}>
+              <ActionForm action={removeNonProjectTime} label={`Remove ${e.title}`}>
                 <input type="hidden" name="id" value={e.id} />
                 <SubmitButton variant="ghost" size="sm" className="text-ink-2">
                   Remove
@@ -51,6 +57,14 @@ export function NonProjectTime({ entries }: { entries: NonProjectEntry[] }) {
       )}
 
       <ActionForm action={addNonProjectTime} label="Add non-project time" className="grid grid-cols-2 items-end gap-3">
+        <Field label="Title" className="col-span-2">
+          <Input
+            name="title"
+            required
+            maxLength={NON_PROJECT_TITLE_MAX}
+            placeholder="e.g. Client demo, Team training, Interview panel"
+          />
+        </Field>
         <Field label="Category" className="col-span-2">
           <NativeSelect name="category" defaultValue="internal_meeting">
             {Object.entries(CATEGORY_LABEL).map(([value, label]) => (
@@ -76,7 +90,16 @@ export function NonProjectTime({ entries }: { entries: NonProjectEntry[] }) {
             ))}
           </NativeSelect>
         </Field>
-        <SubmitButton>Add</SubmitButton>
+        <Field label="Description (optional)" className="col-span-2">
+          <Textarea
+            name="description"
+            maxLength={NON_PROJECT_DESCRIPTION_MAX}
+            rows={3}
+            placeholder="Agenda, who it is for, links…"
+            className="text-[13px] leading-relaxed"
+          />
+        </Field>
+        <SubmitButton className="col-span-2">Add</SubmitButton>
       </ActionForm>
     </div>
   );

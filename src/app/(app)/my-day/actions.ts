@@ -51,6 +51,8 @@ export async function addNonProjectTime(_prev: ActionResult, formData: FormData)
   const supabase = await createClient();
   const { error } = await supabase.from("non_project_time").insert({
     user_id: user.id,
+    title: parsed.data.title,
+    description: parsed.data.description,
     category: parsed.data.category,
     hours: parsed.data.hours,
     date: parsed.data.date,

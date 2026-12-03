@@ -338,13 +338,16 @@ export type NonProjectEntry = {
   weekday: number | null;
   category: string;
   hours: number;
+  /** Required title (migration 0034), e.g. "Client demo". */
+  title: string;
+  description: string | null;
 };
 
 export async function listNonProjectTime(userId: string, fromDate: string): Promise<NonProjectEntry[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("non_project_time")
-    .select("id, date, weekday, category, hours")
+    .select("id, date, weekday, category, hours, title, description")
     .eq("user_id", userId)
     .or(`weekday.not.is.null,date.gte.${fromDate}`)
     .order("date", { ascending: true, nullsFirst: true });
@@ -355,6 +358,8 @@ export async function listNonProjectTime(userId: string, fromDate: string): Prom
     weekday: row.weekday,
     category: row.category,
     hours: Number(row.hours),
+    title: row.title,
+    description: row.description,
   }));
 }
 

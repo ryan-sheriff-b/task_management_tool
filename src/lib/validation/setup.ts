@@ -196,8 +196,22 @@ export const dailyUpdateSchema = z.object({
   todayItemIds: z.array(uuid).max(50),
 });
 
+export const NON_PROJECT_TITLE_MAX = 120;
+export const NON_PROJECT_DESCRIPTION_MAX = 1000;
+
 export const nonProjectSchema = z
   .object({
+    title: z
+      .string()
+      .default("")
+      .transform((value) => value.replace(/\s+/g, " ").trim())
+      .pipe(
+        z
+          .string()
+          .min(1, "Enter a title, e.g. Client demo or Team training.")
+          .max(NON_PROJECT_TITLE_MAX, `Use ${NON_PROJECT_TITLE_MAX} characters or fewer.`),
+      ),
+    description: optionalLongText(NON_PROJECT_DESCRIPTION_MAX),
     category: z.enum(["training", "pre_sales", "internal_meeting", "interview", "other"]),
     hours: z.coerce.number().gt(0, "Must be more than 0 h.").max(24),
     date: optionalIsoDate,

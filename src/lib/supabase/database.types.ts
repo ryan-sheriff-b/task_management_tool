@@ -217,14 +217,14 @@ isOneToOne: false
                   ]
                 },"non_project_time": {
                   Row: {
-                    "category": Database["public"]['Enums']["np_category"],"created_at": string,"date": string | null,"hours": number,"id": string,"user_id": string,"weekday": number | null
+                    "description": string | null,"title": string,"category": Database["public"]['Enums']["np_category"],"created_at": string,"date": string | null,"hours": number,"id": string,"user_id": string,"weekday": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "category": Database["public"]['Enums']["np_category"],"created_at"?: string,"date"?: string | null,"hours": number,"id"?: string,"user_id": string,"weekday"?: number | null
+                    "description"?: string | null,"title": string,"category": Database["public"]['Enums']["np_category"],"created_at"?: string,"date"?: string | null,"hours": number,"id"?: string,"user_id": string,"weekday"?: number | null
                   }
                   Update: {
-                    "category"?: Database["public"]['Enums']["np_category"],"created_at"?: string,"date"?: string | null,"hours"?: number,"id"?: string,"user_id"?: string,"weekday"?: number | null
+                    "description"?: string | null,"title"?: string,"category"?: Database["public"]['Enums']["np_category"],"created_at"?: string,"date"?: string | null,"hours"?: number,"id"?: string,"user_id"?: string,"weekday"?: number | null
                   }
                   Relationships: [
                     {

@@ -227,14 +227,14 @@ reset role;
 do $$ begin perform test_helpers.login('10000000-0000-0000-0000-000000000005'); end $$;  -- dev
 
 select lives_ok(
-  $$insert into public.non_project_time (user_id, date, category, hours)
-    values ('10000000-0000-0000-0000-000000000005', '2026-12-01', 'training', 2)$$,
+  $$insert into public.non_project_time (user_id, date, category, hours, title)
+    values ('10000000-0000-0000-0000-000000000005', '2026-12-01', 'training', 2, 'Training')$$,
   'a user can log their own non-project time'
 );
 
 select throws_ok(
-  $$insert into public.non_project_time (user_id, date, category, hours)
-    values ('10000000-0000-0000-0000-000000000003', '2026-12-01', 'training', 2)$$,
+  $$insert into public.non_project_time (user_id, date, category, hours, title)
+    values ('10000000-0000-0000-0000-000000000003', '2026-12-01', 'training', 2, 'Training')$$,
   '42501',
   null,
   'a user cannot log non-project time for someone else'

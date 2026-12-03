@@ -304,8 +304,8 @@ async function main(): Promise<void> {
   check(
     "insert non-project time",
     await admin.from("non_project_time").insert([
-      { user_id: uid("dev2"), weekday: 1, category: "interview", hours: 2 }, // every Monday
-      { user_id: uid("dev1"), date: DAY, category: "training", hours: 1 },
+      { user_id: uid("dev2"), weekday: 1, category: "interview", hours: 2, title: "Interview panel" }, // every Monday
+      { user_id: uid("dev1"), date: DAY, category: "training", hours: 1, title: "Security awareness training" },
     ]),
   );
   check(

@@ -3,7 +3,7 @@ import {
   createProjectSchema,
   myLeaveSchema,
   projectSettingsSchema,
-  startStandupSchema, CLIENT_CODE_PATTERN } from "./setup";
+  startStandupSchema, CLIENT_CODE_PATTERN, nonProjectSchema } from "./setup";
 
 const projectId = "b0000000-0000-4000-8000-000000000001";
 
@@ -41,5 +41,20 @@ describe("setup validation", () => {
     expect(startStandupSchema.safeParse({ projectId }).success).toBe(true);
     expect(startStandupSchema.safeParse({ projectId: "all" }).success).toBe(true);
     expect(startStandupSchema.safeParse({ projectId: "team-1" }).success).toBe(false);
+  });
+});
+
+describe("non-project time", () => {
+  const base = { category: "pre_sales", hours: "2", date: "2026-12-08", weekday: "" };
+  it("needs a title and keeps an optional description", () => {
+    const parsed = nonProjectSchema.parse({ ...base, title: "  Client   demo ", description: " Agenda \r\n links " });
+    expect(parsed.title).toBe("Client demo");
+    expect(parsed.description).toBe("Agenda \n links");
+    expect(nonProjectSchema.parse({ ...base, title: "Demo" }).description).toBeNull();
+  });
+  it("rejects a missing or over-long title", () => {
+    expect(nonProjectSchema.safeParse(base).success).toBe(false);
+    expect(nonProjectSchema.safeParse({ ...base, title: "   " }).success).toBe(false);
+    expect(nonProjectSchema.safeParse({ ...base, title: "x".repeat(121) }).success).toBe(false);
   });
 });
