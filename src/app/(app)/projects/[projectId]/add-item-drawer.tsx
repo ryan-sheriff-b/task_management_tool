@@ -166,7 +166,7 @@ function AddItemForm({
           />
         </Field>
         <Field label="External ref">
-          <Input name="externalRef" maxLength={100} placeholder="e.g. JIRA-123" />
+          <Input name="externalRef" maxLength={500} placeholder="e.g. JIRA-123 or https://…" />
         </Field>
       </fieldset>
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isIsoDate } from "@/lib/domain/dates";
+import { externalRefError } from "@/lib/domain/external-ref";
 
 // Input schemas for the Block 2 setup screens (FR-TEAM-01/02/03/05/06).
 // Server Actions parse FormData with these before calling Supabase; RLS is still the final gate.
@@ -131,11 +132,15 @@ export const createItemSchema = z.object({
   status: statusSchema.default("todo"),
   estimateH: estimateHours,
   dueDate: optionalIsoDate,
+  /** A ticket id or an http(s) address (shown as a link); see lib/domain/external-ref. */
   externalRef: z
     .string()
     .trim()
-    .max(100)
-    .transform((value) => (value === "" ? null : value)),
+    .transform((value) => (value === "" ? null : value))
+    .superRefine((value, ctx) => {
+      const message = externalRefError(value);
+      if (message) ctx.addIssue({ code: "custom", message });
+    }),
   description: taskDescription,
 });
 

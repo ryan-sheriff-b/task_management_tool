@@ -1,6 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
-import { Lock } from "lucide-react";
+import { ExternalLink, Lock } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { z } from "zod";
@@ -40,6 +40,7 @@ import {
 import { ItemSheet, ItemSheetSkeleton } from "./item-sheet";
 import { DeleteItemButton } from "./delete-item-button";
 import { TASK_DESCRIPTION_MAX } from "@/lib/validation/setup";
+import { EXTERNAL_REF_MAX, externalRefLabel, externalRefUrl } from "@/lib/domain/external-ref";
 import { cn } from "@/lib/utils";
 import { SubmitButton } from "@/components/submit-button";
 
@@ -309,9 +310,10 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
                   {
                     key: "externalRef",
                     label: "External ref",
-                    display: item.externalRef ?? "–",
+                    display: <ExternalRef value={item.externalRef} />,
+                    interactiveDisplay: true,
                     ...(manageable
-                      ? { field: "externalRef" as const, value: item.externalRef ?? "", input: { kind: "text" as const, maxLength: 100 } }
+                      ? { field: "externalRef" as const, value: item.externalRef ?? "", input: { kind: "text" as const, maxLength: EXTERNAL_REF_MAX } }
                       : {}),
                   },
                 ]
@@ -739,5 +741,28 @@ function Timeline({ events, context }: { events: ItemEvent[]; context: SentenceC
         );
       })}
     </ol>
+  );
+}
+
+/**
+ * External reference: a web address opens in a new tab (http/https only, see externalRefUrl);
+ * a ticket id such as "JIRA-123" is shown as text.
+ */
+function ExternalRef({ value }: { value: string | null }) {
+  if (!value) return <span className="text-ink-3">–</span>;
+  const url = externalRefUrl(value);
+  if (!url) return <span className="font-mono text-[12px]">{value}</span>;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      title={url}
+      className="inline-flex max-w-full items-center gap-1.5 font-medium text-focus underline-offset-4 hover:underline"
+    >
+      <span className="truncate">{externalRefLabel(url)}</span>
+      <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="sr-only">(opens in a new tab)</span>
+    </a>
   );
 }

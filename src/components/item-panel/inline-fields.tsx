@@ -29,6 +29,11 @@ export type InlineFieldDef = {
   /** Current value as the input expects it ("" = empty). */
   value?: string;
   input?: FieldInput;
+  /**
+   * The display holds its own control (e.g. a link), so it must not sit inside the edit button:
+   * the value is shown as is and a separate pencil button starts editing.
+   */
+  interactiveDisplay?: boolean;
 };
 
 /**
@@ -47,6 +52,19 @@ export function InlineFields({ itemId, rows }: { itemId: string; rows: InlineFie
           <dd className="min-w-0">
             {editing === row.key && row.field && row.input ? (
               <EditRow itemId={itemId} row={row} onClose={() => setEditing(null)} />
+            ) : row.field && row.input && row.interactiveDisplay ? (
+              <div className="group -mx-2 flex min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-ink transition-colors hover:bg-row-hover">
+                <span className="min-w-0 break-words">{row.display}</span>
+                <button
+                  type="button"
+                  onClick={() => setEditing(row.key)}
+                  aria-label={`Edit ${row.label.toLowerCase()}`}
+                  title={`Edit ${row.label.toLowerCase()}`}
+                  className="grid size-6 shrink-0 place-items-center rounded-md text-ink-3 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-control-hover hover:text-ink focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus/40 focus-visible:outline-none [@media(hover:none)]:opacity-60"
+                >
+                  <Pencil aria-hidden="true" className="size-3.5" />
+                </button>
+              </div>
             ) : row.field && row.input ? (
               <button
                 type="button"
