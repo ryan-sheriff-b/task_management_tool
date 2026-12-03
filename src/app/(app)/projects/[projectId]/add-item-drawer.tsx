@@ -10,6 +10,8 @@ import { Dot } from "@/components/dash/pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { DatePicker } from "@/components/date-picker";
+import { dueDateRange } from "@/lib/domain/dates";
 import { TASK_DESCRIPTION_MAX } from "@/lib/validation/setup";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { ActionResult } from "@/lib/actions/result";
@@ -153,7 +155,7 @@ function AddItemForm({
             <Input name="estimateH" type="number" min="0.25" max="999" step="0.25" inputMode="decimal" placeholder="e.g. 4" />
           </Field>
           <Field label="Due date">
-            <Input name="dueDate" type="date" min={today} />
+            <DatePicker name="dueDate" today={today} {...dueDateRange(today)} placeholder="No due date" aria-label="Due date" />
           </Field>
         </div>
         <Field label="Description (optional)">

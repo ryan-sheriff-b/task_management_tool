@@ -27,7 +27,7 @@ import {
 import { DataError, listProjectMembers } from "@/lib/data/projects";
 import { canEditItem, canManageItem, canResolveBlocker, getViewer } from "@/lib/data/viewer";
 import { getHolidaySet } from "@/lib/data/holidays";
-import { COMPANY_TIME_ZONE, companyToday } from "@/lib/domain/dates";
+import { COMPANY_TIME_ZONE, companyToday, dueDateRange } from "@/lib/domain/dates";
 import { blockerAgeDays, dateIn, daysInStage, flagsFor } from "@/lib/domain/flags";
 import { timeInStages, type StageSegment } from "@/lib/domain/time-in-stage";
 import { workingDaysBetween } from "@/lib/domain/working-days";
@@ -300,7 +300,7 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
               key: "due",
               label: "Due",
               display: formatDue(item.dueDate),
-              ...(editable ? { field: "dueDate" as const, value: item.dueDate ?? "", input: { kind: "date" as const, min: today } } : {}),
+              ...(editable ? { field: "dueDate" as const, value: item.dueDate ?? "", input: { kind: "date" as const, today, ...dueDateRange(today) } } : {}),
             },
             isOpen(item.status)
               ? { key: "days", label: "Days in phase", display: `${days} working day${days === 1 ? "" : "s"}` }

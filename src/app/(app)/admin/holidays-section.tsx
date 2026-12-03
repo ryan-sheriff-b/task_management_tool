@@ -6,6 +6,7 @@ import { Panel } from "@/components/dash/panel";
 import { Chip } from "@/components/dash/pill";
 import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/date-picker";
 import type { Holiday } from "@/lib/data/holidays";
 import type { IsoDate } from "@/lib/domain/dates";
 import { addHoliday, removeHoliday } from "./actions";
@@ -54,7 +55,7 @@ export function HolidaysSection({ holidays, today }: { holidays: Holiday[]; toda
         className="grid grid-cols-1 items-end gap-3 px-6 pt-5 pb-6 sm:grid-cols-[11rem_minmax(12rem,1fr)_auto]"
       >
         <Field label="Date">
-          <Input name="date" type="date" required />
+          <DatePicker name="date" today={today} clearable={false} placeholder="Choose a weekday" aria-label="Holiday date" />
         </Field>
         <Field label="Name">
           <Input name="name" required maxLength={80} placeholder="e.g. Diwali" />

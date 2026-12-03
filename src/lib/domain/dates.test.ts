@@ -27,8 +27,10 @@ describe("dueDateError", () => {
     expect(dueDateError("2026-12-01", "2026-12-01")).toBeNull();
     expect(dueDateError("2027-06-30", "2026-12-01")).toBeNull();
   });
-  it("rejects past dates", () => {
-    expect(dueDateError("2026-11-30", "2026-12-01")).toBe("The due date cannot be in the past.");
+  it("allows past dates up to two years back (to record past tasks)", () => {
+    expect(dueDateError("2026-11-30", "2026-12-01")).toBeNull();
+    expect(dueDateError("2024-12-01", "2026-12-01")).toBeNull();
+    expect(dueDateError("2024-11-30", "2026-12-01")).toBe("Choose a due date within the last 2 years.");
   });
   it("rejects dates more than two years ahead (typos)", () => {
     expect(dueDateError("2028-12-01", "2026-12-01")).toBe("Choose a due date within the next 2 years.");

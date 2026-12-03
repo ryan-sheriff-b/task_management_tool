@@ -2,7 +2,7 @@ import { format, parseISO } from "date-fns";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
-import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/date-picker";
 import { EmptyState } from "@/components/dash/empty-state";
 import { Chip } from "@/components/dash/pill";
 import { SubmitButton } from "@/components/submit-button";
@@ -41,7 +41,7 @@ export function MyLeave({ leave, today }: { leave: LeaveRow[]; today: IsoDate })
 
       <ActionForm action={addMyLeave} label="Add leave" className="grid grid-cols-2 items-end gap-3">
         <Field label="Date">
-          <Input name="date" type="date" required min={today} max={addYearsIso(today, 1)} />
+          <DatePicker name="date" today={today} min={today} max={addYearsIso(today, 1)} clearable={false} aria-label="Leave date" />
         </Field>
         <Field label="Portion">
           <NativeSelect name="portion" defaultValue="1">

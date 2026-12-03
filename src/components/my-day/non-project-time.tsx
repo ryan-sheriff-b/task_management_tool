@@ -3,6 +3,8 @@ import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/date-picker";
+import { companyToday } from "@/lib/domain/dates";
 import { EmptyState } from "@/components/dash/empty-state";
 import { Chip } from "@/components/dash/pill";
 import type { NonProjectEntry } from "@/lib/data/items";
@@ -62,7 +64,7 @@ export function NonProjectTime({ entries }: { entries: NonProjectEntry[] }) {
           <Input name="hours" type="number" min="0.25" max="24" step="0.25" required />
         </Field>
         <Field label="On date">
-          <Input name="date" type="date" />
+          <DatePicker name="date" today={companyToday()} placeholder="Choose a day" aria-label="On date" />
         </Field>
         <Field label="Or every week on">
           <NativeSelect name="weekday" defaultValue="">

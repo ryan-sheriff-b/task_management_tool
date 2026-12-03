@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { DatePicker } from "@/components/date-picker";
 import { NativeSelect } from "@/components/native-select";
 import { Dot } from "@/components/dash/pill";
 import { updateItemField } from "@/app/(app)/items/actions";
@@ -14,7 +15,7 @@ import type { ItemField } from "@/lib/validation/setup";
 type FieldInput =
   | { kind: "text"; maxLength: number; required?: boolean }
   | { kind: "number" }
-  | { kind: "date"; min?: string }
+  | { kind: "date"; today: string; min?: string; max?: string }
   | { kind: "select"; options: { value: string; label: string }[] }
   | { kind: "textarea"; maxLength: number };
 
@@ -94,15 +95,15 @@ function EditRow({ itemId, row, onClose }: { itemId: string; row: InlineFieldDef
   const [pending, startTransition] = useTransition();
   const input = row.input!;
 
-  function save(event?: FormEvent) {
+  function save(event?: FormEvent, next: string = value) {
     event?.preventDefault();
-    if (value === (row.value ?? "")) {
+    if (next === (row.value ?? "")) {
       onClose();
       return;
     }
     setError(null);
     startTransition(async () => {
-      const result = await updateItemField({ itemId, field: row.field!, value });
+      const result = await updateItemField({ itemId, field: row.field!, value: next });
       if (result?.ok) {
         if (result.message) toast.success(result.message);
         onClose();
@@ -161,16 +162,31 @@ function EditRow({ itemId, row, onClose }: { itemId: string; row: InlineFieldDef
                 </option>
               ))}
             </NativeSelect>
+          ) : input.kind === "date" ? (
+            // Picking a day saves at once; ✕ or Esc cancels.
+            <DatePicker
+              value={value}
+              onChange={(next) => {
+                setValue(next);
+                save(undefined, next);
+              }}
+              today={input.today}
+              min={input.min}
+              max={input.max}
+              aria-label={row.label}
+              placeholder="No due date"
+              disabled={pending}
+              autoOpen
+            />
           ) : (
             <Input
               {...common}
               onChange={(e) => setValue(e.target.value)}
-              type={input.kind as "text" | "number" | "date"}
+              type={input.kind as "text" | "number"}
               {...(input.kind === "text" ? { maxLength: input.maxLength, required: input.required } : {})}
               {...(input.kind === "number"
                 ? { min: "0.25", max: "999", step: "0.25", inputMode: "decimal" as const, placeholder: "Empty = no estimate" }
                 : {})}
-              {...(input.kind === "date" && input.min ? { min: input.min } : {})}
             />
           )}
         </div>
