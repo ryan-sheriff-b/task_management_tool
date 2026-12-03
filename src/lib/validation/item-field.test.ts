@@ -71,7 +71,7 @@ describe("description validation", () => {
 
 describe("project description", () => {
   it("is optional and limited to 2000 characters", () => {
-    const base = { key: "PAY", name: "Payments", clientCode: "C-1" };
+    const base = { key: "PAY", name: "Payments" };
     expect(createProjectSchema.parse(base).description).toBeNull();
     expect(createProjectSchema.parse({ ...base, description: " Scope " }).description).toBe("Scope");
     expect(createProjectSchema.safeParse({ ...base, description: "x".repeat(2001) }).success).toBe(false);

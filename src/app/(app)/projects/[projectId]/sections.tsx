@@ -50,7 +50,8 @@ export function SettingsSection({ project, canEdit }: { project: ProjectDetail; 
             <Input name="name" defaultValue={project.name} required maxLength={120} />
           </Field>
           <Field label="Client code">
-            <Input name="clientCode" defaultValue={project.clientCode} required maxLength={40} />
+            <Input value={project.clientCode} readOnly disabled aria-readonly="true" className="font-mono" />
+            <span className="text-[11px] font-normal text-ink-3">Generated automatically; cannot be changed.</span>
           </Field>
           <Field label="Default estimate (h)">
             <Input name="defaultEstimateH" type="number" min="0.25" step="0.25" defaultValue={project.defaultEstimateH} required />

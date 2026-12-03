@@ -294,7 +294,10 @@ do $$ begin perform test_helpers.login('20000000-0000-0000-0000-000000000003'); 
 -- availability_inputs: totals across projects, masked where the viewer is not a member (NFR-08)
 -- ---------------------------------------------------------------------------
 select is(
-  (select jsonb_path_query_array(data, '$.items[*] ? (@.label == "C-102").id') from public.availability_inputs(
+  -- Client codes are generated (migration 0033), so look up the hidden project's code.
+  (select jsonb_path_query_array(data, '$.items[*] ? (@.label == $code).id',
+     jsonb_build_object('code', (select client_code from public.projects where id = 'e0000000-0000-0000-0000-000000000002')))
+   from public.availability_inputs(
      array['20000000-0000-0000-0000-000000000005'::uuid], current_date, current_date + 6)),
   '[null]'::jsonb,
   'a lead sees the hidden-project item as a masked number (no id, client code label)'

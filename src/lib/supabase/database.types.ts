@@ -281,7 +281,7 @@ isOneToOne: false
                   }
                   ComputedFields: never
                   Insert: {
-                    "description"?: string | null,"archived_at"?: string | null,"client_code": string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key": string,"name": string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
+                    "description"?: string | null,"archived_at"?: string | null,"client_code"?: string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key": string,"name": string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string
                   }
                   Update: {
                     "description"?: string | null,"archived_at"?: string | null,"client_code"?: string,"created_at"?: string,"created_by"?: string | null,"default_estimate_h"?: number,"id"?: string,"item_seq"?: number,"key"?: string,"name"?: string,"rocketlane_project_id"?: string | null,"stale_days"?: number,"standup_time"?: string,"timebox_min"?: number,"timezone"?: string

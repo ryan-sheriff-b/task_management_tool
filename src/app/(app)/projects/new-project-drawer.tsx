@@ -65,9 +65,10 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
         <Field label="Name">
           <Input name="name" required maxLength={120} placeholder="e.g. Payments revamp" />
         </Field>
-        <Field label="Client code">
-          <Input name="clientCode" required maxLength={40} placeholder="e.g. C-014" />
-        </Field>
+        <p className="rounded-[10px] border border-border bg-control px-3 py-2.5 text-xs text-ink-2">
+          The client code is generated automatically in order (e.g. <span className="font-mono text-ink">INT-0004</span>) and
+          cannot be changed.
+        </p>
         <Field label="Description (optional)">
           <Textarea
             name="description"
