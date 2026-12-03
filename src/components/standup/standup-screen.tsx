@@ -7,7 +7,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { StandupRunner, type StandupCard } from "@/components/standup/standup-runner";
 import { DeleteStandupButton } from "@/components/standup/delete-standup-button";
 import { getAvailability, getPlannedCap } from "@/lib/data/availability";
-import { listDailyUpdates, listOpenBlockersForItems, listOpenItemsForUsers } from "@/lib/data/items";
+import { listDailyUpdates, listOpenBlockersForItems, listOpenItemsForUsers, resolveTaskKeys } from "@/lib/data/items";
+import { extractMentionKeys } from "@/lib/domain/mentions";
+import type { ItemStatus } from "@/lib/domain/stages";
 import type { StandupSession } from "@/lib/data/standups";
 import { listFullDayLeave } from "@/lib/data/standups";
 import { DataError } from "@/lib/data/projects";
@@ -122,6 +124,17 @@ export async function loadStandupScreen(session: StandupSession): Promise<Standu
   const blockers = await listOpenBlockersForItems(items.filter((i) => i.isBlocked).map((i) => i.id));
 
   const updateBy = new Map(updates.map((u) => [u.userId, u]));
+  // Tasks mentioned as @KEY in any update (Yesterday, Today, Blockers), resolved once; RLS hides
+  // tasks the viewer cannot see, and those mentions stay plain text.
+  const mentioned = await resolveTaskKeys(
+    updates.flatMap((u) => [u.yesterday, u.todayText, u.blockersText].flatMap((t) => extractMentionKeys(t))),
+  );
+  const mentionsFor = (u: (typeof updates)[number] | undefined) =>
+    Object.fromEntries(
+      (u ? [u.yesterday, u.todayText, u.blockersText].flatMap((t) => extractMentionKeys(t)) : [])
+        .map((key) => [key, mentioned.get(key)] as const)
+        .filter((e): e is readonly [string, { id: string; title: string; status: ItemStatus }] => e[1] !== undefined),
+    );
   const itemById = new Map(items.map((i) => [i.id, i]));
 
   const cards: CardData[] = members.map((m) => {
@@ -145,7 +158,9 @@ export async function loadStandupScreen(session: StandupSession): Promise<Standu
       // Skipped in the running order: today's update says on leave, or a full day of leave is recorded.
       onLeave: update?.status === "on_leave" || onLeaveToday.has(m.userId),
       yesterday: update?.yesterday ?? "",
+      todayText: update?.todayText ?? "",
       blockersText: update?.blockersText ?? "",
+      mentions: mentionsFor(update),
       todayItems: visiblePicks.map((i) => ({ id: i.id, key: i.key, title: i.title, stage: i.stage, status: i.status })),
       hiddenTodayCount: picks.length - visiblePicks.length,
       openItems: items

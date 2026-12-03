@@ -201,6 +201,7 @@ export const dailyStatusSchema = z.enum(["on_track", "at_risk", "blocked", "on_l
 
 export const dailyUpdateSchema = z.object({
   yesterday: z.string().trim().max(4000),
+  todayText: z.string().trim().max(2000, "Use 2000 characters or fewer for Today."),
   blockersText: z.string().trim().max(2000),
   status: dailyStatusSchema,
   todayItemIds: z.array(uuid).max(50),

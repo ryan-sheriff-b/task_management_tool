@@ -20,6 +20,7 @@ import {
   listOpenBlockersForItems,
   listOpenItemsFor,
   listProjectLabels,
+  listMentionableTasks,
 } from "@/lib/data/items";
 import { DataError, listUpcomingLeave } from "@/lib/data/projects";
 import { canEditItem, getViewer } from "@/lib/data/viewer";
@@ -78,7 +79,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
   const hour = new TZDate(new Date(), viewer.timezone).getHours();
   const dayPart = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
 
-  const [items, updates, availability, nonProject, myLeave, standup, moves, capPct] = await Promise.all([
+  const [items, updates, availability, nonProject, myLeave, standup, moves, capPct, mentionables] = await Promise.all([
     listOpenItemsFor(viewer.userId),
     listDailyUpdates([viewer.userId], today),
     getAvailability([viewer.userId], today),
@@ -87,6 +88,8 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
     getMyStandup(viewer.userId),
     listMyStageMovesSince(viewer.userId, startOfDayIso(previousDay, COMPANY_TIME_ZONE)),
     getPlannedCap(),
+    // Tasks that can be @mentioned in the update: open, or completed in the last 14 days.
+    listMentionableTasks(viewer.userId, startOfDayIso(addDaysIso(today, -14), COMPANY_TIME_ZONE)),
   ]);
   const mine = availability.get(viewer.userId);
   const visibleProjectIds = [
@@ -171,6 +174,7 @@ async function MyDay({ searchParams }: { searchParams: SearchParams }) {
               todayUpdate={todayUpdate}
               yesterdayPrefill={yesterdayPrefill}
               prefillHint={prefillHint}
+              mentionables={mentionables}
             />
           </Panel>
 

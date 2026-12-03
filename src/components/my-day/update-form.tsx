@@ -1,5 +1,5 @@
 import { ActionForm } from "@/components/action-form";
-import { Textarea } from "@/components/ui/textarea";
+import { MentionTextarea, type MentionOption } from "@/components/mention-textarea";
 import { EmptyState } from "@/components/dash/empty-state";
 import type { Tone } from "@/components/dash/pill";
 import type { DailyUpdate, WorkItem } from "@/lib/data/items";
@@ -45,8 +45,11 @@ export function UpdateForm({
   todayUpdate,
   yesterdayPrefill,
   prefillHint,
+  mentionables,
 }: {
   items: WorkItem[];
+  /** Tasks that can be mentioned with @ (open, or completed in the last 14 days). */
+  mentionables: MentionOption[];
   todayUpdate: DailyUpdate | null;
   /** Text built from the person's own phase moves, starts and completions since the previous working day (FR-UPD-02). */
   yesterdayPrefill: string;
@@ -67,13 +70,14 @@ export function UpdateForm({
     <ActionForm action={saveDailyUpdate} label="Daily update" className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
         <SectionLabel htmlFor="update-yesterday">Yesterday</SectionLabel>
-        <Textarea
+        <MentionTextarea
           id="update-yesterday"
           name="yesterday"
           defaultValue={todayUpdate ? todayUpdate.yesterday : yesterdayPrefill}
+          tasks={mentionables}
           maxLength={4000}
           rows={3}
-          placeholder="What did you finish or move forward?"
+          placeholder="What did you finish or move forward? Type @ to mention a task."
           aria-describedby={prefillHint ? "update-yesterday-hint" : undefined}
         />
         {prefillHint ? (
@@ -81,6 +85,23 @@ export function UpdateForm({
             {prefillHint}
           </p>
         ) : null}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <SectionLabel htmlFor="update-today">Today</SectionLabel>
+        <MentionTextarea
+          id="update-today"
+          name="todayText"
+          defaultValue={todayUpdate?.todayText ?? ""}
+          tasks={mentionables}
+          maxLength={2000}
+          rows={2}
+          placeholder="What will you work on? Type @ to mention a task."
+          aria-describedby="update-today-hint"
+        />
+        <p id="update-today-hint" className="text-xs text-ink-3">
+          Your own open tasks mentioned here are added to your Today picks below when you save.
+        </p>
       </div>
 
       <fieldset className="flex flex-col gap-2">
@@ -127,13 +148,14 @@ export function UpdateForm({
 
       <div className="flex flex-col gap-2">
         <SectionLabel htmlFor="update-blockers">Blockers</SectionLabel>
-        <Textarea
+        <MentionTextarea
           id="update-blockers"
           name="blockersText"
           defaultValue={todayUpdate?.blockersText ?? ""}
+          tasks={mentionables}
           maxLength={2000}
           rows={2}
-          placeholder="Anything stopping you? Link it to an item."
+          placeholder="Anything stopping you? Type @ to mention the blocked task."
         />
       </div>
 

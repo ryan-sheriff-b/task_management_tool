@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { MentionText, type MentionTarget } from "@/components/mention-text";
+import { extractMentionKeys } from "@/lib/domain/mentions";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -39,7 +41,11 @@ export type StandupCard = {
   name: string;
   status: SummaryMember["status"];
   yesterday: string;
+  /** Free-text Today note (may mention tasks). */
+  todayText: string;
   blockersText: string;
+  /** Tasks mentioned as @KEY in this person's update that the viewer can see, by key. */
+  mentions: Record<string, MentionTarget>;
   todayItems: { id: string; key: string; title: string; stage: number; status: ItemStatus }[];
   /** Picked items on projects the viewer cannot see (counted, not named). */
   hiddenTodayCount: number;
@@ -561,13 +567,23 @@ function MemberCard({
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="flex min-w-0 flex-col gap-2.5 rounded-[10px] border border-border p-5">
           <h3 className="label-caps">Yesterday</h3>
-          <p className="text-xl leading-relaxed whitespace-pre-wrap text-ink">{card.yesterday || "–"}</p>
+          {card.yesterday ? (
+            <MentionText text={card.yesterday} targets={card.mentions} itemHref={(id) => `?item=${id}`} className="text-xl leading-relaxed text-ink" />
+          ) : (
+            <p className="text-xl text-ink">–</p>
+          )}
+          <MentionedTasks text={card.yesterday} mentions={card.mentions} />
         </section>
 
         <section className="flex min-w-0 flex-col gap-2.5 rounded-[10px] border border-border p-5">
           <h3 className="label-caps">Today</h3>
+          {card.todayText ? (
+            <MentionText text={card.todayText} targets={card.mentions} itemHref={(id) => `?item=${id}`} className="text-lg leading-relaxed text-ink" />
+          ) : null}
           {card.todayItems.length === 0 && card.hiddenTodayCount === 0 ? (
-            <p className="text-xl text-ink">–</p>
+            card.todayText ? null : (
+              <p className="text-xl text-ink">–</p>
+            )
           ) : (
             <ul className="flex flex-col gap-2.5">
               {card.todayItems.map((i) => (
@@ -597,7 +613,12 @@ function MemberCard({
 
         <section className="flex min-w-0 flex-col gap-2.5 rounded-[10px] border border-border p-5">
           <h3 className="label-caps">Blockers</h3>
-          {card.blockersText ? <p className="text-xl leading-relaxed whitespace-pre-wrap text-ink">{card.blockersText}</p> : null}
+          {card.blockersText ? (
+            <>
+              <MentionText text={card.blockersText} targets={card.mentions} itemHref={(id) => `?item=${id}`} className="text-xl leading-relaxed text-ink" />
+              <MentionedTasks text={card.blockersText} mentions={card.mentions} />
+            </>
+          ) : null}
           {card.blockers.length === 0 && !card.blockersText ? <p className="text-xl text-ink">None</p> : null}
           <ul className="flex flex-col gap-2.5">
             {card.blockers.map((b) => (
@@ -782,4 +803,29 @@ function SummaryView({ summary, backHref, backLabel }: { summary: string; backHr
 function formatShortDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/** The tasks mentioned in one text block, as a compact list (key, title, status) under it. */
+function MentionedTasks({ text, mentions }: { text: string; mentions: Record<string, MentionTarget> }) {
+  const tasks = extractMentionKeys(text)
+    .map((key) => ({ key, t: mentions[key] }))
+    .filter((x): x is { key: string; t: MentionTarget } => Boolean(x.t));
+  if (tasks.length === 0) return null;
+  return (
+    <ul className="mt-1 flex flex-col gap-1.5 border-t border-border pt-2.5">
+      {tasks.map(({ key, t }) => (
+        <li key={key}>
+          <Link
+            href={`?item=${t.id}`}
+            scroll={false}
+            className="group/m flex min-w-0 items-center gap-2 text-sm text-ink"
+          >
+            <span className="shrink-0 font-mono text-xs font-semibold text-focus">{key}</span>
+            <span className="min-w-0 truncate group-hover/m:underline">{t.title}</span>
+            <StatusBadge status={t.status} className="shrink-0" />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
 }

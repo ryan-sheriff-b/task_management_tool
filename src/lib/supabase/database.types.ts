@@ -85,14 +85,14 @@ isOneToOne: false
                   ]
                 },"daily_updates": {
                   Row: {
-                    "blockers_text": string,"created_at": string,"date": string,"id": string,"status": Database["public"]['Enums']["daily_status"],"today_item_ids": (string)[],"updated_at": string,"user_id": string,"yesterday": string
+                    "today_text": string,"blockers_text": string,"created_at": string,"date": string,"id": string,"status": Database["public"]['Enums']["daily_status"],"today_item_ids": (string)[],"updated_at": string,"user_id": string,"yesterday": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "blockers_text"?: string,"created_at"?: string,"date": string,"id"?: string,"status"?: Database["public"]['Enums']["daily_status"],"today_item_ids"?: (string)[],"updated_at"?: string,"user_id": string,"yesterday"?: string
+                    "today_text"?: string,"blockers_text"?: string,"created_at"?: string,"date": string,"id"?: string,"status"?: Database["public"]['Enums']["daily_status"],"today_item_ids"?: (string)[],"updated_at"?: string,"user_id": string,"yesterday"?: string
                   }
                   Update: {
-                    "blockers_text"?: string,"created_at"?: string,"date"?: string,"id"?: string,"status"?: Database["public"]['Enums']["daily_status"],"today_item_ids"?: (string)[],"updated_at"?: string,"user_id"?: string,"yesterday"?: string
+                    "today_text"?: string,"blockers_text"?: string,"created_at"?: string,"date"?: string,"id"?: string,"status"?: Database["public"]['Enums']["daily_status"],"today_item_ids"?: (string)[],"updated_at"?: string,"user_id"?: string,"yesterday"?: string
                   }
                   Relationships: [
                     {

@@ -72,6 +72,8 @@ export type DailyUpdate = {
   date: string;
   yesterday: string;
   todayItemIds: string[];
+  /** Free-text Today note (migration 0038); may mention tasks as @KEY. */
+  todayText: string;
   blockersText: string;
   status: "on_track" | "at_risk" | "blocked" | "on_leave";
   updatedAt: string;
@@ -291,7 +293,7 @@ export async function listDailyUpdates(userIds: string[], date: string): Promise
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("daily_updates")
-    .select("id, user_id, date, yesterday, today_item_ids, blockers_text, status, updated_at")
+    .select("id, user_id, date, yesterday, today_item_ids, today_text, blockers_text, status, updated_at")
     .in("user_id", userIds)
     .eq("date", date);
   if (error) fail("daily updates", error.code);
@@ -301,6 +303,7 @@ export async function listDailyUpdates(userIds: string[], date: string): Promise
     date: row.date,
     yesterday: row.yesterday,
     todayItemIds: row.today_item_ids ?? [],
+    todayText: row.today_text ?? "",
     blockersText: row.blockers_text,
     status: row.status,
     updatedAt: row.updated_at,
@@ -312,7 +315,7 @@ export async function getPreviousUpdate(userId: string, date: string): Promise<D
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("daily_updates")
-    .select("id, user_id, date, yesterday, today_item_ids, blockers_text, status, updated_at")
+    .select("id, user_id, date, yesterday, today_item_ids, today_text, blockers_text, status, updated_at")
     .eq("user_id", userId)
     .lt("date", date)
     .order("date", { ascending: false })
@@ -326,6 +329,7 @@ export async function getPreviousUpdate(userId: string, date: string): Promise<D
     date: data.date,
     yesterday: data.yesterday,
     todayItemIds: data.today_item_ids ?? [],
+    todayText: data.today_text ?? "",
     blockersText: data.blockers_text,
     status: data.status,
     updatedAt: data.updated_at,
@@ -424,4 +428,38 @@ export async function listProjectLabels(projectIds: string[]): Promise<Map<strin
   if (error) fail("project labels", error.code);
   for (const row of data ?? []) result.set(row.id, { key: row.key, clientCode: row.client_code });
   return result;
+}
+
+export type MentionableTask = { id: string; key: string; title: string; status: ItemStatus; projectKey: string };
+
+/**
+ * Tasks a person can mention in their daily update: open tasks and those completed in the last
+ * 14 days, in active projects they can see (RLS), newest first. Their own tasks come first.
+ */
+export async function listMentionableTasks(userId: string, sinceIso: string): Promise<MentionableTask[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("work_items")
+    .select("id, key, title, status, assignee_id, projects!inner(key, archived_at)")
+    .is("projects.archived_at", null)
+    .or(`status.neq.done,closed_at.gte.${sinceIso}`)
+    .order("updated_at", { ascending: false })
+    .limit(400);
+  if (error) fail("mentionable tasks", error.code);
+  return (data ?? [])
+    .filter((r) => r.key)
+    .sort((a, b) => Number(b.assignee_id === userId) - Number(a.assignee_id === userId))
+    .map((r) => ({ id: r.id, key: r.key ?? "", title: r.title, status: r.status, projectKey: r.projects?.key ?? "" }));
+}
+
+/** Tasks for mentioned keys that the viewer can see (RLS), by key. Unknown keys are left out. */
+export async function resolveTaskKeys(keys: readonly string[]): Promise<Map<string, { id: string; title: string; status: ItemStatus }>> {
+  const unique = [...new Set(keys)].slice(0, 300);
+  const out = new Map<string, { id: string; title: string; status: ItemStatus }>();
+  if (unique.length === 0) return out;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("work_items").select("id, key, title, status").in("key", unique);
+  if (error) fail("mentioned tasks", error.code);
+  for (const r of data ?? []) if (r.key) out.set(r.key, { id: r.id, title: r.title, status: r.status });
+  return out;
 }
