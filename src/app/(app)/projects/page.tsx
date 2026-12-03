@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PagedDataTable } from "@/components/dash/paged-data-table";
-import { ChevronRightIcon, FolderIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRightIcon, FolderIcon } from "lucide-react";
 import { DataTableCell, DataTableHead, DataTableHeader, DataTableRow } from "@/components/dash/data-table";
 import { Chip } from "@/components/dash/pill";
 import { EmptyState } from "@/components/dash/empty-state";
@@ -8,6 +8,15 @@ import { PageHeader } from "@/components/dash/page-header";
 import { Panel } from "@/components/dash/panel";
 import { createClient } from "@/lib/supabase/server";
 import { NewProjectDrawer } from "./new-project-drawer";
+import { ProjectSearch } from "./project-search";
+import {
+  PROJECT_SORT_DB_COLUMN,
+  nextSort,
+  parseProjectListQuery,
+  projectSearchFilter,
+  type ProjectListQuery,
+  type ProjectSortColumn,
+} from "@/lib/domain/project-search";
 import { flatParams } from "@/components/dash/pager";
 import { fetchPage } from "@/lib/data/paging";
 import { parsePageRequest } from "@/lib/domain/paging";
@@ -23,22 +32,38 @@ export default async function ProjectsPage({
   const profile = await getProfile();
   const params = flatParams(await searchParams);
   const isSysadmin = profile.global_role === "system_admin";
+  const query = parseProjectListQuery(params.q, params.sort, params.dir);
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Projects" subtitle="Projects you can see." actions={isSysadmin ? <NewProjectDrawer /> : undefined} />
-      <ProjectList params={params} />
+      <PageHeader
+        title="Projects"
+        subtitle="Projects you can see."
+        actions={
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <ProjectSearch initial={query.q} />
+            {isSysadmin ? <NewProjectDrawer /> : null}
+          </div>
+        }
+      />
+      <ProjectList params={params} query={query} />
     </div>
   );
 }
 
-async function ProjectList({ params }: { params: Record<string, string> }) {
+async function ProjectList({ params, query }: { params: Record<string, string>; query: ProjectListQuery }) {
   const supabase = await createClient();
   // RLS limits this to projects the caller is a member of (or every project for a system admin).
-  // Server-side pagination: only the requested page is read.
-  const result = await fetchPage(parsePageRequest(params.page, params.size), (from, to) =>
-    supabase.from("projects").select("id, key, name, client_code", { count: "exact" }).order("name").order("id").range(from, to),
-  );
+  // Search (key, name or client contains the text), sort and paging all run in the database.
+  const filter = projectSearchFilter(query.q);
+  const result = await fetchPage(parsePageRequest(params.page, params.size), (from, to) => {
+    let q = supabase.from("projects").select("id, key, name, client_code", { count: "exact" });
+    if (filter) q = q.or(filter);
+    return q
+      .order(PROJECT_SORT_DB_COLUMN[query.sort], { ascending: query.dir === "asc" })
+      .order("id")
+      .range(from, to);
+  });
 
   if ("error" in result) {
     console.error("[projects] list query failed", { code: result.error.code });
@@ -51,6 +76,14 @@ async function ProjectList({ params }: { params: Record<string, string> }) {
 
   const page = result.page;
   const projects = page.rows as ProjectRow[];
+
+  if (projects.length === 0 && query.q) {
+    return (
+      <Panel title="All projects">
+        <EmptyState title={`No projects match “${query.q}”`} body="Try part of the key, the project name or the client code." />
+      </Panel>
+    );
+  }
 
   if (projects.length === 0) {
     return (
@@ -66,7 +99,11 @@ async function ProjectList({ params }: { params: Record<string, string> }) {
   return (
     <Panel
       title="All projects"
-      subtitle={`${page.total} project${page.total === 1 ? "" : "s"} you can see`}
+      subtitle={
+        query.q
+          ? `${page.total} project${page.total === 1 ? "" : "s"} matching “${query.q}”`
+          : `${page.total} project${page.total === 1 ? "" : "s"} you can see`
+      }
       padded={false}
     >
       <PagedDataTable
@@ -75,9 +112,15 @@ async function ProjectList({ params }: { params: Record<string, string> }) {
         header={
           <DataTableHeader>
           <DataTableRow>
-            <DataTableHead className="pl-6">Key</DataTableHead>
-            <DataTableHead>Name</DataTableHead>
-            <DataTableHead>Client</DataTableHead>
+            <DataTableHead className="pl-6" aria-sort={ariaSort(query, "key")}>
+              <SortLink query={query} params={params} column="key" label="Key" />
+            </DataTableHead>
+            <DataTableHead aria-sort={ariaSort(query, "name")}>
+              <SortLink query={query} params={params} column="name" label="Name" />
+            </DataTableHead>
+            <DataTableHead aria-sort={ariaSort(query, "client")}>
+              <SortLink query={query} params={params} column="client" label="Client" />
+            </DataTableHead>
             <DataTableHead className="w-12 pr-6">
               <span className="sr-only">Open</span>
             </DataTableHead>
@@ -112,6 +155,42 @@ async function ProjectList({ params }: { params: Record<string, string> }) {
           ))}
       />
     </Panel>
+  );
+}
+
+function ariaSort(query: ProjectListQuery, column: ProjectSortColumn): "ascending" | "descending" | "none" {
+  return query.sort === column ? (query.dir === "asc" ? "ascending" : "descending") : "none";
+}
+
+/** Column header that sorts by that column in the database: A→Z first, click again for Z→A. */
+function SortLink({
+  query,
+  params,
+  column,
+  label,
+}: {
+  query: ProjectListQuery;
+  params: Record<string, string>;
+  column: ProjectSortColumn;
+  label: string;
+}) {
+  const dir = nextSort(query, column);
+  const q = new URLSearchParams(params);
+  q.delete("page");
+  q.set("sort", column);
+  q.set("dir", dir);
+  const active = query.sort === column;
+  const Icon = !active ? ArrowUpDown : query.dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <Link
+      href={`/projects?${q.toString()}`}
+      scroll={false}
+      className={`-mx-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors hover:bg-control-hover hover:text-ink ${active ? "text-ink" : ""}`}
+      aria-label={`Sort by ${label}, ${dir === "asc" ? "A to Z" : "Z to A"}`}
+    >
+      {label}
+      <Icon aria-hidden="true" className={`size-3 ${active ? "text-ink" : "text-ink-3 opacity-60"}`} />
+    </Link>
   );
 }
 
