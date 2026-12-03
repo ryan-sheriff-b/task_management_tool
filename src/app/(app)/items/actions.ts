@@ -5,6 +5,7 @@
 // Comments are the one exception the plan allows (item_events rows of type 'comment').
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/guards";
 import { getPlannedCap, getPlanningInput } from "@/lib/data/availability";
 import { getItem, type WorkItem } from "@/lib/data/items";
@@ -264,6 +265,37 @@ export async function setItemStatus(_prev: ActionResult, formData: FormData): Pr
 
   refreshAll();
   return { ok: true, message: STATUS_MESSAGE[status] };
+}
+
+const deleteItemSchema = z.object({
+  itemId: z.uuid(),
+  confirmKey: z.string().trim().max(20),
+});
+
+/**
+ * Permanently deletes a task (FR-ITEM-01) with its history, comments and blockers. Only the
+ * project's Lead or a system admin, and not in an archived project (RLS policy, migration 0031);
+ * the caller must type the task key to confirm. A snapshot is kept in the audit log by trigger.
+ */
+export async function deleteItem(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  if (!(await getSessionUser())) return SIGNED_OUT;
+  const parsed = deleteItemSchema.safeParse(formFields(formData));
+  if (!parsed.success) return { ok: false, error: "That task was not found." };
+
+  const current = await getItem(parsed.data.itemId);
+  if (!current) return NOT_FOUND_OR_DENIED;
+  if (current.projectArchived) return { ok: false, error: "This project is archived; restore it before deleting tasks." };
+  if (parsed.data.confirmKey.toUpperCase() !== current.key.toUpperCase()) {
+    return { ok: false, error: `Type ${current.key} to confirm.` };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("work_items").delete().eq("id", current.id).select("id");
+  if (error) return dbFailure("deleteItem", error);
+  if (!data?.length) return { ok: false, error: "Only the project's Lead or a system admin can delete this task." };
+
+  refreshAll();
+  return { ok: true, message: `${current.key} deleted.` };
 }
 
 /** Timeline comment (FR-HIST-05). The only app-side insert into item_events. */

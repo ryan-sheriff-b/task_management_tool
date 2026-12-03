@@ -38,6 +38,7 @@ import {
   resolveBlocker,
 } from "@/app/(app)/items/actions";
 import { ItemSheet, ItemSheetSkeleton } from "./item-sheet";
+import { DeleteItemButton } from "./delete-item-button";
 import { cn } from "@/lib/utils";
 import { SubmitButton } from "@/components/submit-button";
 
@@ -324,10 +325,27 @@ async function ItemPanel({ itemId, hist, query }: PanelProps) {
           ) : null}
           <Timeline events={shown} context={context} />
           <p className="border-t border-border pt-3 text-xs text-ink-3">
-            Comments can be added by the assignee or a project lead. Events are permanent and cannot be
-            edited or deleted.
+            Comments can be added by the assignee or a project lead. Events cannot be edited; they are removed
+            only if the task itself is deleted.
           </p>
         </section>
+
+        {/* Permanent delete: the project's Lead or a system admin, not in an archived project (migration 0031). */}
+        {manageable && !item.projectArchived ? (
+          <section className="flex flex-col gap-3 rounded-[10px] border border-[color-mix(in_srgb,var(--critical)_35%,transparent)] p-4">
+            <SectionLabel>Danger zone</SectionLabel>
+            <p className="text-xs text-ink-2">
+              Deleting removes this task, its history, comments and blockers for everyone. It cannot be undone.
+            </p>
+            <DeleteItemButton
+              itemId={item.id}
+              itemKey={item.key}
+              title={item.title}
+              historyCount={events.length}
+              blockerCount={blockers.length}
+            />
+          </section>
+        ) : null}
       </div>
     </ItemSheet>
   );
