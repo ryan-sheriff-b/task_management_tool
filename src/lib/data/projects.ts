@@ -22,6 +22,8 @@ export type ProjectDetail = {
   archivedAt: string | null;
   /** Optional description (migration 0032). */
   description: string | null;
+  /** Optional Rocketlane project ID (migration 0036). */
+  rocketlaneProjectId: string | null;
 };
 
 export type ProjectMember = {
@@ -44,7 +46,7 @@ export const getProject = cache(async (projectId: string): Promise<ProjectDetail
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("projects")
-    .select("id, key, name, client_code, default_estimate_h, stale_days, standup_time, timebox_min, timezone, archived_at, description")
+    .select("id, key, name, client_code, default_estimate_h, stale_days, standup_time, timebox_min, timezone, archived_at, description, rocketlane_project_id")
     .eq("id", projectId)
     .maybeSingle();
   if (error) fail("project", error.code);
@@ -61,6 +63,7 @@ export const getProject = cache(async (projectId: string): Promise<ProjectDetail
     timezone: data.timezone,
     archivedAt: data.archived_at,
     description: data.description,
+    rocketlaneProjectId: data.rocketlane_project_id,
   };
 });
 

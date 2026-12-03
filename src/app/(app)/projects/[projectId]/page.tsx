@@ -158,7 +158,7 @@ async function ProjectDetail({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        eyebrow={`Client ${project.clientCode} · ${memberCount} member${memberCount === 1 ? "" : "s"} · stale after ${project.staleDays} working day${project.staleDays === 1 ? "" : "s"} · default estimate ${project.defaultEstimateH} h`}
+        eyebrow={`Client ${project.clientCode}${project.rocketlaneProjectId ? ` · RL ${project.rocketlaneProjectId}` : ""} · ${memberCount} member${memberCount === 1 ? "" : "s"} · stale after ${project.staleDays} working day${project.staleDays === 1 ? "" : "s"} · default estimate ${project.defaultEstimateH} h`}
         title={
           <span className="flex flex-wrap items-center gap-3">
             <Chip className="font-mono text-xs">{project.key}</Chip>

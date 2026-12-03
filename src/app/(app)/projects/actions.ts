@@ -22,6 +22,17 @@ function projectPath(projectId: string) {
   return `/projects/${projectId}`;
 }
 
+/** Friendly messages for the unique project fields (key, Rocketlane project ID). */
+function duplicateMessage(error: { code?: string; message?: string }): ActionResult | null {
+  if (error.code !== "23505") return null;
+  const text = error.message ?? "";
+  if (text.includes("rocketlane_project_id")) {
+    return { ok: false, error: "Another project already uses that RL Project ID." };
+  }
+  if (text.includes("projects_key")) return { ok: false, error: "Another project already uses that key." };
+  return null;
+}
+
 export async function createProject(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   if (!(await getSessionUser())) return SIGNED_OUT;
   const parsed = createProjectSchema.safeParse(formFields(formData));
@@ -34,10 +45,11 @@ export async function createProject(_prev: ActionResult, formData: FormData): Pr
       key: parsed.data.key,
       name: parsed.data.name,
       description: parsed.data.description,
+      rocketlane_project_id: parsed.data.rocketlaneProjectId,
     })
     .select("id")
     .single();
-  if (error) return dbFailure("createProject", error);
+  if (error) return duplicateMessage(error) ?? dbFailure("createProject", error);
 
   revalidatePath("/projects");
   redirect(projectPath(data.id));
@@ -50,7 +62,7 @@ export async function updateProjectSettings(
   if (!(await getSessionUser())) return SIGNED_OUT;
   const parsed = projectSettingsSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
-  const { projectId, name, defaultEstimateH, staleDays, description } = parsed.data;
+  const { projectId, name, defaultEstimateH, staleDays, description, rocketlaneProjectId } = parsed.data;
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -60,10 +72,11 @@ export async function updateProjectSettings(
       default_estimate_h: defaultEstimateH,
       stale_days: staleDays,
       description,
+      rocketlane_project_id: rocketlaneProjectId,
     })
     .eq("id", projectId)
     .select("id");
-  if (error) return dbFailure("updateProjectSettings", error);
+  if (error) return duplicateMessage(error) ?? dbFailure("updateProjectSettings", error);
   if (!data?.length) return NOT_FOUND_OR_DENIED;
 
   revalidatePath(projectPath(projectId));

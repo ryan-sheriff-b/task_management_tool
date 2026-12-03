@@ -59,6 +59,18 @@ export function SettingsSection({ project, canEdit }: { project: ProjectDetail; 
           <Field label="Stale after (working days)">
             <Input name="staleDays" type="number" min="1" max="60" step="1" defaultValue={project.staleDays} required />
           </Field>
+          <Field label="RL Project ID (optional)">
+            <Input
+              name="rocketlaneProjectId"
+              defaultValue={project.rocketlaneProjectId ?? ""}
+              maxLength={50}
+              pattern="[A-Za-z0-9_\-]{1,50}"
+              title="Letters, digits, - or _ (up to 50)"
+              placeholder="e.g. 102345"
+              autoComplete="off"
+              className="font-mono"
+            />
+          </Field>
           <Field label="Description (optional)" className="col-span-full">
             <Textarea
               name="description"
@@ -79,6 +91,7 @@ export function SettingsSection({ project, canEdit }: { project: ProjectDetail; 
             { label: "Client code", value: project.clientCode },
             { label: "Default estimate", value: `${project.defaultEstimateH} h` },
             { label: "Stale after", value: `${project.staleDays} working days` },
+            { label: "RL Project ID", value: project.rocketlaneProjectId ?? "–" },
             { label: "Description", value: project.description ?? "–" },
           ]}
         />

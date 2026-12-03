@@ -69,6 +69,18 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
           The client code is generated automatically in order (e.g. <span className="font-mono text-ink">INT-0004</span>) and
           cannot be changed.
         </p>
+        <Field label="RL Project ID (optional)">
+          <Input
+            name="rocketlaneProjectId"
+            maxLength={50}
+            pattern="[A-Za-z0-9_\-]{1,50}"
+            title="Letters, digits, - or _ (up to 50)"
+            placeholder="e.g. 102345"
+            autoComplete="off"
+            className="font-mono"
+          />
+          <span className="text-[11px] font-normal text-ink-3">The project&apos;s ID in Rocketlane, if it has one. Must be unique.</span>
+        </Field>
         <Field label="Description (optional)">
           <Textarea
             name="description"

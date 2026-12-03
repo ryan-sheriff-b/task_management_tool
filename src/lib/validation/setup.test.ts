@@ -58,3 +58,14 @@ describe("non-project time", () => {
     expect(nonProjectSchema.safeParse({ ...base, title: "x".repeat(121) }).success).toBe(false);
   });
 });
+
+describe("RL Project ID", () => {
+  const base = { key: "PAY", name: "Payments" };
+  it("is optional, trimmed and limited to letters, digits, - and _", () => {
+    expect(createProjectSchema.parse(base).rocketlaneProjectId).toBeNull();
+    expect(createProjectSchema.parse({ ...base, rocketlaneProjectId: " 102345 " }).rocketlaneProjectId).toBe("102345");
+    expect(createProjectSchema.parse({ ...base, rocketlaneProjectId: "RL_2024-07" }).rocketlaneProjectId).toBe("RL_2024-07");
+    expect(createProjectSchema.safeParse({ ...base, rocketlaneProjectId: "bad id!" }).success).toBe(false);
+    expect(createProjectSchema.safeParse({ ...base, rocketlaneProjectId: "x".repeat(51) }).success).toBe(false);
+  });
+});
