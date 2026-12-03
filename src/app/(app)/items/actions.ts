@@ -124,7 +124,6 @@ export async function createItem(_prev: ActionResult, formData: FormData): Promi
     .select("key")
     .single();
   if (error) {
-    if (error.code === "23505") return { ok: false, error: "An item with that external reference already exists." };
     return dbFailure("createItem", error);
   }
 
@@ -218,7 +217,6 @@ export async function updateItemField(input: { itemId: string; field: string; va
   const supabase = await createClient();
   const { data, error } = await supabase.from("work_items").update(update).eq("id", v.itemId).select("id");
   if (error) {
-    if (error.code === "23505") return { ok: false, error: "An item with that external reference already exists." };
     return dbFailure("updateItemField", error);
   }
   if (!data?.length) return NOT_FOUND_OR_DENIED;

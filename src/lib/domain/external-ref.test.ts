@@ -25,10 +25,10 @@ describe("externalRefError", () => {
     expect(externalRefError("https://github.com/acme/app/issues/7")).toBeNull();
     expect(externalRefError(null)).toBeNull();
   });
-  it("rejects unsafe or broken addresses and over-long values", () => {
-    expect(externalRefError("javascript:alert(1)")).toMatch(/web address/);
-    expect(externalRefError("ftp://files.example.com/a")).toMatch(/web address/);
-    expect(externalRefError("www.")).toMatch(/web address/);
+  it("accepts any text (unsafe schemes are simply never linked) but limits the length", () => {
+    expect(externalRefError("ftp://files.example.com/a")).toBeNull();
+    expect(externalRefError("javascript:alert(1)")).toBeNull();
+    expect(externalRefUrl("javascript:alert(1)")).toBeNull();
     expect(externalRefError("x".repeat(501))).toMatch(/500/);
   });
 });

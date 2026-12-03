@@ -24,16 +24,13 @@ export function externalRefUrl(ref: string | null | undefined): string | null {
 }
 
 /**
- * Validation message for an external reference, or null when it is fine: plain ids are allowed;
- * anything that looks like an address must be a valid http(s) address.
+ * Validation message for an external reference, or null when it is fine. Any text is accepted
+ * (ids, addresses, notes; duplicates allowed since migration 0037) up to EXTERNAL_REF_MAX. Safety
+ * does not depend on this: only http(s) addresses are ever rendered as links (externalRefUrl).
  */
 export function externalRefError(ref: string | null): string | null {
   if (ref === null) return null;
   if (ref.length > EXTERNAL_REF_MAX) return `Use ${EXTERNAL_REF_MAX} characters or fewer.`;
-  const looksLikeAddress = /^[a-z][a-z0-9+.-]*:/i.test(ref) && !/^[A-Z][A-Z0-9_]*[-:]\d+$/.test(ref) || /^www\./i.test(ref);
-  if (looksLikeAddress && externalRefUrl(ref) === null) {
-    return "Enter a ticket id (e.g. JIRA-123) or a web address starting with https://.";
-  }
   return null;
 }
 
