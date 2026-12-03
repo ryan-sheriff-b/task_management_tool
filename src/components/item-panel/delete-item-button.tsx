@@ -69,7 +69,7 @@ export function DeleteItemButton({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Delete {itemKey} permanently?</DialogTitle>
+            <DialogTitle>Are you sure you want to delete {itemKey}?</DialogTitle>
             <DialogDescription>
               “{title}” will be removed for everyone, together with its history ({historyCount} event
               {historyCount === 1 ? "" : "s"}) and {blockerCount} blocker{blockerCount === 1 ? "" : "s"}. This cannot be
