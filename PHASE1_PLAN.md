@@ -267,7 +267,7 @@ Still open in the spec (the build does not wait on these): Rocketlane fields and
 5. FR-AVL-04 per-project breakdown on the member card (the data is already returned by the RPC)
 6. FR-TEAM-04 holiday lists
 7. NFR-11 backup and restore drill; NFR-12 VAPT
-8. Phase 2: Rocketlane sync, Slack/Teams reminders and summaries, blocker escalation
+8. Phase 2: Rocketlane sync (plan: `docs/RL_APP_PLAN.md`, FR-RL-01..07), Slack/Teams reminders and summaries, blocker escalation
 
 ---
 
