@@ -1,0 +1,4 @@
+# run outputs contain client invoice data – keep out of git
+*.csv
+*.md
+*.log

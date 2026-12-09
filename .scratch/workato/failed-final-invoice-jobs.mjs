@@ -68,7 +68,7 @@ async function api(path, params = {}, attempt = 1) {
 
 // ---- invoice id extraction -----------------------------------------------
 const PATTERNS = {
-  rlInvoice: /\bINV-[A-Z]+\d+\b/g,              // Rocketlane invoice no., e.g. INV-PTV0001185
+  invoiceNo: /\bINV-[A-Z0-9]+(?:-[A-Z0-9]+)*\b/g, // e.g. INV-PTV0001185, INV-DE-2026-105155
   draftId: /\bdraft_inv_[A-Za-z0-9]+\b/g,         // Chargebee draft invoice id
 };
 
@@ -143,10 +143,17 @@ async function main() {
     }
     const blob = JSON.stringify({ job, detail });
     const fields = collectInvoiceFields(detail);
+    const lines = Array.isArray(detail.lines) ? detail.lines : [];
+    // The recipe logs "Rocketlane Invoice: X | Chargebee Invoice: Y" as the job reference.
+    const refText = lines.map((l) => l?.input?.parameters?.reference ?? '').find((r) => r) ?? '';
+    const ref = refText.match(/Rocketlane Invoice:\s*([^|]*)\|\s*Chargebee Invoice:\s*(.*)$/i);
+    const failedLine = lines.find((l) => l.errors || l.error);
     const fieldText = [...fields].map(([k, v]) => `${k}=${[...v].join('|')}`).join('; ');
 
     rows.push({
-      rlInvoice: matchAll(blob, PATTERNS.rlInvoice).join(' '),
+      rlInvoice: ref ? ref[1].trim() : '',
+      chargebeeInvoice: ref ? ref[2].trim() : matchAll(blob, PATTERNS.invoiceNo).join(' '),
+      failedStep: failedLine ? `${failedLine.recipe_line_number} ${failedLine.adapter_name}.${failedLine.adapter_operation}` : '',
       job: handle,
       status: job.status ?? (job.error ? 'failed' : ''),
       ranBerlin: job.started_at ? berlin.format(new Date(job.started_at)) : '',
@@ -158,11 +165,11 @@ async function main() {
   }
 
   // Markdown table to stdout
-  const head = ['RL invoice', 'Job', 'Status', 'Ran (Berlin)', 'Draft ID(s) in job', 'Invoice fields', 'Error'];
+  const head = ['Chargebee invoice', 'RL invoice', 'Job', 'Ran (Berlin)', 'Draft ID(s)', 'Failed step', 'Error'];
   console.log(`| ${head.join(' | ')} |`);
   console.log(`| ${head.map(() => '---').join(' | ')} |`);
   for (const r of rows) {
-    const cells = [r.rlInvoice || '—', r.job, r.status, r.ranBerlin, r.draftIds || '—', r.invoiceFields || '—', r.error || '—'];
+    const cells = [r.chargebeeInvoice || '—', r.rlInvoice || '—', r.job, r.ranBerlin, r.draftIds || '—', r.failedStep || '—', r.error || '—'];
     console.log(`| ${cells.map((c) => String(c).replace(/\|/g, '\\|')).join(' | ')} |`);
   }
 
